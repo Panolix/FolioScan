@@ -29,7 +29,7 @@ _MULTI_HSPACE = re.compile(r"[ \t]{2,}")
 # separator ("Frühstück | have breakfast"); do not treat that as pronoun "I".
 _IPA_ENTRY = re.compile(r"\[[^\]]{2,40}\]")
 _OCR_PIPE_PRONOUN = re.compile(
-    r"(?:(?<=^)|(?<=[\s(\"'“‘]))\|(?=\s+(?:"
+    r"(?:(?<=^)|(?<=[\s(\"'“‘]))\|(?=(?:['’](?:m|ve|ll|d)\b)|\s+(?:"
     r"am|was|were|have|had|will|would|can|could|shall|should|shouldn['’]t|"
     r"couldn['’]t|wouldn['’]t|won['’]t|can['’]t|don['’]t|didn['’]t|haven['’]t|"
     r"do|did|know|knew|think|thought|want|wanted|wonder|wondered|ask|asked|"
@@ -45,9 +45,11 @@ _UNICODE_HYPHENS = str.maketrans(
     {
         "\u2010": "-",  # hyphen
         "\u2011": "-",  # non-breaking hyphen
-        "\u2212": "-",  # minus sign used as a hyphen in PDF text layers
     }
 )
+# Only convert U+2212 (minus sign) to ASCII hyphen when it immediately ends a
+# wrapped word at a line break, preserving inline math/unit minus signs.
+_LINEBREAK_MINUS = re.compile(r"(?<=[^\W\d_])\u2212(?=[ \t]*\r?\n)")
 _LIGATURES = str.maketrans(
     {
         "ﬀ": "ff",
@@ -191,6 +193,8 @@ def dehyphenate_text(text: str) -> str:
     if not text:
         return text
     text = strip_pdf_artifacts(text)
+    if "\u2212" in text:
+        text = _LINEBREAK_MINUS.sub("-", text)
     text = text.translate(_UNICODE_HYPHENS).translate(_LIGATURES)
     if "-" in text or "\u00ad" in text:
         text = _SOFT_COORDINATION.sub(r"\1- ", text)

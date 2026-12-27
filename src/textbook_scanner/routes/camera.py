@@ -183,6 +183,11 @@ def capture_new_book(
     split_spreads: str | None = Form(None),
 ):
     clean_title = (title or "").strip() or "Scanned Book"
+    if len(clean_title) > 240:
+        raise HTTPException(
+            status_code=400,
+            detail="Title must be 240 characters or fewer",
+        )
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", clean_title).strip("_") or "book"
     raw_src = (source_dir or "").strip()
     if raw_src:

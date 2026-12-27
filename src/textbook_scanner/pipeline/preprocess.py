@@ -298,7 +298,6 @@ def level_page_lighting(
     gain_cap = 1.48 + max(0.0, float(strength) - 0.75) * 1.4
     gain_small = np.clip(target_rgb / np.maximum(bg_small, 40.0), 0.88, gain_cap)
     blended_small = (1.0 - strength) + gain_small * strength
-    gain_full = cv2.resize(blended_small, (w, h), interpolation=cv2.INTER_LINEAR)
 
     # Pure-OpenCV SIMD full-res path: preserves the soft-knee highlight ceiling
     # (never hard-clips 255) and applies a saturation-gated ink-protecting taper
@@ -418,8 +417,24 @@ def deskew(image: np.ndarray) -> tuple[np.ndarray, float]:
         )
         return float(np.var(rotated.sum(axis=1)))
 
+    coarse_scale = min(1.0, 700.0 / max(gh, gw))
+    if coarse_scale < 0.99:
+        cw, ch = max(1, round(gw * coarse_scale)), max(1, round(gh * coarse_scale))
+        coarse_ink = cv2.resize(ink, (cw, ch), interpolation=cv2.INTER_AREA)
+    else:
+        cw, ch = gw, gh
+        coarse_ink = ink
+    coarse_center = (cw / 2.0, ch / 2.0)
+
+    def coarse_sharpness(angle: float) -> float:
+        matrix = cv2.getRotationMatrix2D(coarse_center, angle, 1.0)
+        rotated = cv2.warpAffine(
+            coarse_ink, matrix, (cw, ch), flags=cv2.INTER_LINEAR, borderValue=0
+        )
+        return float(np.var(rotated.sum(axis=1)))
+
     coarse = np.arange(-6.0, 6.0 + 1e-6, 0.5)
-    coarse_scores = [projection_sharpness(float(a)) for a in coarse]
+    coarse_scores = [coarse_sharpness(float(a)) for a in coarse]
     best = float(coarse[int(np.argmax(coarse_scores))])
     fine = np.arange(best - 0.5, best + 0.5 + 1e-6, 0.1)
     fine_scores = [projection_sharpness(float(a)) for a in fine]
@@ -429,15 +444,18 @@ def deskew(image: np.ndarray) -> tuple[np.ndarray, float]:
     if abs(best) < 0.2:
         return image, 0.0
     # Confidence gate (ScanTailor-style): tiny score wins on level pages are
-    # noise. Require a clear gain over 0 degrees and over angles >=2.5 deg away.
+    # noise. Require a clear gain over 0 degrees and over angles >=2.5 deg away,
+    # all evaluated at the same resolution so variance scales match.
     zero_score = projection_sharpness(0.0)
-    far_score = max(
-        (
-            score
-            for angle, score in zip(coarse, coarse_scores)
-            if abs(angle - best) >= 2.5
-        ),
-        default=0.0,
+    far_candidates = [
+        (score, float(angle))
+        for angle, score in zip(coarse, coarse_scores)
+        if abs(angle - best) >= 2.5
+    ]
+    far_score = (
+        projection_sharpness(max(far_candidates, key=lambda pair: pair[0])[1])
+        if far_candidates
+        else 0.0
     )
     if best_score < max(zero_score * 1.05, far_score * 1.35):
         return image, 0.0

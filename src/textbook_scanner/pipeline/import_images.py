@@ -595,12 +595,17 @@ def import_images(
                     "quad_override",
                 ):
                     record[key] = old[key]
+                same_source_image = (
+                    Path(old["source_path"]).is_file()
+                    and file_hash(Path(old["source_path"]))
+                    == file_hash(Path(record["source_path"]))
+                )
+                if same_source_image and "manual_ocr_json" in old.keys():
+                    record["manual_ocr_json"] = old["manual_ocr_json"]
                 if (
                     import_settings_unchanged
                     and old["page_no"] == record["page_no"]
-                    and Path(old["source_path"]).is_file()
-                    and file_hash(Path(old["source_path"]))
-                    == file_hash(Path(record["source_path"]))
+                    and same_source_image
                 ):
                     for key in (
                         "work_path",
@@ -1329,6 +1334,7 @@ def resplit_spread_page(project_id: int, page_no: int, ctx: JobContext) -> None:
             quad_override="",
             approved=0,
             prep_revision="",
+            manual_ocr_json="",
             status="imported",
         )
         updated_siblings.append(int(sibling["page_no"]))

@@ -77,6 +77,16 @@ def _coordinate_maps(
     return map_x.astype(np.float32), map_y.astype(np.float32)
 
 
+def _grid_is_near_identity(grid: np.ndarray, width: int, height: int) -> bool:
+    """Check identity on the tiny 45x31 grid before allocating full-res maps."""
+    gh, gw = grid.shape[:2]
+    xs = np.linspace(-1.0, 1.0, gw, dtype=np.float32)[None, :]
+    ys = np.linspace(-1.0, 1.0, gh, dtype=np.float32)[:, None]
+    max_dx = float(np.abs(grid[..., 0] - xs).max()) * 0.5 * max(0, width - 1)
+    max_dy = float(np.abs(grid[..., 1] - ys).max()) * 0.5 * max(0, height - 1)
+    return bool(max(max_dx, max_dy) < 1.0)
+
+
 def _is_near_identity(map_x: np.ndarray, map_y: np.ndarray) -> bool:
     height, width = map_x.shape
     xs = np.arange(width, dtype=np.float32)[None, :]
@@ -96,6 +106,8 @@ def dewarp_page(image: np.ndarray, *, cancel_check=None) -> np.ndarray:
     source = cv2.rotate(image, cv2.ROTATE_90_CLOCKWISE) if landscape else image
     source_h, source_w = source.shape[:2]
     grid = model_grid(source, cancel_check=cancel_check)
+    if _grid_is_near_identity(grid, source_w, source_h):
+        return image
     map_x, map_y = _coordinate_maps(grid, source_w, source_h)
     if _is_near_identity(map_x, map_y):
         return image

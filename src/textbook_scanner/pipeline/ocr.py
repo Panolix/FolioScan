@@ -575,6 +575,11 @@ def _format_table_md(rows: list[list[str]]) -> str:
     return "\n".join([header, sep, *body])
 
 
+def _escape_md_math_dollars(text: str) -> str:
+    """Escape literal '$' signs inside Markdown math blocks without double-escaping '\\$'."""
+    return re.sub(r"(?<!\\)((?:\\\\)*)\$", r"\1\\$", text)
+
+
 def _build_structured_markdown(
     book_title: str,
     structured_pages: list[list[dict]],
@@ -616,7 +621,7 @@ def _build_structured_markdown(
                 continue
             if label == "display_formula":
                 if collapsed:
-                    lines.append(f"$$\n{collapsed}\n$$")
+                    lines.append(f"$$\n{_escape_md_math_dollars(collapsed)}\n$$")
                 else:
                     lines.append("*[Formula]*")
                 lines.append("")
@@ -624,7 +629,7 @@ def _build_structured_markdown(
                 continue
             if label == "inline_formula":
                 if collapsed:
-                    lines.append(f"${collapsed}$")
+                    lines.append(f"${_escape_md_math_dollars(collapsed)}$")
                     lines.append("")
                     rendered_any = True
                 continue

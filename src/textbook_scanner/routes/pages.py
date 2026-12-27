@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -35,6 +36,27 @@ from .shared import (
 )
 
 router = APIRouter()
+
+
+@lru_cache(maxsize=4)
+def _cached_sidecar_pages(
+    path_str: str, ino: int, mtime_ns: int, size: int
+) -> tuple[str, ...]:
+    del ino, mtime_ns, size
+    text = Path(path_str).read_text(encoding="utf-8", errors="replace")
+    return tuple(split_sidecar_pages(text))
+
+
+def _read_sidecar_pages(txt_path: Path) -> tuple[str, ...] | None:
+    if not txt_path.is_file():
+        return None
+    try:
+        st = txt_path.stat()
+        return _cached_sidecar_pages(
+            str(txt_path), st.st_ino, st.st_mtime_ns, st.st_size
+        )
+    except OSError:
+        return None
 
 
 def _auto_quad_fractions(source: Path, side: str) -> list[list[float]]:
@@ -176,14 +198,7 @@ def page_metadata(project_id: int, page_no: int):
             None,
         )
         if idx is not None:
-            text_pages = None
-            if txt_path.is_file():
-                try:
-                    text_pages = split_sidecar_pages(
-                        txt_path.read_text(encoding="utf-8", errors="replace")
-                    )
-                except OSError:
-                    text_pages = None
+            text_pages = _read_sidecar_pages(txt_path)
             if text_pages is not None and len(text_pages) == len(included):
                 ocr_text = text_pages[idx].strip()[:16000]
             elif pdf_path.is_file():
@@ -367,6 +382,7 @@ def edit_page(project_id: int, page_no: int, edit: PageEdit):
                             quad_override="",
                             approved=0,
                             prep_revision="",
+                            manual_ocr_json="",
                         )
                 status = "needs_import"
             if edit.move:
@@ -424,7 +440,7 @@ def start_page_reprocess(project_id: int, page_no: int):
     try:
         job_id = manager.start(
             project_id,
-            "page_reprocess",
+            f"page_reprocess:{page_no}",
             lambda pid, ctx: reprocess_page(pid, page_no, ctx),
         )
     except ProjectBusy as exc:
@@ -448,7 +464,7 @@ def start_page_resplit(project_id: int, page_no: int):
     try:
         job_id = manager.start(
             project_id,
-            "page_resplit",
+            f"page_resplit:{page_no}",
             lambda pid, ctx: resplit_spread_page(pid, page_no, ctx),
         )
     except ProjectBusy as exc:
@@ -475,7 +491,7 @@ def start_page_ocr(
     try:
         job_id = manager.start(
             project_id,
-            "page_ocr",
+            f"page_ocr:{page_no}",
             lambda pid, ctx: ocr_single_page(pid, page_no, ctx, engine_override=engine),
         )
     except ProjectBusy as exc:

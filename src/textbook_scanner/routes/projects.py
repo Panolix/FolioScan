@@ -190,7 +190,13 @@ def create_project_route(
         language=language,
         page_size=page_size,
     )
-    ocr_language = "deu+eng" if language == "de-DE+en-US" else "deu"
+    lang_lower = (language or "").strip().lower()
+    if lang_lower in ("de-de+en-us", "deu+eng"):
+        ocr_language = "deu+eng"
+    elif lang_lower in ("en", "eng") or lang_lower.startswith("en-"):
+        ocr_language = "eng"
+    else:
+        ocr_language = "deu"
     db.update_project(
         project_id,
         split_spreads=1 if split_spreads == "on" else 0,

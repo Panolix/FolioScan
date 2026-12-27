@@ -114,6 +114,8 @@ def build_pdf(project_id: int, ctx: JobContext) -> None:
         and file_hash_cached(output) == project["raw_hash"]
     ):
         if len(PdfReader(output).pages) == len(pages):
+            if not output.with_suffix(".lore-sidecar.json").is_file():
+                write_lore_sidecar(output, project, pages)
             ctx.progress(100, "Reused validated image-only PDF")
             return
     ctx.progress(10, f"Assembling {len(pages)} page(s)")

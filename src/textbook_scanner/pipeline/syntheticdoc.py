@@ -163,6 +163,8 @@ def model_grid(padded_image: np.ndarray, *, cancel_check=None) -> np.ndarray:
         None, ...
     ]
     session = _session(cancel_check)
+    if cancel_check is not None:
+        cancel_check()
     with _SESSION_LOCK:
         result = session.run(None, {session.get_inputs()[0].name: blob})[0]
     grid = np.asarray(result[0], dtype=np.float32)

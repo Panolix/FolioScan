@@ -517,10 +517,16 @@ def deveil_linear_rgb(image: np.ndarray, plan: dict[str, object] | None) -> np.n
         py0, px0 = (int(v) for v in nz.min(axis=0))
         py1, px1 = (int(v) + 1 for v in nz.max(axis=0))
         ph, pw = mask.shape
-        fx0 = max(0, int(np.floor(px0 * w / pw)) - 2)
-        fx1 = min(w, int(np.ceil(px1 * w / pw)) + 2)
-        fy0 = max(0, int(np.floor(py0 * h / ph)) - 2)
-        fy1 = min(h, int(np.ceil(py1 * h / ph)) + 2)
+        # Pad in preview coordinates so the cropped veil/white maps and the
+        # full-resolution ROI span the exact same physical area without stretching.
+        px0 = max(0, px0 - 1)
+        px1 = min(pw, px1 + 1)
+        py0 = max(0, py0 - 1)
+        py1 = min(ph, py1 + 1)
+        fx0 = max(0, int(np.floor(px0 * w / pw)))
+        fx1 = min(w, int(np.ceil(px1 * w / pw)))
+        fy0 = max(0, int(np.floor(py0 * h / ph)))
+        fy1 = min(h, int(np.ceil(py1 * h / ph)))
         if fx1 - fx0 < 1 or fy1 - fy0 < 1:
             return image
         roi_w, roi_h = fx1 - fx0, fy1 - fy0

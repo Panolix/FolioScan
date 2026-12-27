@@ -7,145 +7,169 @@
     <p class="muted">Turn camera photos into crisp, searchable textbook PDFs — everything stays offline on your computer.</p>
   </div>
   {% if default_output_dir %}
-    <a class="pill" href="/settings" title="{{ default_output_dir }}">Auto-saving PDFs to: {{ default_output_dir }} (never overwrites)</a>
+    <a class="pill pill-path" href="/settings" title="{{ default_output_dir }}">Auto-saving to: {{ default_output_dir }}</a>
   {% endif %}
 </div>
 
-<div class="home-layout">
-  <section class="card">
-    <div class="card-head">
-      <h2>Your books</h2>
-      <span class="pill">{{ projects|length }}</span>
+<section class="card">
+  <div class="card-head">
+    <h2>Your books</h2>
+    <div class="card-head-actions">
+      <span class="pill tabular">{{ projects|length }}</span>
     </div>
-    {% if projects %}
-      <div class="project-list">
-        {% for project in projects %}
-          {% set cover_page = cover_thumbs.get(project['id']) %}
-          <div class="project-row">
-            <a class="project-link-main" href="/projects/{{ project['id'] }}">
-              <div class="project-cover">
-                {% if cover_page %}
-                  <img loading="lazy" src="/projects/{{ project['id'] }}/page/{{ cover_page }}/thumb" alt="">
-                {% else %}
-                  <span class="project-cover-placeholder" aria-hidden="true">PDF</span>
-                {% endif %}
-              </div>
-              <div class="project-info">
-                <strong>{{ project['title'] }}</strong>
-                <div class="muted small">
-                  {{ project['author'] or 'No publisher' }} ·
-                  {% if project['page_size'] == 'custom' and project['page_width_mm'] and project['page_height_mm'] %}
-                    {{ project['page_width_mm']|int }}×{{ project['page_height_mm']|int }} mm
-                  {% elif project['page_size'] == 'auto' %}
-                    Auto size
-                  {% else %}
-                    {{ project['page_size']|upper }}
-                  {% endif %} · {{ project['dpi'] }} DPI
-                </div>
-              </div>
-            </a>
-            <div class="project-row-side">
-              <span class="badge badge-{{ project['status'] }}">{{ 'Ready' if project['status'] == 'done' else ('Needs review' if project['status'] == 'preprocessed_with_errors' else project['status']|replace('_', ' ')|capitalize) }}</span>
-              <span class="muted small">{{ project['updated_at'][:10] }}</span>
-              <form method="post" action="/projects/{{ project['id'] }}/delete" data-confirm-delete="{{ project['title'] }}">
-                <button class="btn btn-sm btn-danger" type="submit" aria-label="Delete {{ project['title'] }}">Delete</button>
-              </form>
+  </div>
+  {% if projects %}
+    <div class="project-list">
+      {% for project in projects %}
+        {% set cover_page = cover_thumbs.get(project['id']) %}
+        <div class="project-row">
+          <a class="project-link-main" href="/projects/{{ project['id'] }}">
+            <div class="project-cover">
+              {% if cover_page %}
+                <img loading="lazy" src="/projects/{{ project['id'] }}/page/{{ cover_page }}/thumb" alt="">
+              {% else %}
+                <span class="project-cover-placeholder" aria-hidden="true">PDF</span>
+              {% endif %}
             </div>
+            <div class="project-info">
+              <strong>{{ project['title'] }}</strong>
+              <div class="muted small tabular">
+                {{ project['author'] or 'No publisher' }} ·
+                {% if project['page_size'] == 'custom' and project['page_width_mm'] and project['page_height_mm'] %}
+                  {{ project['page_width_mm']|int }}×{{ project['page_height_mm']|int }} mm
+                {% elif project['page_size'] == 'auto' %}
+                  Auto size
+                {% else %}
+                  {{ project['page_size']|upper }}
+                {% endif %} · {{ project['dpi'] }} DPI
+              </div>
+            </div>
+          </a>
+          <div class="project-row-side">
+            <span class="badge badge-{{ project['status'] }}">{{ 'Ready' if project['status'] == 'done' else ('Needs review' if project['status'] == 'preprocessed_with_errors' else project['status']|replace('_', ' ')|capitalize) }}</span>
+            <span class="muted small tabular">{{ project['updated_at'][:10] }}</span>
+            <details class="row-menu">
+              <summary class="icon-btn" aria-label="More actions for {{ project['title'] }}" title="More actions">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+              </summary>
+              <div class="row-menu-popover">
+                <a class="row-menu-item" href="/projects/{{ project['id'] }}">Open workspace</a>
+                <form method="post" action="/projects/{{ project['id'] }}/backup">
+                  <button class="row-menu-item" type="submit">Export backup ZIP</button>
+                </form>
+                <div class="row-menu-divider" aria-hidden="true"></div>
+                <form method="post" action="/projects/{{ project['id'] }}/delete" data-confirm-delete="{{ project['title'] }}">
+                  <button class="row-menu-item is-danger" type="submit" aria-label="Delete {{ project['title'] }}">Delete book…</button>
+                </form>
+              </div>
+            </details>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p>No books yet — create your first book to get started.</p>
+      <p class="muted small">Pick your camera photo folder to configure and process a book, or shoot directly with Camera.</p>
+      <div class="empty-state-actions">
+        <a class="btn btn-ghost" href="/capture">Capture with camera</a>
+        <button class="btn btn-primary" type="button" data-open-new-book>New book</button>
+      </div>
+    </div>
+  {% endif %}
+</section>
+
+<div class="home-secondary-grid">
+  <details class="card environment-panel">
+    <summary>Restore from backup ZIP</summary>
+    <div class="advanced-body">
+      <form method="post" action="/projects/restore" enctype="multipart/form-data" class="settings-form">
+        <label class="field">
+          <span class="field-label">Backup archive (.zip)</span>
+          <input type="file" name="backup" accept=".zip" required>
+          <span class="hint">Verifies file checksums and imports as a new book without overwriting existing projects.</span>
+        </label>
+        <div class="form-actions">
+          <button class="btn" type="submit">Verify &amp; restore backup</button>
+        </div>
+      </form>
+    </div>
+  </details>
+
+  <details class="card environment-panel">
+    <summary>System health &amp; models</summary>
+    <div class="advanced-body">
+      <div class="check-list compact">
+        {% for check in checks %}
+          <div class="check-row">
+            <span class="check-dot {{ 'ok' if check['ok'] else 'bad' }}"></span>
+            <span class="check-name">{{ check['name'] }}</span>
+            <span class="check-detail" title="{{ check['detail'] }}">{{ check['detail'] }}</span>
           </div>
         {% endfor %}
       </div>
-    {% else %}
-      <div class="empty-state">
-        <p>No books yet — create your first book using New book.</p>
-        <p class="muted small">Pick your camera photo folder to configure and process a book.</p>
-      </div>
-    {% endif %}
-  </section>
-
-  <div class="stack">
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2>New book</h2>
-          <p class="card-sub">Step 1 lets you review spreads, DPI, and cleanup options before processing starts.</p>
-        </div>
-      </div>
-      <form id="new-book-form" method="post" action="/projects" class="settings-form" novalidate>
-        <div class="field">
-          <label class="field-label" for="new-source-dir">Camera photo folder</label>
-          <div class="folder-field">
-            <input id="new-source-dir" name="source_dir" placeholder="Enter folder path…">
-            <button type="button" class="btn hidden" data-folder-picker="new-source-dir">Choose folder…</button>
-          </div>
-          <span class="hint">Your original photos are never modified or deleted.</span>
-        </div>
-        <div class="field-grid field-grid-2">
-          <label class="field">
-            <span class="field-label">Book title (PDF name)</span>
-            <input id="new-title" name="title" placeholder="From folder or custom">
-          </label>
-          <label class="field">
-            <span class="field-label">Author / publisher</span>
-            <input name="author" placeholder="Optional">
-          </label>
-        </div>
-        <p id="new-book-error" class="hint calibration-notice hidden" role="alert">Enter a book title or choose a camera photo folder.</p>
-        <div class="form-actions form-actions-pair">
-          <a class="btn" href="/capture">Capture with Camera →</a>
-          <button class="btn btn-primary" type="submit">Continue to setup →</button>
-        </div>
-      </form>
-      <script>
-        (function () {
-          const form = document.getElementById("new-book-form");
-          const dir = document.getElementById("new-source-dir");
-          const title = document.getElementById("new-title");
-          const err = document.getElementById("new-book-error");
-          if (!form || !dir || !title || !err) return;
-          const clear = () => { if (dir.value.trim() || title.value.trim()) err.classList.add("hidden"); };
-          dir.addEventListener("input", clear);
-          title.addEventListener("input", clear);
-          form.addEventListener("submit", (e) => {
-            if (!dir.value.trim() && !title.value.trim()) {
-              e.preventDefault();
-              err.classList.remove("hidden");
-              dir.focus();
-            }
-          });
-        })();
-      </script>
-    </section>
-
-    <details class="card environment-panel">
-      <summary>Restore from backup ZIP</summary>
-      <div class="advanced-body">
-        <form method="post" action="/projects/restore" enctype="multipart/form-data" class="settings-form">
-          <label class="field">
-            <span class="field-label">Backup archive (.zip)</span>
-            <input type="file" name="backup" accept=".zip" required>
-            <span class="hint">Verifies file checksums and imports as a new book without overwriting existing projects.</span>
-          </label>
-          <div class="form-actions">
-            <button class="btn" type="submit">Verify &amp; restore backup</button>
-          </div>
-        </form>
-      </div>
-    </details>
-
-    <details class="card environment-panel">
-      <summary>System health &amp; models</summary>
-      <div class="advanced-body">
-        <div class="check-list compact">
-          {% for check in checks %}
-            <div class="check-row">
-              <span class="check-dot {{ 'ok' if check['ok'] else 'bad' }}"></span>
-              <span class="check-name">{{ check['name'] }}</span>
-              <span class="check-detail" title="{{ check['detail'] }}">{{ check['detail'] }}</span>
-            </div>
-          {% endfor %}
-        </div>
-      </div>
-    </details>
-  </div>
+    </div>
+  </details>
 </div>
+
+<dialog id="new-book-dialog" class="form-dialog" aria-labelledby="new-book-dialog-title">
+  <div class="dialog-header">
+    <div>
+      <h2 id="new-book-dialog-title">New book</h2>
+      <p class="hint">Step 1 lets you review spreads, DPI, and cleanup options before processing starts.</p>
+    </div>
+    <button type="button" class="icon-close-btn" data-close-new-book aria-label="Close" title="Close (Esc)">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.2 3.2l9.6 9.6M12.8 3.2L3.2 12.8"/></svg>
+    </button>
+  </div>
+  <form id="new-book-form" method="post" action="/projects" class="settings-form dialog-body" novalidate>
+    <div class="field">
+      <label class="field-label" for="new-source-dir">Camera photo folder</label>
+      <div class="folder-field">
+        <input id="new-source-dir" name="source_dir" placeholder="Enter folder path…">
+        <button type="button" class="btn hidden" data-folder-picker="new-source-dir">Choose folder…</button>
+      </div>
+      <span class="hint">Your original photos are never modified or deleted.</span>
+    </div>
+    <div class="field-grid field-grid-2">
+      <label class="field">
+        <span class="field-label">Book title (PDF name)</span>
+        <input id="new-title" name="title" placeholder="From folder or custom">
+      </label>
+      <label class="field">
+        <span class="field-label">Author / publisher</span>
+        <input name="author" placeholder="Optional">
+      </label>
+    </div>
+    <p id="new-book-error" class="hint calibration-notice hidden" role="alert">Enter a book title or choose a camera photo folder.</p>
+    <div class="form-actions form-actions-pair">
+      <a class="btn btn-ghost" href="/capture">Capture with camera</a>
+      <button class="btn btn-primary" type="submit">Continue to setup</button>
+    </div>
+  </form>
+</dialog>
+<script>
+  (function () {
+    const dlg = document.getElementById("new-book-dialog");
+    const form = document.getElementById("new-book-form");
+    const dir = document.getElementById("new-source-dir");
+    const title = document.getElementById("new-title");
+    const err = document.getElementById("new-book-error");
+    if (!form || !dir || !title || !err) return;
+    const clear = () => { if (dir.value.trim() || title.value.trim()) err.classList.add("hidden"); };
+    dir.addEventListener("input", clear);
+    title.addEventListener("input", clear);
+    form.addEventListener("submit", (e) => {
+      if (!dir.value.trim() && !title.value.trim()) {
+        e.preventDefault();
+        err.classList.remove("hidden");
+        dir.focus();
+      }
+    });
+    if (dlg && new URLSearchParams(window.location.search).get("new") === "1") {
+      dlg.showModal();
+      dir.focus();
+    }
+  })();
+</script>
 {% endblock %}

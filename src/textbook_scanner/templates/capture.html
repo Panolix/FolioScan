@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Camera Capture</h1>
+    <h1>Camera capture</h1>
   </div>
   {% if project %}
     <a class="pill" href="/projects/{{ project['id'] }}">Open {{ project['title'] }} →</a>
@@ -25,8 +25,8 @@
 <div class="home-layout">
   <section class="card">
     <div class="card-head">
-      <h2>Live Preview</h2>
-      <span class="pill" id="cap-fps-pill">Idle</span>
+      <h2>Live preview</h2>
+      <span class="pill tabular" id="cap-fps-pill">Idle</span>
     </div>
 
     <div class="capture-stage" id="cap-stage">
@@ -43,9 +43,9 @@
 
     <div class="capture-actions">
       <button type="button" class="btn btn-primary" id="btn-start">Start preview</button>
-      <button type="button" class="btn hidden" id="btn-stop">Stop Preview</button>
+      <button type="button" class="btn btn-ghost hidden" id="btn-stop">Stop preview</button>
       <button type="button" class="btn" id="btn-focus" disabled>Focus</button>
-      <button type="button" class="btn btn-primary" id="btn-snap" disabled>Capture page</button>
+      <button type="button" class="btn btn-primary" id="btn-snap" disabled>Capture page <kbd class="kbd kbd-on-accent">Space</kbd></button>
     </div>
     <p class="hint" id="cap-feedback" role="status" aria-live="polite" style="margin-top:var(--s2);margin-bottom:0;">
       {% if not project %}Create or select a Target Book to enable capture.{% endif %}
@@ -55,9 +55,9 @@
   <div class="stack">
     <section class="card">
       <div class="card-head">
-        <h2>Target Book</h2>
+        <h2>Target book</h2>
         {% if project %}
-          <span class="pill" id="cap-count-pill">{{ folder_pages }} pages</span>
+          <span class="pill tabular" id="cap-count-pill">{{ folder_pages }} pages</span>
         {% endif %}
       </div>
 
@@ -124,7 +124,7 @@
           </select>
         </label>
         <label class="field">
-          <span class="field-label">Capture Format</span>
+          <span class="field-label">Capture format</span>
           <select id="cap-format">
             <option value="jpg">JPG Fine</option>
             <option value="both">RAW + JPG Fine</option>
@@ -164,11 +164,11 @@
       </div>
       {% if project %}
         <div style="margin-top:var(--s4);">
-          <button type="button" class="btn btn-primary" id="btn-process-book" style="width:100%;" {% if folder_pages == 0 %}disabled{% endif %}>
+          <button type="button" class="btn btn-accent-soft btn-block" id="btn-process-book" {% if folder_pages == 0 %}disabled{% endif %}>
             {% if folder_pages > 0 %}
-              Import &amp; Process {{ folder_pages }} Page{{ 's' if folder_pages != 1 else '' }} →
+              Import &amp; process {{ folder_pages }} page{{ 's' if folder_pages != 1 else '' }} →
             {% else %}
-              Import &amp; Process Book →
+              Import &amp; process book →
             {% endif %}
           </button>
         </div>
@@ -287,8 +287,8 @@
     if (btnProcess) {
       btnProcess.disabled = n <= 0 || captureBusy || !!pendingId;
       btnProcess.textContent = n > 0
-        ? ("Import & Process " + n + " Page" + (n === 1 ? "" : "s") + " →")
-        : "Import & Process Book →";
+        ? ("Import & process " + n + " page" + (n === 1 ? "" : "s") + " →")
+        : "Import & process book →";
     }
   }
 
@@ -699,6 +699,14 @@
       } catch (_) {}
     }
   };
+  window.addEventListener("keydown", (ev) => {
+    if (ev.code !== "Space" || ev.repeat) return;
+    if (/INPUT|SELECT|TEXTAREA|BUTTON|A/.test(ev.target.tagName)) return;
+    if (streaming && !btnSnap.disabled) {
+      ev.preventDefault();
+      captureAction("snap");
+    }
+  });
   window.addEventListener("beforeunload", stopPageTimers);
   window.addEventListener("pagehide", stopPageTimers);
 })();

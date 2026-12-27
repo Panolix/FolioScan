@@ -9,9 +9,9 @@
 
 <div class="page-head project-head">
   <div>
-    <a class="back-link" href="/">← All books</a>
+    <a class="btn btn-ghost btn-sm back-link" href="/">← All books</a>
     <h1>{{ project['title'] }}</h1>
-    <p class="muted">
+    <p class="muted tabular">
       {{ project['author'] or 'No publisher' }} ·
       {{ 'Double-page spreads' if project['split_spreads'] else 'Single pages' }} ·
       {% if project['page_size'] == 'custom' and project['page_width_mm'] and project['page_height_mm'] %}
@@ -23,13 +23,22 @@
       {% endif %} · {{ project['dpi'] }} DPI
     </p>
   </div>
-  <span id="head-status-badge" class="badge badge-{{ head_state }}">
-    {{ 'Ready' if head_state == 'done' else ('Needs review' if head_state == 'preprocessed_with_errors' else head_state|replace('_', ' ')|capitalize) }}
-  </span>
+  <div class="project-head-right">
+    <nav class="stepper" aria-label="Book workflow steps">
+      <button type="button" class="chip {{ 'is-selected' if setup_open else '' }}" data-jump-step="step-setup">1. Setup</button>
+      <span class="stepper-sep" aria-hidden="true">›</span>
+      <button type="button" class="chip {{ 'is-selected' if has_workspace and not setup_open else '' }}" data-jump-step="step-process">2. Review</button>
+      <span class="stepper-sep" aria-hidden="true">›</span>
+      <span class="chip {{ 'is-ready' if pdf_exists and not stale_output else '' }}">3. Ready</span>
+    </nav>
+    <span id="head-status-badge" class="badge badge-{{ head_state }}">
+      {{ 'Ready' if head_state == 'done' else ('Needs review' if head_state == 'preprocessed_with_errors' else head_state|replace('_', ' ')|capitalize) }}
+    </span>
+  </div>
 </div>
 
 <div class="project-workspace">
-  {# ---------- Step 3 Hero Result (shown cleanly at top whenever PDF exists) ---------- #}
+  {# ---------- Returning Hero Result (cleanly labeled without confusing Step 3 -> 1 -> 2 order) ---------- #}
   {% if pdf_exists %}
     <section id="step-output" class="card output-hero {{ 'is-stale' if stale_output else 'is-ready' }}">
       <div class="output-hero-main">
@@ -38,7 +47,7 @@
             {% if stale_output %}
               <span class="calibration-notice" id="output-stale">This PDF is from the previous run. Process again to apply recent changes.</span>
             {% else %}
-              <span class="badge badge-done">Step 3 · Ready</span>
+              <span class="badge badge-done">Latest PDF ready</span>
             {% endif %}
           </div>
           <a class="output-hero-title" href="/projects/{{ project['id'] }}/output/{{ pdf_filename }}" target="_blank">{{ pdf_filename }}</a>
@@ -445,7 +454,7 @@
                 <div class="compare-viewer">
                   <div class="compare-tabs" role="tablist" aria-label="Sample page comparison">
                     {% for sample in comparison_samples %}
-                      <button type="button" role="tab" class="btn btn-sm {{ 'btn-primary' if loop.first else '' }}" data-compare-tab="{{ sample['page_no'] }}" aria-selected="{{ 'true' if loop.first else 'false' }}">Page {{ sample['page_no'] }}</button>
+                      <button type="button" role="tab" class="tab-pill {{ 'is-active' if loop.first else '' }}" data-compare-tab="{{ sample['page_no'] }}" aria-selected="{{ 'true' if loop.first else 'false' }}">Page {{ sample['page_no'] }}</button>
                     {% endfor %}
                   </div>
                   {% for sample in comparison_samples %}
@@ -486,9 +495,9 @@
 
     {% if pages %}
       <div class="page-filter" role="group" aria-label="Page filter">
-        <button class="btn btn-primary" data-page-filter="all" aria-pressed="true" type="button">All pages</button>
-        <button class="btn" data-page-filter="flagged" aria-pressed="false" type="button">Flagged (<span data-count-flagged>{{ flagged_count }}</span>)</button>
-        <button id="approve-all-btn" class="btn page-filter-end{% if not flagged_count %} hidden{% endif %}" type="button" data-approve-all="{{ project['id'] }}">Approve all flagged</button>
+        <button class="chip is-selected" data-page-filter="all" aria-pressed="true" type="button">All pages</button>
+        <button class="chip" data-page-filter="flagged" aria-pressed="false" type="button">Flagged (<span class="tabular" data-count-flagged>{{ flagged_count }}</span>)</button>
+        <button id="approve-all-btn" class="btn btn-sm btn-accent-soft page-filter-end{% if not flagged_count %} hidden{% endif %}" type="button" data-approve-all="{{ project['id'] }}">Approve all flagged</button>
       </div>
       <p id="filter-empty" class="hint hidden" role="status">No unresolved flagged pages.</p>
     {% endif %}

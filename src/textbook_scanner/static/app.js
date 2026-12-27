@@ -53,6 +53,24 @@
     return data;
   }
 
+  function smoothCloseDialog(dialog, afterClose) {
+    if (!dialog || !dialog.open) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      dialog.close();
+      syncModalScrollLock();
+      afterClose?.();
+      return;
+    }
+    if (dialog.classList.contains('is-closing')) return;
+    dialog.classList.add('is-closing');
+    window.setTimeout(() => {
+      dialog.classList.remove('is-closing');
+      if (dialog.open) dialog.close();
+      syncModalScrollLock();
+      afterClose?.();
+    }, 160);
+  }
+
   function filterPages() {
     const all = cards();
     let visible = 0;
@@ -63,7 +81,7 @@
     });
     document.querySelectorAll('[data-page-filter]').forEach(button => {
       const active = button.dataset.pageFilter === filter;
-      button.classList.toggle('btn-primary', active);
+      button.classList.toggle('is-selected', active);
       button.setAttribute('aria-pressed', String(active));
     });
     const flaggedCount = all.filter(card => card.dataset.attention === 'true').length;
@@ -381,21 +399,21 @@
   function closePreview() {
     if (!modal?.open) return;
     ++viewToken;
-    modal.close();
-    syncModalScrollLock();
-    stage.replaceChildren();
-    cropOverlay = null;
-    splitOverlay = null;
-    quadOverlay = null;
-    quadCorners = [];
-    quadAvailable = false;
-    spinner?.classList.add('hidden');
-    image = null;
-    currentData = null;
-    if (pendingReload) { window.location.reload(); return; }
-    const target = returnFocus?.isConnected && !returnFocus.closest('.hidden') ? returnFocus :
-      document.querySelector(`[data-page-filter="${filter}"]`);
-    target?.focus();
+    smoothCloseDialog(modal, () => {
+      stage.replaceChildren();
+      cropOverlay = null;
+      splitOverlay = null;
+      quadOverlay = null;
+      quadCorners = [];
+      quadAvailable = false;
+      spinner?.classList.add('hidden');
+      image = null;
+      currentData = null;
+      if (pendingReload) { window.location.reload(); return; }
+      const target = returnFocus?.isConnected && !returnFocus.closest('.hidden') ? returnFocus :
+        document.querySelector(`[data-page-filter="${filter}"]`);
+      target?.focus();
+    });
   }
 
   function navigate(direction) {
@@ -635,6 +653,45 @@
   }
 
   document.addEventListener('click', event => {
+    document.querySelectorAll('details.row-menu[open]').forEach(menu => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+    const openNew = event.target.closest('[data-open-new-book]');
+    if (openNew) {
+      const dlg = document.getElementById('new-book-dialog');
+      if (dlg?.showModal) {
+        dlg.showModal();
+        syncModalScrollLock();
+        document.getElementById('new-source-dir')?.focus();
+      }
+      return;
+    }
+    if (event.target.closest('[data-close-new-book]')) {
+      smoothCloseDialog(document.getElementById('new-book-dialog'));
+      return;
+    }
+    const jumpStep = event.target.closest('[data-jump-step]');
+    if (jumpStep) {
+      const el = document.getElementById(jumpStep.dataset.jumpStep);
+      if (el) {
+        if (el.tagName === 'DETAILS') el.open = true;
+        el.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+    const inspTab = event.target.closest('[data-inspector-tab]');
+    if (inspTab) {
+      const target = inspTab.dataset.inspectorTab;
+      document.querySelectorAll('[data-inspector-tab]').forEach(t => {
+        const active = t.dataset.inspectorTab === target;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll('[data-inspector-pane]').forEach(p => {
+        p.classList.toggle('hidden', p.dataset.inspectorPane !== target);
+      });
+      return;
+    }
     const card = event.target.closest('.page-card');
     if (card) { openCard(card); return; }
     const action = event.target.closest('[data-review-edit]');
@@ -804,13 +861,28 @@
   const deleteBody = document.getElementById('delete-dialog-body');
   let pendingDeleteForm = null;
   document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('close', syncModalScrollLock));
-  document.getElementById('delete-cancel-btn')?.addEventListener('click', () => { pendingDeleteForm = null; deleteDialog?.close(); syncModalScrollLock(); });
+  document.getElementById('delete-cancel-btn')?.addEventListener('click', () => { pendingDeleteForm = null; smoothCloseDialog(deleteDialog); });
   document.getElementById('delete-confirm-btn')?.addEventListener('click', () => {
     const form = pendingDeleteForm;
     pendingDeleteForm = null;
-    deleteDialog?.close();
-    syncModalScrollLock();
-    form?.submit();
+    smoothCloseDialog(deleteDialog, () => form?.submit());
+  });
+  document.getElementById('new-book-dialog')?.addEventListener('cancel', event => {
+    event.preventDefault();
+    smoothCloseDialog(event.currentTarget);
+  });
+  const clearOutBtn = document.getElementById('clear-output-dir-btn');
+  const outDirInput = document.getElementById('default-output-dir');
+  const unsavedPill = document.getElementById('settings-unsaved-pill');
+  if (outDirInput && unsavedPill) {
+    outDirInput.addEventListener('input', () => unsavedPill.classList.remove('hidden'));
+    outDirInput.addEventListener('change', () => unsavedPill.classList.remove('hidden'));
+  }
+  clearOutBtn?.addEventListener('click', () => {
+    if (!outDirInput) return;
+    outDirInput.value = '';
+    outDirInput.dispatchEvent(new Event('change', {bubbles: true}));
+    outDirInput.focus();
   });
   document.querySelectorAll('[data-confirm-delete]').forEach(form => form.addEventListener('submit', event => {
     const title = form.dataset.confirmDelete || 'this book';
@@ -860,7 +932,7 @@
     const pno = tab.dataset.compareTab;
     compareTabs.forEach(t => {
       const active = t.dataset.compareTab === pno;
-      t.classList.toggle('btn-primary', active);
+      t.classList.toggle('is-active', active);
       t.setAttribute('aria-selected', String(active));
     });
     comparePanels.forEach(panelEl => panelEl.classList.toggle('hidden', panelEl.dataset.comparePanel !== pno));

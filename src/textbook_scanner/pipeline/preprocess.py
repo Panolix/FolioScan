@@ -138,6 +138,37 @@ _LEVEL_HIGHLIGHT_KNEE = 245.0
 _LEVEL_HIGHLIGHT_CEILING = 255.0
 
 
+def _build_lighting_luts() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    y = np.arange(256, dtype=np.float32)
+    ty = np.clip((y - 28.0) / 85.0, 0.0, 1.0)
+    ty_u8 = np.rint(ty * ty * (3.0 - 2.0 * ty) * 255.0).astype(np.uint8).reshape(1, 256)
+    s = np.arange(256, dtype=np.float32) / 255.0
+    ts = np.clip((s - 0.14) / 0.20, 0.0, 1.0)
+    ts_u8 = np.rint(ts * ts * (3.0 - 2.0 * ts) * 255.0).astype(np.uint8).reshape(1, 256)
+    knee = _LEVEL_HIGHLIGHT_KNEE
+    span = max(_LEVEL_HIGHLIGHT_CEILING - knee, 1.0)
+    v = np.arange(256, dtype=np.float32)
+    mapped = np.where(
+        v > knee,
+        knee + span * (1.0 - np.exp(-(v - knee) / span)),
+        v,
+    )
+    knee_u8 = np.clip(np.floor(mapped), 0.0, 254.0).astype(np.uint8).reshape(1, 256)
+    hv = v * 2.0
+    hm = np.where(
+        hv > knee,
+        knee + span * (1.0 - np.exp(-(hv - knee) / span)),
+        hv,
+    )
+    knee_half_u8 = np.clip(np.floor(hm), 0.0, 254.0).astype(np.uint8).reshape(1, 256)
+    return ty_u8, ts_u8, knee_u8, knee_half_u8
+
+
+_INK_TAPER_Y_LUT, _INK_TAPER_S_LUT, _KNEE_U8_LUT, _KNEE_HALF_U8_LUT = (
+    _build_lighting_luts()
+)
+
+
 def _soft_highlight_shoulder(
     scaled: np.ndarray,
     threshold: float = _LEVEL_HIGHLIGHT_KNEE,
@@ -258,18 +289,40 @@ def level_page_lighting(
                     bg_small[:, cx, :] * (1.0 - blend_1d) + target_col * blend_1d
                 )
 
-    bg = cv2.resize(bg_small, (w, h), interpolation=cv2.INTER_CUBIC)
-    bg = np.maximum(bg, 40.0)
-
-    bg_luma = bg.mean(axis=2, keepdims=True)
+    # Combine illumination target, cast neutralization, and strength on the
+    # small grid so only a single full-resolution resize is needed.
+    bg_luma = bg_small.mean(axis=2, keepdims=True)
     target_rgb = target_white * (
-        neutralize_cast + (1.0 - neutralize_cast) * (bg / np.maximum(bg_luma, 1.0))
+        neutralize_cast + (1.0 - neutralize_cast) * (bg_small / np.maximum(bg_luma, 1.0))
     )
     gain_cap = 1.48 + max(0.0, float(strength) - 0.75) * 1.4
-    gain = np.clip(target_rgb / bg, 0.88, gain_cap)
-    blended_gain = (1.0 - strength) + gain * strength
-    scaled = _soft_highlight_shoulder(image.astype(np.float32) * blended_gain)
-    return np.clip(scaled, 0, 255).astype(np.uint8)
+    gain_small = np.clip(target_rgb / np.maximum(bg_small, 40.0), 0.88, gain_cap)
+    blended_small = (1.0 - strength) + gain_small * strength
+    gain_full = cv2.resize(blended_small, (w, h), interpolation=cv2.INTER_LINEAR)
+
+    # Pure-OpenCV SIMD full-res path: preserves the soft-knee highlight ceiling
+    # (never hard-clips 255) and applies a saturation-gated ink-protecting taper
+    # on dark neutral text using blk + w * (scaled - blk).
+    gain_full = cv2.resize(blended_small, (w, h), interpolation=cv2.INTER_LINEAR)
+    gray_u8 = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    t_y = cv2.LUT(gray_u8, _INK_TAPER_Y_LUT)
+    b_ch, g_ch, r_ch = cv2.split(image)
+    cmax = cv2.max(cv2.max(b_ch, g_ch), r_ch)
+    cmin = cv2.min(cv2.min(b_ch, g_ch), r_ch)
+    sat_u8 = cv2.divide(cv2.subtract(cmax, cmin), cv2.max(cmax, 1), scale=255.0)
+    t_s = cv2.LUT(sat_u8, _INK_TAPER_S_LUT)
+    w_u8 = cv2.max(t_y, t_s)
+    half = cv2.multiply(image, gain_full, scale=0.5, dtype=cv2.CV_8U)
+    scaled_u8 = cv2.LUT(half, _KNEE_HALF_U8_LUT)
+    direct_u8 = cv2.LUT(cv2.multiply(image, gain_full, dtype=cv2.CV_8U), _KNEE_U8_LUT)
+    over_mask = cv2.compare(half, 127, cv2.CMP_GT)
+    cv2.copyTo(scaled_u8, over_mask, direct_u8)
+    diff_pos = cv2.subtract(direct_u8, image)
+    diff_neg = cv2.subtract(image, direct_u8)
+    w_3 = cv2.merge((w_u8, w_u8, w_u8))
+    add_pos = cv2.multiply(diff_pos, w_3, scale=1.0 / 255.0, dtype=cv2.CV_8U)
+    sub_neg = cv2.multiply(diff_neg, w_3, scale=1.0 / 255.0, dtype=cv2.CV_8U)
+    return cv2.subtract(cv2.add(image, add_pos), sub_neg)
 
 
 def reduce_glare(

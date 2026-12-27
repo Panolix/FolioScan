@@ -475,6 +475,18 @@ class LightCorrectionTests(unittest.TestCase):
         self.assertGreaterEqual(float(np.percentile(gray, 85)), 240.0)
         self.assertLess(float(np.mean(gray[220:280, 120:220])), 80.0)
 
+    def test_level_page_lighting_tapers_gain_on_dark_neutral_ink(self):
+        # Uniform dim paper (195) with deep neutral ink (25): lifting paper to
+        # crisp white must NOT multiply pure black ink up proportionally.
+        page = np.full((400, 400, 3), 195, dtype=np.uint8)
+        page[120:240, 120:280] = (25, 25, 25)
+        leveled = level_page_lighting(page)
+        gray = cv2.cvtColor(leveled, cv2.COLOR_BGR2GRAY)
+        paper_out = float(np.median(gray[0:80, 0:80]))
+        ink_out = float(np.median(gray[140:220, 140:260]))
+        self.assertGreaterEqual(paper_out, 235.0)
+        self.assertLessEqual(ink_out, 28.0)
+
 
 class LevelLightingSettingTests(unittest.TestCase):
     def setUp(self):

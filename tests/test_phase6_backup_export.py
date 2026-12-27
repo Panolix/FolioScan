@@ -129,6 +129,7 @@ class Phase6Tests(unittest.TestCase):
             manifest = json.loads(archive.read("project.json"))
             for name in (
                 "out/book.pdf",
+                "out/book_raw.lore-sidecar.json",
                 "out/book.txt",
                 "out/book.md",
                 "out/report.json",
@@ -147,7 +148,13 @@ class Phase6Tests(unittest.TestCase):
         self.assertEqual(restored.status_code, 303)
         new_id = int(restored.headers["location"].split("?")[0].split("/")[-1])
         new_book = Path(db.get_project(new_id)["root_dir"])
-        for rel in ("out/book.pdf", "out/book.txt", "out/report.json", "out/book.md"):
+        for rel in (
+            "out/book.pdf",
+            "out/book_raw.lore-sidecar.json",
+            "out/book.txt",
+            "out/report.json",
+            "out/book.md",
+        ):
             self.assertEqual((new_book / rel).read_bytes(), (book / rel).read_bytes())
 
     def test_export_checks_geometry_and_split_settings_before_writing_zip(self):

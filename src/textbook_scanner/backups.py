@@ -23,6 +23,8 @@ _KNOWN_OUT_FILES = frozenset(
     {
         "book.pdf",
         "book_raw.pdf",
+        "book.lore-sidecar.json",
+        "book_raw.lore-sidecar.json",
         "book.txt",
         "book.md",
         "report.json",

@@ -119,7 +119,13 @@ class LayoutSegmentationTests(unittest.TestCase):
         self.assertEqual(covering_art, [], f"Pastel box misread as artwork: {art_boxes}")
         blocks, _, _ = ocr_layout.detect_layout_regions(bgr)
         cols = [b for b in blocks if (b[2] - b[0]) < bgr.shape[1] * 0.65]
-        self.assertEqual(len(cols), 2, f"Expected sidebar + main split, got {blocks}")
+        # Verify the pastel box and main column stay cleanly separated across
+        # the gutter even when a Linux fallback font splits off the first line.
+        left_cols = [b for b in cols if b[2] <= 840]
+        right_cols = [b for b in cols if b[0] >= 840]
+        self.assertEqual(len(left_cols), 1, f"Expected intact pastel sidebar, got {blocks}")
+        self.assertGreaterEqual(len(right_cols), 1, f"Expected main column right of gutter, got {blocks}")
+        self.assertEqual(len(left_cols) + len(right_cols), len(cols), f"Column crossed gutter: {blocks}")
 
     def test_borderless_short_cell_table_keeps_row_order(self):
         img = Image.new("RGB", (1685, 2339), (246, 246, 246))

@@ -606,9 +606,25 @@ class SmartDewarpAndGpuAuditTests(unittest.TestCase):
         self.assertGreaterEqual(len(smart_dewarp.inclusive_text_lines(big)), 6)
 
     def test_cpu_thread_count_scales_and_respects_one_core(self):
-        with patch.object(gpu.os, "cpu_count", return_value=16):
-            self.assertEqual(gpu.cpu_thread_count(), 8)
-        with patch.object(gpu.os, "cpu_count", return_value=1):
+        with (
+            patch.object(gpu, "_windows_physical_cores", return_value=None),
+            patch.object(gpu, "_macos_performance_cores", return_value=None),
+        ):
+            with patch.object(gpu.os, "cpu_count", return_value=16):
+                self.assertEqual(gpu.cpu_thread_count(), 8)
+            with patch.object(gpu.os, "cpu_count", return_value=1):
+                self.assertEqual(gpu.cpu_thread_count(), 1)
+        with (
+            patch.object(gpu.sys, "platform", "win32"),
+            patch.object(gpu, "_windows_physical_cores", return_value=6),
+            patch.object(gpu.os, "cpu_count", return_value=12),
+        ):
+            self.assertEqual(gpu.cpu_thread_count(), 6)
+        with (
+            patch.object(gpu.sys, "platform", "win32"),
+            patch.object(gpu, "_windows_physical_cores", return_value=6),
+            patch.object(gpu.os, "cpu_count", return_value=1),
+        ):
             self.assertEqual(gpu.cpu_thread_count(), 1)
         with patch.object(gpu, "onnx_providers", return_value=["CPUExecutionProvider"]):
             params = gpu.rapidocr_provider_params()

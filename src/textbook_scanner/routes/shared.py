@@ -24,7 +24,10 @@ templates.env.globals["app_version"] = runtime_versions()["textbook-scanner"]
 # Flags that deserve the user's attention get an amber chip; routine
 # provenance flags stay neutral.
 templates.env.tests["attention"] = lambda value: bool(
-    re.search(r"low_|error|failed|mismatch|review|unavailable|pending|blur", str(value))
+    re.search(
+        r"low_|error|failed|mismatch|review|unavailable|pending|blur|glare_detected|glare_clipped",
+        str(value),
+    )
 )
 templates.env.globals["is_reference_page"] = provenance.is_reference_page
 

@@ -470,7 +470,7 @@ def _clean_heading_text(raw: str) -> str:
     text = re.sub(r"\s+", " ", text).strip(" \t-–—·•|:")
     if len(text) < 3 or len(text) > 110:
         return ""
-    if not re.search(r"[A-Za-zÄÖÜäöüß]", text):
+    if not re.search(r"[^\W\d_]", text):
         return ""
     return text
 
@@ -484,10 +484,31 @@ def _collect_structured_pages(structured_dir: Path, count: int) -> list[list[dic
     return pages_data
 
 
+def _is_margin_item(item: dict) -> bool | None:
+    """Return True/False when bbox metadata identifies a top/bottom margin block."""
+    bbox = item.get("bbox")
+    page_size = item.get("page_size")
+    if (
+        not isinstance(bbox, (list, tuple))
+        or len(bbox) < 4
+        or not isinstance(page_size, (list, tuple))
+        or len(page_size) < 2
+    ):
+        return None
+    try:
+        y0, y1 = float(bbox[1]), float(bbox[3])
+        page_h = float(page_size[1])
+    except (TypeError, ValueError):
+        return None
+    if page_h <= 0.0:
+        return None
+    return bool(y1 <= page_h * 0.16 or y0 >= page_h * 0.84)
+
+
 def _extract_pdf_bookmarks(
     structured_pages: list[list[dict]],
 ) -> list[tuple[int, int, str]]:
-    raw_candidates: list[tuple[int, int, str]] = []
+    raw_candidates: list[tuple[int, int, str, bool | None]] = []
     page_hits: dict[str, set[int]] = {}
     for page_idx, items in enumerate(structured_pages):
         for item in items:
@@ -500,19 +521,24 @@ def _extract_pdf_bookmarks(
             if not title:
                 continue
             level = 0 if label == "doc_title" else 1
-            raw_candidates.append((page_idx, level, title))
+            raw_candidates.append((page_idx, level, title, _is_margin_item(item)))
             page_hits.setdefault(title.casefold(), set()).add(page_idx)
 
-    # Suppress running headers/footers that repeat identically across 3+ distinct pages.
+    # Suppress running headers/footers that repeat identically across 3+ pages
+    # AND sit in the top/bottom margin. Recurring body headings such as
+    # "Übungen" or "Zusammenfassung" stay valid bookmarks.
     bookmarks: list[tuple[int, int, str]] = []
-    last_title = ""
-    for page_idx, level, title in raw_candidates:
+    last_key: tuple[int, str] | None = None
+    for page_idx, level, title, in_margin in raw_candidates:
         if len(page_hits.get(title.casefold(), ())) >= 3:
-            continue
-        if title == last_title:
+            # Legacy structured files without bbox metadata keep the old guard.
+            if in_margin is None or in_margin:
+                continue
+        key = (page_idx, title)
+        if key == last_key:
             continue
         bookmarks.append((page_idx, level, title))
-        last_title = title
+        last_key = key
     return bookmarks
 
 
@@ -582,17 +608,39 @@ def _build_structured_markdown(
                     rendered_any = True
                     continue
             body = dehyphenate_text(str(item.get("text") or "").strip())
+            collapsed = re.sub(r"[\s\u00a0]+", " ", body).strip()
+            if label in ("image", "chart", "seal"):
+                lines.append(f"*[Figure: {collapsed}]*" if collapsed else "*[Figure]*")
+                lines.append("")
+                rendered_any = True
+                continue
+            if label == "display_formula":
+                if collapsed:
+                    lines.append(f"$$\n{collapsed}\n$$")
+                else:
+                    lines.append("*[Formula]*")
+                lines.append("")
+                rendered_any = True
+                continue
+            if label == "inline_formula":
+                if collapsed:
+                    lines.append(f"${collapsed}$")
+                    lines.append("")
+                    rendered_any = True
+                continue
             if not body:
                 continue
             rendered_any = True
             if label == "doc_title":
-                heading = _clean_heading_text(body) or re.sub(r"\s+", " ", body)
+                heading = _clean_heading_text(body) or collapsed
                 lines.append(f"### {heading}")
             elif label == "paragraph_title":
-                heading = _clean_heading_text(body) or re.sub(r"\s+", " ", body)
+                heading = _clean_heading_text(body) or collapsed
                 lines.append(f"#### {heading}")
             elif label == "figure_title":
-                lines.append(f"*{re.sub(r'[\s\u00a0]+', ' ', body)}*")
+                lines.append(f"*{collapsed}*")
+            elif label == "footnote":
+                lines.append(f"> **Footnote:** {collapsed}")
             elif label in ("aside_text", "abstract"):
                 lines.extend(f"> {line}" if line else ">" for line in body.splitlines())
             else:
@@ -639,7 +687,7 @@ def _ocr_companions_valid(project, pages, revision: str, export_md: bool) -> boo
     companions = report.get("companion_files")
     if not isinstance(companions, dict):
         return False
-    for key in (("txt", "md") if export_md else ("txt",)):
+    for key in ("txt", "md") if export_md else ("txt",):
         entry = companions.get(key)
         if not isinstance(entry, dict):
             return False

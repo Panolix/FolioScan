@@ -12,7 +12,7 @@ from .. import db, settings
 from ..jobs import JobContext
 from ..provenance import (
     checkpoint,
-    file_hash,
+    file_hash_cached,
     output_pages,
     pdf_key,
     prep_key,
@@ -95,7 +95,7 @@ def build_pdf(project_id: int, ctx: JobContext) -> None:
         or not Path(page["source_path"]).is_file()
         or page["prep_revision"]
         != prep_key(project, page, calibration_hash=calibration_hash)
-        or page["work_hash"] != file_hash(Path(page["work_path"]))
+        or page["work_hash"] != file_hash_cached(Path(page["work_path"]))
     ]
     if failed:
         raise RuntimeError(
@@ -110,7 +110,7 @@ def build_pdf(project_id: int, ctx: JobContext) -> None:
         getattr(ctx, "cache", False)
         and project["pdf_revision"] == revision
         and output.is_file()
-        and file_hash(output) == project["raw_hash"]
+        and file_hash_cached(output) == project["raw_hash"]
     ):
         if len(PdfReader(output).pages) == len(pages):
             ctx.progress(100, "Reused validated image-only PDF")
@@ -128,7 +128,7 @@ def build_pdf(project_id: int, ctx: JobContext) -> None:
     db.update_project(
         project_id,
         pdf_revision=revision,
-        raw_hash=file_hash(output),
+        raw_hash=file_hash_cached(output),
         status="pdf_built",
     )
     save_manifest_safe(project_id, ctx.log)

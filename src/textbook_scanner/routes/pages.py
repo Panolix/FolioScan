@@ -388,6 +388,7 @@ def page_image(project_id: int, page_no: int, kind: str):
         ) or not source.resolve().is_relative_to(root):
             raise HTTPException(status_code=404, detail="Image not found")
         rotation = 0
+        frame_index = None
         metadata = geometry_path(source)
         if page["original_path"] and metadata.is_file():
             geometry = read_json(metadata, {})
@@ -398,10 +399,19 @@ def page_image(project_id: int, page_no: int, kind: str):
                 270,
             ):
                 rotation = geometry["rotation"]
-        path = root / "thumbs" / f"camera_{page['original_hash']}_{rotation}.jpg"
+            if isinstance(geometry, dict):
+                raw_frame = geometry.get("frame_index")
+                if isinstance(raw_frame, int) and not isinstance(raw_frame, bool):
+                    frame_index = raw_frame
+        frame_tag = "" if frame_index is None else f"_f{frame_index}"
+        path = (
+            root
+            / "thumbs"
+            / f"camera_{page['original_hash']}_{rotation}{frame_tag}.jpg"
+        )
         if not path.is_file():
             try:
-                image = load_rgb(original)
+                image = load_rgb(original, frame_index=frame_index)
                 if rotation:
                     image = image.rotate(-rotation, expand=True)
                 image.thumbnail((1800, 1800))

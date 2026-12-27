@@ -66,6 +66,13 @@ def store_reference(root: Path, contents: bytes) -> Path:
     original = directory / f"{hashlib.sha256(contents).hexdigest()}.original"
     if not original.exists():
         original.write_bytes(contents)
+    # A replaced reference no longer needs its old content-addressed original.
+    for stale in directory.glob("*.original"):
+        if stale != original:
+            try:
+                stale.unlink()
+            except OSError:
+                pass
     return destination
 
 
@@ -83,8 +90,11 @@ def reference_sample(reference: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         interpolation=cv2.INTER_AREA,
     )
     gray = cv2.cvtColor(sample, cv2.COLOR_BGR2GRAY)
+    # Keep vignetted/shadowed paper corners in the sheet mask; the old 0.55
+    # factor clipped them and disabled spatial correction exactly when it was
+    # needed most. Dark tables/cradles stay below this floor.
     _, mask = cv2.threshold(
-        gray, max(40.0, float(np.percentile(gray, 95)) * 0.55), 255, cv2.THRESH_BINARY
+        gray, max(35.0, float(np.percentile(gray, 95)) * 0.42), 255, cv2.THRESH_BINARY
     )
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not contours:
@@ -208,17 +218,23 @@ def page_reference(
     geometry_override: dict | None = None,
 ) -> np.ndarray:
     """Apply the import's rotation and warp/crop to the calibration photo too."""
+    ref_h, ref_w = reference.shape[:2]
     if geometry_override is not None:
         geometry = geometry_override
         width, height = geometry["frame_size"]
-        ref_h, ref_w = reference.shape[:2]
         if abs((ref_w / ref_h) / (width / height) - 1) > 0.01:
             raise ValueError(
                 "Reference framing differs; spatial light correction is not suitable"
             )
     else:
         geometry, width, height = check_reference(reference, source, split)
-    mapped = cv2.resize(reference, (width, height), interpolation=cv2.INTER_AREA)
+    mapped = cv2.resize(
+        reference,
+        (width, height),
+        interpolation=(
+            cv2.INTER_LINEAR if width > ref_w or height > ref_h else cv2.INTER_AREA
+        ),
+    )
     if geometry is None:
         return mapped
     mapped = apply_rotation(mapped, geometry["rotation"])

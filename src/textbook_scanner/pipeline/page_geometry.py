@@ -30,7 +30,11 @@ def order_points(points: np.ndarray) -> np.ndarray:
 
 def find_page_quad(image: np.ndarray) -> np.ndarray | None:
     """Find a substantial convex paper rectangle, or keep the frame if unsure."""
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    # Work on a consistent ~1200px view so fixed blur/morphology kernels and
+    # the minimum-edge gate behave the same on phone photos and high-res
+    # cameras, while keeping detection ~10-20x faster.
+    small, scale = _scaled_view(image, 1200)
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
     gray = cv2.GaussianBlur(gray, (7, 7), 0)
     _, threshold = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     kernel = np.ones((11, 11), np.uint8)
@@ -39,7 +43,9 @@ def find_page_quad(image: np.ndarray) -> np.ndarray | None:
     contours, _ = cv2.findContours(
         threshold, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
     )
-    image_area = image.shape[0] * image.shape[1]
+    image_area = small.shape[0] * small.shape[1]
+    min_edge = max(12.0, 50.0 * scale)
+    frame_quad: np.ndarray | None = None
     for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:12]:
         if cv2.contourArea(contour) < image_area * 0.30:
             continue
@@ -50,13 +56,22 @@ def find_page_quad(image: np.ndarray) -> np.ndarray | None:
         quad = order_points(approx.reshape(4, 2).astype("float32"))
         if len(np.unique(quad, axis=0)) != 4 or not cv2.isContourConvex(quad):
             continue
-        if min(np.linalg.norm(quad[(i + 1) % 4] - quad[i]) for i in range(4)) < 50:
+        if (
+            min(np.linalg.norm(quad[(i + 1) % 4] - quad[i]) for i in range(4))
+            < min_edge
+        ):
             continue
         if not _quad_angles_ok(quad, min_deg=76.0, max_deg=104.0):
             continue
-        return quad
+        # A quad spanning almost the whole frame means Otsu may have merged
+        # page and desk into one foreground blob; try the GrabCut fallback
+        # first, then keep the frame quad if GrabCut also finds nothing.
+        if cv2.contourArea(quad) >= image_area * 0.97:
+            if frame_quad is None:
+                frame_quad = (quad / scale).astype("float32")
+            continue
+        return (quad / scale).astype("float32")
     # Fallback for dark covers or pages on light-colored wood/table surfaces.
-    small, scale = _scaled_view(image, 1200)
     gc = grabcut_book_mask(small, min_area_ratio=0.18)
     if gc is not None:
         quad_s = _contour_to_quad(gc[2], gc[0], gc[1])
@@ -64,7 +79,7 @@ def find_page_quad(image: np.ndarray) -> np.ndarray | None:
             quad = (quad_s / scale).astype("float32")
             if min(np.linalg.norm(quad[(i + 1) % 4] - quad[i]) for i in range(4)) >= 50:
                 return quad
-    return None
+    return frame_quad
 
 
 def normalize_quad_fraction(value: object) -> list[list[float]]:
@@ -191,8 +206,38 @@ def measure_page_quality(
     dyn_range = (
         float(np.percentile(roi, 99) - np.percentile(roi, 1)) if roi.size else 0.0
     )
-    lap_var = float(cv2.Laplacian(roi, cv2.CV_64F).var()) if roi.size else 0.0
-    blurry = bool(dyn_range >= 25.0 and lap_var < 80.0)
+    # Tile-based sharpness: sparse worksheets and title pages have large blank
+    # areas whose low Laplacian variance used to flag them as blurry. A light
+    # denoise suppresses sensor grain, then only the strongest 20% of tiles
+    # (ranked by their high-frequency energy) represent page focus.
+    denoised = cv2.GaussianBlur(roi, (3, 3), 0.8) if roi.size else roi
+    lap_var = 0.0
+    content_contrast = 0.0
+    if denoised.size:
+        laplacian = cv2.Laplacian(denoised, cv2.CV_32F)
+        gh, gw = denoised.shape[:2]
+        y_edges = np.linspace(0, gh, 13).astype(int)
+        x_edges = np.linspace(0, gw, 13).astype(int)
+        tile_vars: list[float] = []
+        tile_contrast: list[float] = []
+        for iy in range(12):
+            for ix in range(12):
+                ty0, ty1 = y_edges[iy], y_edges[iy + 1]
+                tx0, tx1 = x_edges[ix], x_edges[ix + 1]
+                if ty1 <= ty0 or tx1 <= tx0:
+                    continue
+                tile = laplacian[ty0:ty1, tx0:tx1]
+                tile_gray = denoised[ty0:ty1, tx0:tx1]
+                tile_vars.append(float(tile.var()))
+                tile_contrast.append(
+                    float(np.percentile(tile_gray, 95) - np.percentile(tile_gray, 5))
+                )
+        if tile_vars:
+            count = max(1, int(len(tile_vars) * 0.20))
+            order = np.argsort(tile_vars)[::-1][:count]
+            lap_var = float(np.median([tile_vars[i] for i in order]))
+            content_contrast = float(np.median([tile_contrast[i] for i in order]))
+    blurry = bool(dyn_range >= 25.0 and lap_var < 80.0 and content_contrast >= 25.0)
     return {
         "effective_dpi": round(effective_dpi, 1),
         "sharpness": round(lap_var, 1),

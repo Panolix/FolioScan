@@ -125,14 +125,29 @@ def detect_straight_chains(
         rms = float(np.sqrt(np.mean(residual * residual)))
         if rms > edge_rms_max:
             continue
-        # Require a consistent dark/light transition across the edge (true
-        # printed line/border), not just a weak texture feature.
+        # Require a real printed dark/light transition along the edge, not a
+        # faint texture feature. Compare on-line pixels with the surround so
+        # thin 1-2px rules (where both ±4px sides are paper) still register.
         sides = []
         for offset in (-4.0, 4.0):
             sx = np.clip(np.rint(xs + nx * offset).astype(int), 0, w - 1)
             sy = np.clip(np.rint(ys + ny * offset).astype(int), 0, h - 1)
             sides.append(gray[sy, sx].astype(np.float32))
-        contrast = float(np.median(np.abs(sides[0] - sides[1])))
+        surround = 0.5 * (sides[0] + sides[1])
+        on_x = np.clip(np.rint(xs).astype(int), 0, w - 1)
+        on_y = np.clip(np.rint(ys).astype(int), 0, h - 1)
+        on_line = [gray[on_y, on_x].astype(np.float32)]
+        for offset in (-1.0, 1.0):
+            ox = np.clip(np.rint(xs + nx * offset).astype(int), 0, w - 1)
+            oy = np.clip(np.rint(ys + ny * offset).astype(int), 0, h - 1)
+            on_line.append(gray[oy, ox].astype(np.float32))
+        center_dev = np.max(
+            [np.abs(sample_line - surround) for sample_line in on_line], axis=0
+        )
+        side_transition = np.abs(sides[0] - sides[1])
+        contrast = float(np.median(np.maximum(center_dev, 0.5 * side_transition)))
+        if contrast < 12.0:
+            continue
         chains.append(
             {
                 "xs": xs,

@@ -228,11 +228,20 @@ def _migrate_v4(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_v5(conn: sqlite3.Connection) -> None:
+    _ensure_columns(
+        conn,
+        "projects",
+        {"enhance_text_contrast": "INTEGER NOT NULL DEFAULT 0"},
+    )
+
+
 MIGRATIONS = {
     1: _migrate_v1,
     2: _migrate_v2,
     3: _migrate_v3,
     4: _migrate_v4,
+    5: _migrate_v5,
 }
 
 
@@ -399,6 +408,7 @@ def update_project(project_id: int, **fields: Any) -> None:
         "level_lighting",
         "lighting_strength",
         "glare_reduction",
+        "enhance_text_contrast",
         "export_markdown",
         "auto_rotate",
         "smart_crop",

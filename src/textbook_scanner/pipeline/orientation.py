@@ -51,6 +51,9 @@ def _rapidocr_available() -> bool:
     return bundled_rapidocr_rec_type(settings.RAPIDOCR_DIR) is not None
 
 
+RAPID_ORIENT_MAX_SIDE = 2400
+
+
 def _get_rapid_orient_engine():
     global _RAPID_ORIENT_KEY, _RAPID_ORIENT_ENGINE
     directory = settings.RAPIDOCR_DIR
@@ -58,15 +61,29 @@ def _get_rapid_orient_engine():
     if rec_type is None:
         return None
     providers = tuple(gpu.onnx_providers())
-    key = (directory, providers, rec_type)
+    key = (directory, RAPID_ORIENT_MAX_SIDE, providers, rec_type)
     try:
         import rapidocr
 
         with _RAPID_ORIENT_LOCK:
             if _RAPID_ORIENT_ENGINE is None or _RAPID_ORIENT_KEY != key:
+                # Share the identical RapidOCR engine with the smart-dewarp
+                # readability guard when one is already resident.
+                try:
+                    from . import smart_dewarp as _smart_dewarp
+
+                    if (
+                        getattr(_smart_dewarp, "_RAPID_GUARD_ENGINE", None) is not None
+                        and getattr(_smart_dewarp, "_RAPID_GUARD_KEY", None) == key
+                    ):
+                        _RAPID_ORIENT_ENGINE = _smart_dewarp._RAPID_GUARD_ENGINE
+                        _RAPID_ORIENT_KEY = key
+                        return _RAPID_ORIENT_ENGINE
+                except Exception:
+                    pass
                 params = {
                     "Global.model_root_dir": str(directory),
-                    "Global.max_side_len": 4096,
+                    "Global.max_side_len": RAPID_ORIENT_MAX_SIDE,
                     "Global.use_cls": False,
                     "Global.log_level": "error",
                     "Det.ocr_version": rapidocr.OCRVersion("PP-OCRv6"),
@@ -82,6 +99,13 @@ def _get_rapid_orient_engine():
                     gpu.load_rapidocr_models(engine)
                 _RAPID_ORIENT_ENGINE = engine
                 _RAPID_ORIENT_KEY = key
+                try:
+                    from . import smart_dewarp as _smart_dewarp
+
+                    _smart_dewarp._RAPID_GUARD_ENGINE = engine
+                    _smart_dewarp._RAPID_GUARD_KEY = key
+                except Exception:
+                    pass
             return _RAPID_ORIENT_ENGINE
     except Exception as exc:  # noqa: BLE001 - fall back to Tesseract orientation
         _warn_once(
@@ -89,6 +113,26 @@ def _get_rapid_orient_engine():
             f"({type(exc).__name__}: {exc}); using Tesseract orientation fallback"
         )
         return None
+
+
+def release_orientation_engine() -> None:
+    """Free the cached orientation RapidOCR engine after an import batch.
+
+    Import orientation runs in the main process/worker processes and otherwise
+    leaves a duplicate set of ONNX weights resident alongside the OCR engine
+    for the rest of the app session.
+    """
+    global _RAPID_ORIENT_KEY, _RAPID_ORIENT_ENGINE
+    with _RAPID_ORIENT_LOCK:
+        _RAPID_ORIENT_ENGINE = None
+        _RAPID_ORIENT_KEY = None
+        try:
+            from . import smart_dewarp as _smart_dewarp
+
+            _smart_dewarp._RAPID_GUARD_ENGINE = None
+            _smart_dewarp._RAPID_GUARD_KEY = None
+        except Exception:
+            pass
 
 
 def _rapid_score(engine, sample: np.ndarray, angle: int) -> tuple[float, int, float]:
@@ -267,7 +311,9 @@ def quick_verify_rotation(
         except Exception:
             pass
         res = detect_rotation(sample, detailed=True, language=language)
-        return res if isinstance(res, dict) else {"angle": int(res), "status": "checked"}
+        return (
+            res if isinstance(res, dict) else {"angle": int(res), "status": "checked"}
+        )
     res = detect_rotation(image, detailed=True, language=language)
     return res if isinstance(res, dict) else {"angle": int(res), "status": "checked"}
 
@@ -311,14 +357,21 @@ def _detect_rotation(
             if angle == 0 and confidence >= 2.0:
                 return 0, "checked"
             if angle in (90, 180, 270) and confidence >= 2.0:
-                # Confirm OSD flips against upright 0° text recognition to prevent
-                # noisy 180° hallucinations on spreads and multi-column layouts.
-                if angle == 180 and fallback_language:
-                    s0 = _score_rotation(sample, 0, temp_dir, fallback_language)
-                    s180 = _score_rotation(sample, 180, temp_dir, fallback_language)
-                    if max(s0, s180) >= 15.0:
-                        return (180 if s180 > s0 * 1.15 else 0), "checked"
-                return angle, "checked"
+                # Confirm every OSD flip against upright 0° OCR. Tables with
+                # vertical headers, margin notes and rotated graph axes often
+                # trigger false 90°/270° hypotheses; only accept the flip when
+                # the rotated page reads materially better than 0°.
+                if fallback_language:
+                    zero_score = _score_rotation(sample, 0, temp_dir, fallback_language)
+                    turned_score = _score_rotation(
+                        sample, angle, temp_dir, fallback_language
+                    )
+                    if max(zero_score, turned_score) >= 15.0:
+                        return (
+                            angle if turned_score > zero_score * 1.15 else 0
+                        ), "checked"
+                else:
+                    return angle, "checked"
         if not fallback_language:
             return 0, "review"
         with ThreadPoolExecutor(max_workers=4, thread_name_prefix="orient") as pool:

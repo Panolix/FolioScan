@@ -46,6 +46,10 @@
             </div>
           </a>
           <div class="project-row-side">
+            {% set review_count = review_counts.get(project['id'], 0) %}
+            {% if review_count %}
+              <span class="badge badge-preprocessed_with_errors tabular" title="{{ review_count }} page{{ '' if review_count == 1 else 's' }} flagged for review">{{ review_count }} to review</span>
+            {% endif %}
             <span class="badge badge-{{ project['status'] }}">{{ 'Ready' if project['status'] == 'done' else ('Needs review' if project['status'] == 'preprocessed_with_errors' else project['status']|replace('_', ' ')|capitalize) }}</span>
             <span class="muted small tabular">{{ project['updated_at'][:10] }}</span>
             <details class="row-menu">

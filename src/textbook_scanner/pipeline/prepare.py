@@ -27,13 +27,17 @@ def ensure_import(project_id: int, ctx) -> None:
         for page in pages
         if not page["excluded"]
     )
-    changed = project["import_config"] and project["import_config"] != import_config(
-        project
+    raw_catalog = project["original_catalog"]
+    catalog = (
+        []
+        if raw_catalog is None
+        or (isinstance(raw_catalog, str) and not raw_catalog.strip())
+        else parse_json(raw_catalog, None)
     )
+    changed = (project["import_config"] or "") != import_config(project)
     source_changed = bool(
         project["source_dir"] and project["source_dir"] != project["import_source_dir"]
     )
-    catalog = parse_json(project["original_catalog"], None)
     new_source_files = _has_new_source_files(project, catalog)
     if (
         not pages

@@ -29,9 +29,11 @@ def ensure_model(cancel_check=None) -> Path:
 def _session(cancel_check=None) -> ort.InferenceSession:
     global _SESSION
     if _SESSION is None:
+        # Download/verify weights before taking the execution lock so other
+        # ONNX/GPU work is not blocked by a slow network download.
+        model = ensure_model(cancel_check)
         with _SESSION_LOCK:
             if _SESSION is None:
-                model = ensure_model(cancel_check)
                 opts = ort.SessionOptions()
                 opts.graph_optimization_level = (
                     ort.GraphOptimizationLevel.ORT_ENABLE_ALL
@@ -66,16 +68,44 @@ def model_grid(image: np.ndarray, *, cancel_check=None) -> np.ndarray:
     return np.transpose(result[0], (1, 2, 0))
 
 
+def _coordinate_maps(
+    grid: np.ndarray, width: int, height: int
+) -> tuple[np.ndarray, np.ndarray]:
+    interpolated = _interpolate_grid(grid, width, height)
+    map_x = ((interpolated[..., 0] + 1.0) / 2.0) * (width - 1)
+    map_y = ((interpolated[..., 1] + 1.0) / 2.0) * (height - 1)
+    return map_x.astype(np.float32), map_y.astype(np.float32)
+
+
+def _is_near_identity(map_x: np.ndarray, map_y: np.ndarray) -> bool:
+    height, width = map_x.shape
+    xs = np.arange(width, dtype=np.float32)[None, :]
+    ys = np.arange(height, dtype=np.float32)[:, None]
+    return bool(
+        max(float(np.abs(map_x - xs).max()), float(np.abs(map_y - ys).max())) < 1.0
+    )
+
+
 def dewarp_page(image: np.ndarray, *, cancel_check=None) -> np.ndarray:
     """Return a flattened version of a photographed page."""
     height, width = image.shape[:2]
-    grid = _interpolate_grid(model_grid(image, cancel_check=cancel_check), width, height)
-    map_x = ((grid[..., 0] + 1.0) / 2.0) * (width - 1)
-    map_y = ((grid[..., 1] + 1.0) / 2.0) * (height - 1)
-    return cv2.remap(
-        image,
-        map_x.astype(np.float32),
-        map_y.astype(np.float32),
+    # UVDoc's fixed 496x720 input expects a portrait page. Rotating a landscape
+    # worksheet before inference avoids squashing wide tables/textures into a
+    # portrait ratio; rotating the result back preserves its orientation.
+    landscape = width > height
+    source = cv2.rotate(image, cv2.ROTATE_90_CLOCKWISE) if landscape else image
+    source_h, source_w = source.shape[:2]
+    grid = model_grid(source, cancel_check=cancel_check)
+    map_x, map_y = _coordinate_maps(grid, source_w, source_h)
+    if _is_near_identity(map_x, map_y):
+        return image
+    warped = cv2.remap(
+        source,
+        map_x,
+        map_y,
         interpolation=cv2.INTER_CUBIC,
         borderMode=cv2.BORDER_REPLICATE,
     )
+    if landscape:
+        warped = cv2.rotate(warped, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    return warped

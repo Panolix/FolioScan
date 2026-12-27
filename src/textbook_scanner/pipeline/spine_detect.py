@@ -47,7 +47,7 @@ GUTTER_INK_GAP_MIN_FRAC = 0.010  # narrowest believable text gutter
 GUTTER_INK_GAP_MAX_FRAC = 0.120  # wider runs are blank areas/background, not a fold
 GUTTER_INK_GAP_MIN_BLOCK_FRAC = 0.050  # both sides must be real printed blocks
 GUTTER_INK_GAP_THRESHOLD_FRAC = 0.22  # activity threshold relative to p75
-GUTTER_INK_GAP_MIN_ACTIVITY = 0.06  # p75 ink floor: rejects one-line/blank pages
+GUTTER_INK_GAP_MIN_ACTIVITY = 0.03  # p75 ink floor: accepts sparse worksheets
 GUTTER_INK_GAP_BALANCE_MIN = 0.04  # content required on both sides of the gap
 GUTTER_INK_GAP_BRIGHT_FRAC = 0.85  # gap must be paper-bright vs the text bands
 GUTTER_INK_GAP_PRIOR_SIGMA = 0.05  # broad prior for gap-hint selection
@@ -627,11 +627,7 @@ def _ink_gap_candidate(
             clean_frac = clean_bands / len(ink_bands)
             band_factor = 0.25 + 0.75 * (clean_frac * clean_frac)
         score = (
-            strength
-            * GUTTER_INK_GAP_SCORE_WEIGHT
-            * broad_prior
-            * slope_w
-            * band_factor
+            strength * GUTTER_INK_GAP_SCORE_WEIGHT * broad_prior * slope_w * band_factor
         )
         if best is None or score > float(best["score"]):
             x_cand = prior_center + (center - prior_center) * (
@@ -875,7 +871,9 @@ def _spine_detect(
             (0, 0),
             sigmaX=max(1.0, 0.004 * bw),
         ).ravel()
-        k80_all = max(0, min(strip.shape[0] - 1, int(round(0.80 * (strip.shape[0] - 1)))))
+        k80_all = max(
+            0, min(strip.shape[0] - 1, int(round(0.80 * (strip.shape[0] - 1))))
+        )
         luma80_profile = cv2.GaussianBlur(
             np.partition(strip, k80_all, axis=0)[k80_all]
             .astype(np.float32)

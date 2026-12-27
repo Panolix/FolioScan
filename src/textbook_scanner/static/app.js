@@ -27,7 +27,7 @@
   let quadCorners = [], quadAvailable = false;
   let viewToken = 0, filter = 'all', changing = false, busy = false, settingsDirty = false;
   let activeJob = null, pollTimer = null, retries = 0, pendingReload = false;
-  const warnings = /low_|error|failed|mismatch|review|unavailable|pending|blur/;
+  const warnings = /low_|error|failed|mismatch|review|unavailable|pending|blur|glare_detected|glare_clipped/;
 
   function setSettingsDirty(dirty) {
     settingsDirty = dirty;
@@ -307,6 +307,8 @@
     currentData = data;
     document.getElementById('preview-title').textContent = `Page ${data.page_no} · ${data.name}`;
     const descriptions = {
+      glare_detected: 'Possible overhead glare detected; check the page or retake with the lamp angled away.',
+      glare_clipped: 'Clipped glare detected; detail is lost in bright highlights — retake with the lamp or book angled away.',
       low_edge_confidence: 'Paper edges were uncertain; check the margins or save a manual crop.',
       low_resolution: 'The source has limited detail for its physical page size.',
       orientation_review: 'Orientation was uncertain. Check the image and rotate manually if needed.',

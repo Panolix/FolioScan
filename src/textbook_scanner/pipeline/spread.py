@@ -520,7 +520,9 @@ def _white_offset(
     if inner.size == 0:
         return None
     white = float(np.percentile(inner, 92))
-    threshold = white * 0.94
+    # Looser than 0.94: uneven lamp light or cream paper can drop the outer
+    # margin to ~88-92% of the inner paper brightness without being a cover.
+    threshold = white * 0.88
     limit = max(8, int((xb - xa) * limit_ratio))
     kernel = np.ones(5, np.uint8)
 

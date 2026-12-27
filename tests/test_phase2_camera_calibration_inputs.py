@@ -14,9 +14,10 @@ from PIL import Image
 from textbook_scanner import db, settings
 from textbook_scanner.main import app
 from textbook_scanner.pipeline.build_pdf import build_pdf
+from textbook_scanner.pipeline.calibration import geometry_path
 from textbook_scanner.pipeline.import_images import import_images
 from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.provenance import file_hash, output_pages
+from textbook_scanner.provenance import file_hash, output_pages, read_json
 from textbook_scanner.routes import camera as camera_routes
 
 
@@ -143,7 +144,7 @@ class Phase2Tests(unittest.TestCase):
             append_images=images[1:],
         )
 
-    def test_multi_page_tiff_stops_import_and_preserves_existing_book(self):
+    def test_multi_page_tiff_unpacks_frames_as_separate_pages(self):
         for frames in (2, 10):
             with self.subTest(frames=frames):
                 folder = self.root / f"tiff-{frames}"
@@ -152,34 +153,51 @@ class Phase2Tests(unittest.TestCase):
                 pid = db.create_project("Tiff book", "", str(folder), page_size="a4")
                 db.update_project(pid, auto_rotate=0, smart_crop=0, split_spreads=0)
                 import_images(pid, self.ctx)
-                before = [
-                    (p["original_hash"], p["source_path"]) for p in db.list_pages(pid)
-                ]
-                self._write_multipage_tiff(folder / "02_multi.tiff", frames)
-                with self.assertRaisesRegex(RuntimeError, "multi-page TIFF|frames"):
-                    import_images(pid, self.ctx)
-                after = [
-                    (p["original_hash"], p["source_path"]) for p in db.list_pages(pid)
-                ]
-                self.assertEqual(after, before)
-                self.assertTrue(all(Path(path).is_file() for _, path in after))
+                self.assertEqual(len(db.list_pages(pid)), 1)
+                first_hash = db.list_pages(pid)[0]["original_hash"]
+                multi = folder / "02_multi.tiff"
+                self._write_multipage_tiff(multi, frames)
+                import_images(pid, self.ctx)
+                pages = db.list_pages(pid)
+                self.assertEqual(len(pages), 1 + frames)
+                self.assertEqual(pages[0]["source_name"], "01.jpg")
+                self.assertEqual(pages[0]["original_hash"], first_hash)
+                frame_pages = pages[1:]
+                self.assertEqual(
+                    [p["source_name"] for p in frame_pages],
+                    [f"02_multi.tiff [{index}]" for index in range(1, frames + 1)],
+                )
+                self.assertTrue(
+                    all(p["original_hash"] == file_hash(multi) for p in frame_pages)
+                )
+                self.assertTrue(all(Path(p["source_path"]).is_file() for p in pages))
+                # Frame numbers are preserved for camera-preview/manual crop paths.
+                for expected, page in enumerate(frame_pages):
+                    geometry = read_json(geometry_path(Path(page["source_path"])), {})
+                    self.assertEqual(geometry.get("frame_index"), expected)
 
-    def test_legacy_archived_multiframe_tiff_rejected_offline_and_on_merge(self):
+    def test_legacy_archived_multiframe_tiff_expands_offline_and_on_merge(self):
         pid = db.create_project("Legacy", "", str(self.camera))
         db.update_project(pid, auto_rotate=0, smart_crop=0)
         photo = self.camera / "old.tiff"
         self._write_multipage_tiff(photo, 2)
-        with patch("textbook_scanner.pipeline.import_images.tiff_frame_count", return_value=1):
+        with patch(
+            "textbook_scanner.pipeline.import_images.tiff_frame_count", return_value=1
+        ):
             import_images(pid, self.ctx)
-        old = db.list_pages(pid)[0]
         photo.unlink()
         Image.new("RGB", (120, 160)).save(self.camera / "new.jpg")
         for offline in (False, True):
             if offline:
                 self.camera.rename(self.root / "offline")
-            with self.assertRaisesRegex(RuntimeError, "multi-page TIFF"):
-                import_images(pid, self.ctx)
-            self.assertEqual(db.list_pages(pid)[0]["id"], old["id"])
+            import_images(pid, self.ctx)
+            pages = db.list_pages(pid)
+            self.assertEqual(len(pages), 3)
+            names = {p["source_name"] for p in pages}
+            self.assertIn("old.tiff [1]", names)
+            self.assertIn("old.tiff [2]", names)
+            self.assertTrue(all(Path(p["source_path"]).is_file() for p in pages))
+        self.assertNotEqual(db.list_pages(pid)[0]["original_hash"], "")
 
     def test_mpo_phone_photograph_imports_primary_photograph_only(self):
         primary = Image.new("RGB", (120, 160), (15, 25, 35))

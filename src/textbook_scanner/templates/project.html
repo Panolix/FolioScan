@@ -219,6 +219,10 @@
               <span>Reduce overhead glare</span>
             </label>
             <label class="check">
+              <input type="checkbox" name="enhance_text_contrast" {% if project['enhance_text_contrast'] %}checked{% endif %}>
+              <span>Crisp text contrast (lifted gray ink)</span>
+            </label>
+            <label class="check">
               <input type="checkbox" name="dewarp" {% if project['dewarp'] %}checked{% endif %}>
               <span>Deep neural unwarp (for heavily warped sheets)</span>
             </label>

@@ -50,7 +50,14 @@ VISUAL_LABELS: frozenset[str] = frozenset(
     {"image", "chart", "table", "seal", "header_image", "footer_image"}
 )
 TITLE_LABELS: frozenset[str] = frozenset(
-    {"doc_title", "paragraph_title", "figure_title", "table", "display_formula", "algorithm"}
+    {
+        "doc_title",
+        "paragraph_title",
+        "figure_title",
+        "table",
+        "display_formula",
+        "algorithm",
+    }
 )
 MARGIN_LABELS: frozenset[str] = frozenset(
     {"header", "footer", "number", "header_image", "footer_image"}
@@ -182,35 +189,46 @@ def _deduplicate_blocks(raw: list[LayoutBlock]) -> list[LayoutBlock]:
     return filtered
 
 
+def is_small_gutter_block(
+    blk: LayoutBlock,
+    width: int,
+    height: int,
+    body_blocks: list[LayoutBlock],
+) -> bool:
+    """True for tiny aside/number blocks sitting next to body text."""
+    if blk.label not in {"aside_text", "number"}:
+        return False
+    x0, y0, x1, y1 = blk.bbox
+    bw, bh = x1 - x0, y1 - y0
+    cy = 0.5 * (y0 + y1)
+    if not (
+        bw < width * 0.035
+        and bh < height * 0.025
+        and 0.12 * height <= cy <= 0.88 * height
+    ):
+        return False
+    return any(
+        max(bx0 - width * 0.03, x0) <= min(bx1 + width * 0.03, x1)
+        and by0 - height * 0.01 <= cy <= by1 + height * 0.01
+        for bx0, by0, bx1, by1 in (b.bbox for b in body_blocks)
+    )
+
+
 def _suppress_gutter_line_numbers(
     blocks: list[LayoutBlock], width: int, height: int
 ) -> list[LayoutBlock]:
     body_blocks = [
-        b for b in blocks if b.label in {"text", "content", "abstract", "reference_content"}
+        b
+        for b in blocks
+        if b.label in {"text", "content", "abstract", "reference_content"}
     ]
     if not body_blocks:
         return blocks
-    result: list[LayoutBlock] = []
-    for blk in blocks:
-        x0, y0, x1, y1 = blk.bbox
-        bw, bh = x1 - x0, y1 - y0
-        cy = 0.5 * (y0 + y1)
-        is_tiny_aside = (
-            blk.label in {"aside_text", "number"}
-            and bw < width * 0.035
-            and bh < height * 0.025
-            and 0.12 * height <= cy <= 0.88 * height
-        )
-        if is_tiny_aside:
-            touches_body = any(
-                max(bx0 - width * 0.03, x0) <= min(bx1 + width * 0.03, x1)
-                and by0 - height * 0.01 <= cy <= by1 + height * 0.01
-                for bx0, by0, bx1, by1 in (b.bbox for b in body_blocks)
-            )
-            if touches_body:
-                continue
-        result.append(blk)
-    return result
+    return [
+        blk
+        for blk in blocks
+        if not is_small_gutter_block(blk, width, height, body_blocks)
+    ]
 
 
 def decode_reading_order(
@@ -280,14 +298,24 @@ def _order_blocks_column_coherent(
         bh = y1 - y0
         cy = 0.5 * (y0 + y1)
         is_thin = bh < height * 0.08
-        if blk.label in {"header", "number", "header_image"} and is_thin and cy < height * 0.19:
+        if (
+            blk.label in {"header", "number", "header_image"}
+            and is_thin
+            and cy < height * 0.19
+        ):
             top_margins.append(blk)
-        elif blk.label in {"footer", "number", "footer_image"} and is_thin and cy > height * 0.86:
+        elif (
+            blk.label in {"footer", "number", "footer_image"}
+            and is_thin
+            and cy > height * 0.86
+        ):
             bottom_margins.append(blk)
         else:
             body.append(blk)
 
-    top_margins.sort(key=lambda b: (b.bbox[1] // max(12, int(height * 0.015)), b.bbox[0]))
+    top_margins.sort(
+        key=lambda b: (b.bbox[1] // max(12, int(height * 0.015)), b.bbox[0])
+    )
     bottom_margins.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
 
     tol_x = max(6, int(round(width * 0.008)))
@@ -405,10 +433,7 @@ def _merge_adjacent_column_text(
         nx0, ny0, nx1, ny1 = nxt.bbox
         pw, nw = max(1, px1 - px0), max(1, nx1 - nx0)
         x_inter = max(0, min(px1, nx1) - max(px0, nx0))
-        same_col = (
-            x_inter / min(pw, nw) >= 0.80
-            and max(pw, nw) / min(pw, nw) <= 1.25
-        )
+        same_col = x_inter / min(pw, nw) >= 0.80 and max(pw, nw) / min(pw, nw) <= 1.25
         v_gap = ny0 - py1
         if same_col and -max_gap <= v_gap <= max_gap and ny0 >= py0:
             merged[-1] = LayoutBlock(
@@ -458,7 +483,9 @@ def _split_vertical_overlaps(
             ink = np.maximum(0.0, paper - roi.astype(np.float32)).mean(axis=1)
             min_ink = float(ink.min())
             quiet = np.flatnonzero(ink <= min_ink + 2.5)
-            split_offset = int(round(float(np.median(quiet)))) if quiet.size else ov_h // 2
+            split_offset = (
+                int(round(float(np.median(quiet)))) if quiet.size else ov_h // 2
+            )
             split_y = by0 + split_offset
             if split_y - ay0 >= 6 and by1 - (split_y + 1) >= 6:
                 a = LayoutBlock(a.label, a.score, (ax0, ay0, ax1, split_y), a.query_idx)
@@ -469,17 +496,24 @@ def _split_vertical_overlaps(
     return updated
 
 
-def detect_layout(bgr: np.ndarray) -> list[LayoutBlock] | None:
-    """Detect and order textbook layout blocks with PP-DocLayoutV4, or return None."""
+def detect_layout(
+    bgr: np.ndarray, *, keep_tiny_numbers: bool = False
+) -> list[LayoutBlock] | None:
+    """Detect and order textbook layout blocks with PP-DocLayoutV4, or return None.
+
+    ``keep_tiny_numbers=True`` keeps tiny aside/number blocks so OCR can decide
+    from their recognized text whether they are gutter line numbers or real
+    exercise labels (``1.``, ``a)``).
+    """
     if bgr.size == 0 or not is_available():
         return None
     h, w = bgr.shape[:2]
     if h < 64 or w < 64:
         return None
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    resampling = cv2.INTER_AREA if h > 800 or w > 800 else cv2.INTER_LINEAR
     resized = (
-        cv2.resize(rgb, (800, 800), interpolation=cv2.INTER_CUBIC).astype(np.float32)
-        / 255.0
+        cv2.resize(rgb, (800, 800), interpolation=resampling).astype(np.float32) / 255.0
     )
     blob = np.transpose(resized, (2, 0, 1))[None, ...]
     im_shape = np.array([[800.0, 800.0]], dtype=np.float32)
@@ -527,7 +561,9 @@ def detect_layout(bgr: np.ndarray) -> list[LayoutBlock] | None:
     if not raw:
         return []
     deduped = _deduplicate_blocks(raw)
-    cleaned = _suppress_gutter_line_numbers(deduped, w, h)
+    cleaned = (
+        deduped if keep_tiny_numbers else _suppress_gutter_line_numbers(deduped, w, h)
+    )
     ordered = decode_reading_order(cleaned, roor, succ)
     coherent = _order_blocks_column_coherent(ordered, w, h)
     merged = _merge_adjacent_column_text(coherent, h)

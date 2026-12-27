@@ -166,11 +166,7 @@ def coreml_compile_lock():
     observe a half-written package (missing Manifest.json). The lock is a
     no-op off macOS, with CPU forced, or when CoreML is unavailable.
     """
-    if (
-        sys.platform != "darwin"
-        or force_cpu_requested()
-        or not _coreml_available()
-    ):
+    if sys.platform != "darwin" or force_cpu_requested() or not _coreml_available():
         yield
         return
     try:
@@ -387,15 +383,104 @@ def configure_rapidocr_directml() -> None:
         pass
 
 
-def dedicated_gpu_memory_mb() -> int | None:
-    """Return dedicated video memory (MiB) of the largest Windows GPU, if known.
+def _dxgi_adapter_memory_mb(adapter_index: int = 0) -> int | None:
+    """Dedicated VRAM (MiB) of the DXGI adapter at ``adapter_index``.
 
-    Reads ``HardwareInformation.qwMemorySize`` from the display-adapter class
-    registry key. ``Win32_VideoController.AdapterRAM`` is only 32-bit and
-    caps at 4 GiB, so it is not used. Non-Windows platforms return ``None``.
+    DirectML's default device 0 follows DXGI adapter enumeration order, which
+    need not match the "largest GPU" registry entry on hybrid laptops.
     """
     if sys.platform != "win32":
         return None
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
+        class _AdapterDesc1(ctypes.Structure):
+            _fields_ = [
+                ("Description", wintypes.WCHAR * 128),
+                ("VendorId", wintypes.UINT),
+                ("DeviceId", wintypes.UINT),
+                ("SubSysId", wintypes.UINT),
+                ("Revision", wintypes.UINT),
+                ("DedicatedVideoMemory", ctypes.c_size_t),
+                ("DedicatedSystemMemory", ctypes.c_size_t),
+                ("SharedSystemMemory", ctypes.c_size_t),
+                ("AdapterLuidLow", wintypes.DWORD),
+                ("AdapterLuidHigh", wintypes.LONG),
+                ("Flags", wintypes.UINT),
+            ]
+
+        def _call_com(ptr, index, restype, argtypes, *args):
+            vtable_ptr = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_void_p))[0]
+            vtable = ctypes.cast(vtable_ptr, ctypes.POINTER(ctypes.c_void_p))
+            func = ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *argtypes)(
+                vtable[index]
+            )
+            return func(ptr, *args)
+
+        dxgi = ctypes.WinDLL("dxgi")
+        create = dxgi.CreateDXGIFactory1
+        create.argtypes = [ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p)]
+        create.restype = ctypes.c_long
+        factory = ctypes.c_void_p()
+        iid = _GUID.from_buffer_copy(
+            uuid.UUID("770aae78-f26f-4dba-a829-253c83d1b387").bytes_le
+        )
+        if create(ctypes.byref(iid), ctypes.byref(factory)) != 0 or not factory.value:
+            return None
+        try:
+            adapter = ctypes.c_void_p()
+            hr = _call_com(
+                factory,
+                12,
+                ctypes.c_long,
+                [wintypes.UINT, ctypes.POINTER(ctypes.c_void_p)],
+                max(0, int(adapter_index)),
+                ctypes.byref(adapter),
+            )
+            if hr != 0 or not adapter.value:
+                return None
+            try:
+                desc = _AdapterDesc1()
+                hr = _call_com(
+                    adapter,
+                    10,
+                    ctypes.c_long,
+                    [ctypes.POINTER(_AdapterDesc1)],
+                    ctypes.byref(desc),
+                )
+                if hr != 0:
+                    return None
+                size = int(desc.DedicatedVideoMemory)
+                return size // (1024 * 1024) if size > 0 else None
+            finally:
+                _call_com(adapter, 2, wintypes.ULONG, [])
+        finally:
+            _call_com(factory, 2, wintypes.ULONG, [])
+    except Exception:
+        return None
+
+
+def dedicated_gpu_memory_mb() -> int | None:
+    """Return dedicated video memory (MiB) of the DirectML default GPU, if known.
+
+    Prefers DXGI adapter 0 (DirectML's default device) and falls back to the
+    largest Windows display-adapter registry entry. Non-Windows returns None.
+    """
+    if sys.platform != "win32":
+        return None
+    dxgi_memory = _dxgi_adapter_memory_mb(0)
+    if dxgi_memory is not None:
+        return dxgi_memory
     try:
         import winreg
     except ImportError:
@@ -444,6 +529,11 @@ def dedicated_gpu_memory_mb() -> int | None:
     return best // (1024 * 1024) if best > 0 else None
 
 
+def cpu_thread_count() -> int:
+    """Worker threads for CPU-only RapidOCR engines (leave headroom for OS/UI)."""
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
 def rapidocr_provider_params() -> dict[str, object]:
     """Return RapidOCR EngineConfig ONNX Runtime parameters for active hardware."""
     providers = onnx_providers()
@@ -479,7 +569,7 @@ def rapidocr_provider_params() -> dict[str, object]:
             ],
         }
     return {
-        "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+        "EngineConfig.onnxruntime.intra_op_num_threads": cpu_thread_count(),
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
     }
 

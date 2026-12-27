@@ -87,7 +87,7 @@ def text_lines(
     density = areas / np.maximum(widths * heights, 1)
     keep = (
         (heights >= 4)
-        & (heights <= max(16, h * 0.028))
+        & (heights <= max(24, h * 0.045))
         & (widths >= 1)
         & (widths <= heights * 2.5)
         & (areas >= 5)
@@ -97,7 +97,12 @@ def text_lines(
     keep[0] = False
     indices = np.flatnonzero(keep)
     if len(indices) < 150:
-        return []
+        # Large-print / primary-school worksheets have far fewer glyph
+        # components for the same number of lines because each glyph is big.
+        if len(indices) < 40 or float(np.median(heights[indices])) < max(
+            14.0, h * 0.015
+        ):
+            return []
     glyph_ink = keep[labels].astype(np.uint8) * 255
     glyph_height = float(np.median(heights[indices]))
     joined = cv2.dilate(
@@ -213,6 +218,118 @@ def text_lines(
     return result
 
 
+def horizontal_rule_lines(
+    image: np.ndarray, *, min_width_frac: float = 0.05, max_rules: int = 24
+) -> list[TextLine]:
+    """Detect long horizontal table rules, underlines and fill-in lines as baselines.
+
+    These follow the same paper curl as text baselines and give sparse math /
+    vocabulary worksheets usable geometry evidence when text alone is below
+    the normal text-line gate.
+    """
+    h, w = image.shape[:2]
+    if h < 32 or w < 32:
+        return []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    ink = cv2.adaptiveThreshold(
+        gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 12
+    )
+    length = max(11, int(round(w * 0.02)) | 1)
+    horizontal = cv2.morphologyEx(
+        ink,
+        cv2.MORPH_OPEN,
+        cv2.getStructuringElement(cv2.MORPH_RECT, (length, 1)),
+    )
+    horizontal = cv2.dilate(
+        horizontal,
+        cv2.getStructuringElement(cv2.MORPH_RECT, (max(5, length // 2), 3)),
+    )
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(horizontal, 8)
+    max_thickness = max(6, int(round(h * 0.006)))
+    results: list[TextLine] = []
+    for idx in range(1, count):
+        x, y, bw, bh, _area = stats[idx]
+        if bw < max(24, int(round(w * min_width_frac))):
+            continue
+        if bh > max(12, int(round(h * 0.04))):
+            continue
+        edge_margin = max(2, int(h * 0.008))
+        if y <= edge_margin or y + bh >= h - edge_margin:
+            continue
+        component = labels[y : y + bh, x : x + bw] == idx
+        if not component.any():
+            continue
+        column_counts = component.sum(axis=0)
+        occupied = column_counts[column_counts > 0]
+        if occupied.size == 0 or float(np.median(occupied)) > max_thickness:
+            continue
+        rel_y, rel_x = np.nonzero(component)
+        xs = rel_x + x
+        ys = rel_y + y
+        unique_x = np.unique(xs)
+        if len(unique_x) < 8:
+            continue
+        edges = np.linspace(unique_x[0], unique_x[-1] + 0.01, 18)
+        points = []
+        for a, b in zip(edges[:-1], edges[1:]):
+            mask = (xs >= a) & (xs < b)
+            if int(mask.sum()) >= 2:
+                points.append((float(np.median(xs[mask])), float(np.median(ys[mask]))))
+        if len(points) < 6:
+            continue
+        point_arr = np.asarray(points, dtype=np.float64)
+        gx = point_arr[:, 0] / max(w - 1, 1) * 2.0 - 1.0
+        yy = point_arr[:, 1]
+        poly2 = np.polyfit(gx, yy, 2)
+        for _ in range(2):
+            errors = yy - np.polyval(poly2, gx)
+            good = np.abs(errors) <= max(1.5, float(np.median(np.abs(errors))) * 2.5)
+            if int(good.sum()) < max(5, len(points) - 2):
+                break
+            poly2 = np.polyfit(gx[good], yy[good], 2)
+        res2 = float(np.median(np.abs(yy - np.polyval(poly2, gx))))
+        polynomial = np.r_[0.0, poly2]
+        residual = res2
+        if len(points) >= 10 and (gx.max() - gx.min()) >= 1.1:
+            poly3 = np.polyfit(gx, yy, 3)
+            for _ in range(2):
+                err3 = yy - np.polyval(poly3, gx)
+                good3 = np.abs(err3) <= max(1.5, float(np.median(np.abs(err3))) * 2.5)
+                if int(good3.sum()) < 8:
+                    break
+                poly3 = np.polyfit(gx[good3], yy[good3], 3)
+            res3 = float(np.median(np.abs(yy - np.polyval(poly3, gx))))
+            if res3 < res2 * 0.75 and abs(poly3[0]) <= 35.0:
+                polynomial = poly3
+                residual = res3
+        if residual > max(1.5, h * 0.006):
+            continue
+        sample_gx = np.linspace(float(gx.min()), float(gx.max()), 25)
+        curve_y = np.polyval(polynomial, sample_gx)
+        chord = np.interp(
+            sample_gx, [sample_gx[0], sample_gx[-1]], [curve_y[0], curve_y[-1]]
+        )
+        curvature = float(np.max(np.abs(curve_y - chord)))
+        results.append(
+            TextLine(
+                point_arr[:, 0],
+                yy,
+                polynomial,
+                float(bw / w),
+                float(np.median(yy) / h),
+                curvature,
+                residual,
+                float(x),
+                float(x + bw),
+                float(y),
+                float(y + bh),
+                int(len(points)),
+            )
+        )
+    results.sort(key=lambda line: -line.width)
+    return results[:max_rules]
+
+
 def _relaxed_text_lines(image: np.ndarray) -> list[TextLine]:
     """Narrow-column/sparse-page detector used by the inclusive line set."""
     return text_lines(image, min_width_frac=0.15, min_members=10, adaptive_bins=True)
@@ -252,16 +369,25 @@ def inclusive_text_lines(image: np.ndarray) -> list[TextLine]:
     strict = text_lines(image)
     relaxed = _relaxed_text_lines(image)
     if not strict:
-        return relaxed
-    if not relaxed:
-        return strict
-    height = image.shape[0]
-    extras = [
-        line
-        for line in relaxed
-        if not any(_same_physical_line(line, s, height) for s in strict)
-    ]
-    return strict + extras
+        lines = relaxed
+    elif not relaxed:
+        lines = strict
+    else:
+        height = image.shape[0]
+        extras = [
+            line
+            for line in relaxed
+            if not any(_same_physical_line(line, s, height) for s in strict)
+        ]
+        lines = strict + extras
+    if len(lines) < 12:
+        # Sparse worksheets/tables: curved horizontal rules and fill-in lines
+        # are supplementary baselines. Cap the combined count below 12 so the
+        # strict leave-one-line-out validation still applies.
+        room = max(0, 11 - len(lines))
+        if room:
+            lines = lines + horizontal_rule_lines(image, max_rules=room)
+    return lines
 
 
 def curl_score(lines: list[TextLine]) -> float:
@@ -993,24 +1119,46 @@ def _rapid_readability(image: np.ndarray) -> Readability | None:
         with _RAPID_GUARD_LOCK:
             config_key = (directory, RAPID_GUARD_MAX_SIDE, providers, rec_type)
             if _RAPID_GUARD_ENGINE is None or _RAPID_GUARD_KEY != config_key:
-                params = {
-                    "Global.model_root_dir": str(directory),
-                    "Global.max_side_len": RAPID_GUARD_MAX_SIDE,
-                    "Global.use_cls": False,
-                    "Global.log_level": "error",
-                    "Det.ocr_version": rapidocr.OCRVersion("PP-OCRv6"),
-                    "Det.model_type": rapidocr.ModelType("small"),
-                    "Det.box_thresh": 0.3,
-                    "Rec.ocr_version": rapidocr.OCRVersion("PP-OCRv6"),
-                    "Rec.model_type": rapidocr.ModelType(rec_type),
-                    "Rec.lang_type": rapidocr.LangRec("ch"),
-                    **gpu.rapidocr_provider_params(),
-                }
-                with gpu.coreml_compile_lock():
-                    engine = rapidocr.RapidOCR(params=params)
-                    gpu.load_rapidocr_models(engine)
-                _RAPID_GUARD_ENGINE = engine
-                _RAPID_GUARD_KEY = config_key
+                # Share the orientation engine if it has the same config;
+                # inputs are already capped below max_side_len in both users.
+                try:
+                    from . import orientation as _orientation
+
+                    if (
+                        getattr(_orientation, "_RAPID_ORIENT_ENGINE", None) is not None
+                        and getattr(_orientation, "_RAPID_ORIENT_KEY", None)
+                        == config_key
+                    ):
+                        _RAPID_GUARD_ENGINE = _orientation._RAPID_ORIENT_ENGINE
+                        _RAPID_GUARD_KEY = config_key
+                    else:
+                        raise LookupError
+                except Exception:
+                    params = {
+                        "Global.model_root_dir": str(directory),
+                        "Global.max_side_len": RAPID_GUARD_MAX_SIDE,
+                        "Global.use_cls": False,
+                        "Global.log_level": "error",
+                        "Det.ocr_version": rapidocr.OCRVersion("PP-OCRv6"),
+                        "Det.model_type": rapidocr.ModelType("small"),
+                        "Det.box_thresh": 0.3,
+                        "Rec.ocr_version": rapidocr.OCRVersion("PP-OCRv6"),
+                        "Rec.model_type": rapidocr.ModelType(rec_type),
+                        "Rec.lang_type": rapidocr.LangRec("ch"),
+                        **gpu.rapidocr_provider_params(),
+                    }
+                    with gpu.coreml_compile_lock():
+                        engine = rapidocr.RapidOCR(params=params)
+                        gpu.load_rapidocr_models(engine)
+                    _RAPID_GUARD_ENGINE = engine
+                    _RAPID_GUARD_KEY = config_key
+                    try:
+                        from . import orientation as _orientation
+
+                        _orientation._RAPID_ORIENT_ENGINE = engine
+                        _orientation._RAPID_ORIENT_KEY = config_key
+                    except Exception:
+                        pass
             result = _RAPID_GUARD_ENGINE(guard_image)
         texts = result.txts if result.txts is not None else []
         scores = result.scores if result.scores is not None else []

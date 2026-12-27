@@ -414,37 +414,19 @@ def _fit_curve(
     tn = (bt_arr - mid) / half
     deg = min(degree, max(1, len(bt_arr) - 3))
     tolerance = max(2.0, 0.0045 * span)
-    rng = np.random.default_rng(20261214)
-    best_inliers: np.ndarray | None = None
-    best_coef: np.ndarray | None = None
-    best_score = (-1, -1)
-    trials = 220
-    for _ in range(trials):
-        idx = rng.choice(len(bt_arr), size=min(deg + 1, len(bt_arr)), replace=False)
-        # Require sample coverage across the curve to avoid extrapolation-only fits.
-        if np.ptp(tn[idx]) < 0.55:
-            continue
-        try:
-            coef = np.polyfit(tn[idx], bv_arr[idx], deg)
-        except (ValueError, np.linalg.LinAlgError):
-            continue
-        if not np.isfinite(coef).all():
-            continue
-        errors = np.abs(bv_arr - np.polyval(coef, tn))
-        inliers = errors <= tolerance
-        count = int(inliers.sum())
-        if count < deg + 3:
-            continue
-        rms = float(np.sqrt(np.mean(errors[inliers] ** 2)))
-        score = (count, -rms)
-        if score > best_score:
-            best_score = score
-            best_inliers = inliers
-            best_coef = coef
-    if best_inliers is None or best_coef is None:
+    fitted = _batch_ransac_poly(
+        tn,
+        bv_arr,
+        degree=deg,
+        trials=220,
+        tolerance=tolerance,
+        min_inliers=deg + 3,
+        min_span=0.55,
+    )
+    if fitted is None:
         return None
+    coef, best_inliers, _count, _rms = fitted
     inliers = best_inliers
-    coef = best_coef
     for _ in range(4):
         errors = np.abs(bv_arr - np.polyval(coef, tn))
         mad = float(np.median(errors[inliers])) if int(inliers.sum()) else 0.0
@@ -488,6 +470,80 @@ def _eval_curve(
         values = np.where(t < -1.0, values + slope_low * (t + 1.0), values)
         values = np.where(t > 1.0, values + slope_high * (t - 1.0), values)
     return values
+
+
+def _batch_ransac_poly(
+    t_values: np.ndarray,
+    y_values: np.ndarray,
+    *,
+    degree: int,
+    trials: int,
+    tolerance: float,
+    min_inliers: int,
+    min_span: float,
+    seed: int = 20261214,
+) -> tuple[np.ndarray, np.ndarray, int, float] | None:
+    """Vectorized RANSAC polynomial fit shared by boundary curve fitters."""
+    n = len(t_values)
+    if n < degree + 1:
+        return None
+    rng = np.random.default_rng(seed)
+    sample_sets = []
+    for _ in range(trials):
+        idx = rng.choice(n, size=degree + 1, replace=False)
+        if np.ptp(t_values[idx]) < min_span:
+            continue
+        sample_sets.append(idx)
+    if not sample_sets:
+        return None
+    idx_arr = np.asarray(sample_sets, dtype=np.int64)
+    t_sample = t_values[idx_arr]
+    y_sample = y_values[idx_arr]
+    powers = np.arange(degree, -1, -1)
+    vand = t_sample[..., None] ** powers
+    try:
+        coefs = np.linalg.solve(vand, y_sample[..., None])[..., 0]
+    except np.linalg.LinAlgError:
+        parent = t_values[:, None] ** powers
+        coefs = []
+        for idx in idx_arr:
+            try:
+                coef = np.linalg.lstsq(parent[idx], y_values[idx], rcond=None)[0]
+            except np.linalg.LinAlgError:
+                continue
+            coefs.append(coef)
+        if not coefs:
+            return None
+        coefs = np.asarray(coefs)
+    finite = np.isfinite(coefs).all(axis=1)
+    if not finite.any():
+        return None
+    coefs = coefs[finite]
+    full_vand = t_values[:, None] ** powers
+    errors = np.abs(full_vand @ coefs.T - y_values[:, None]).T  # trials x n
+    inlier_masks = errors <= tolerance
+    counts = inlier_masks.sum(axis=1)
+    rms_values = np.sqrt(
+        np.where(inlier_masks, errors * errors, 0.0).sum(axis=1) / np.maximum(counts, 1)
+    )
+    best_score = (-1, -1)
+    best_index = -1
+    for index in range(len(coefs)):
+        count = int(counts[index])
+        if count < min_inliers:
+            continue
+        score = (count, -float(rms_values[index]))
+        if score > best_score:
+            best_score = score
+            best_index = index
+    if best_index < 0:
+        return None
+    return (
+        np.asarray(coefs[best_index], np.float64),
+        inlier_masks[best_index],
+        int(counts[best_index]),
+        float(rms_values[best_index]),
+    )
 
 
 def _boundary_intersection(
@@ -543,7 +599,6 @@ def _refine_profiles_outward(
     lab = cv2.GaussianBlur(
         cv2.cvtColor(image, cv2.COLOR_BGR2LAB).astype(np.float32), (5, 5), 0
     )
-    luma = lab[..., 0]
     out = dict(profiles)
     out["left"] = profiles["left"].copy()
     out["right"] = profiles["right"].copy()
@@ -557,10 +612,16 @@ def _refine_profiles_outward(
         edge_values: np.ndarray,
         inside_luma: float,
         outside_luma: float,
+        inside_chroma: np.ndarray,
+        outside_chroma: np.ndarray,
     ) -> int | None:
         # Only expand when pixels immediately outside the mask are still bright
         # page background (e.g. warm/peach sidebar paper misread as wood).
         if outside_luma < max(120.0, inside_luma * 0.82):
+            return None
+        # A bright wooden/light desk can also pass the luma gate; require the
+        # outside paper colour to stay close to the inside paper chroma.
+        if float(np.linalg.norm(outside_chroma - inside_chroma)) > 10.0:
             return None
         distance = max(5, int(round(limit * 0.03)))
         # Search the full outward radius (indices up to and including limit).
@@ -589,9 +650,9 @@ def _refine_profiles_outward(
         x_left = int(round(float(profiles["left"][r])))
         if 0 < x_left < w:
             a = max(0, x_left - radius_x)
-            outside_band = luma[y, max(0, x_left - 12) : max(1, x_left - 3)]
-            inside_band = luma[y, x_left + 3 : min(w, x_left + 14)]
-            if outside_band.size and inside_band.size:
+            outside_pixels = lab[y, max(0, x_left - 12) : max(1, x_left - 3)]
+            inside_pixels = lab[y, x_left + 3 : min(w, x_left + 14)]
+            if outside_pixels.size and inside_pixels.size:
                 # Outward for a left edge is decreasing x.
                 vals = ex[y, a : x_left + 1][::-1]
                 snapped = maybe_expand(
@@ -599,25 +660,29 @@ def _refine_profiles_outward(
                     -1,
                     x_left - a,
                     vals,
-                    float(np.median(inside_band)),
-                    float(np.median(outside_band)),
+                    float(np.median(inside_pixels[:, 0])),
+                    float(np.median(outside_pixels[:, 0])),
+                    np.median(inside_pixels[:, 1:3], axis=0),
+                    np.median(outside_pixels[:, 1:3], axis=0),
                 )
                 if snapped is not None:
                     out["left"][r] = snapped
         x_right = int(round(float(profiles["right"][r])))
         if 0 <= x_right < w - 1:
             b = min(w, x_right + radius_x + 1)
-            outside_band = luma[y, min(w - 1, x_right + 4) : min(w, x_right + 13)]
-            inside_band = luma[y, max(0, x_right - 13) : max(1, x_right - 2)]
-            if outside_band.size and inside_band.size:
+            outside_pixels = lab[y, min(w - 1, x_right + 4) : min(w, x_right + 13)]
+            inside_pixels = lab[y, max(0, x_right - 13) : max(1, x_right - 2)]
+            if outside_pixels.size and inside_pixels.size:
                 vals = ex[y, x_right:b]
                 snapped = maybe_expand(
                     x_right,
                     1,
                     b - 1 - x_right,
                     vals,
-                    float(np.median(inside_band)),
-                    float(np.median(outside_band)),
+                    float(np.median(inside_pixels[:, 0])),
+                    float(np.median(outside_pixels[:, 0])),
+                    np.median(inside_pixels[:, 1:3], axis=0),
+                    np.median(outside_pixels[:, 1:3], axis=0),
                 )
                 if snapped is not None:
                     out["right"][r] = snapped
@@ -629,34 +694,38 @@ def _refine_profiles_outward(
         y_top = int(round(float(profiles["top"][c])))
         if 0 < y_top < h:
             a = max(0, y_top - radius_y)
-            outside_band = luma[max(0, y_top - 12) : max(1, y_top - 3), x]
-            inside_band = luma[y_top + 3 : min(h, y_top + 14), x]
-            if outside_band.size and inside_band.size:
+            outside_pixels = lab[max(0, y_top - 12) : max(1, y_top - 3), x]
+            inside_pixels = lab[y_top + 3 : min(h, y_top + 14), x]
+            if outside_pixels.size and inside_pixels.size:
                 vals = ey[a : y_top + 1, x][::-1]
                 snapped = maybe_expand(
                     y_top,
                     -1,
                     y_top - a,
                     vals,
-                    float(np.median(inside_band)),
-                    float(np.median(outside_band)),
+                    float(np.median(inside_pixels[:, 0])),
+                    float(np.median(outside_pixels[:, 0])),
+                    np.median(inside_pixels[:, 1:3], axis=0),
+                    np.median(outside_pixels[:, 1:3], axis=0),
                 )
                 if snapped is not None:
                     out["top"][c] = snapped
         y_bottom = int(round(float(profiles["bottom"][c])))
         if 0 <= y_bottom < h - 1:
             b = min(h, y_bottom + radius_y + 1)
-            outside_band = luma[min(h - 1, y_bottom + 4) : min(h, y_bottom + 13), x]
-            inside_band = luma[max(0, y_bottom - 13) : max(1, y_bottom - 2), x]
-            if outside_band.size and inside_band.size:
+            outside_pixels = lab[min(h - 1, y_bottom + 4) : min(h, y_bottom + 13), x]
+            inside_pixels = lab[max(0, y_bottom - 13) : max(1, y_bottom - 2), x]
+            if outside_pixels.size and inside_pixels.size:
                 vals = ey[y_bottom:b, x]
                 snapped = maybe_expand(
                     y_bottom,
                     1,
                     b - 1 - y_bottom,
                     vals,
-                    float(np.median(inside_band)),
-                    float(np.median(outside_band)),
+                    float(np.median(inside_pixels[:, 0])),
+                    float(np.median(outside_pixels[:, 0])),
+                    np.median(inside_pixels[:, 1:3], axis=0),
+                    np.median(outside_pixels[:, 1:3], axis=0),
                 )
                 if snapped is not None:
                     out["bottom"][c] = snapped
@@ -1314,31 +1383,19 @@ def _ransac_poly_raw(
     need: int,
 ):
     """RANSAC + IRLS polynomial fit on raw edge candidate points."""
-    rng = np.random.default_rng(20261214)
     trials = 500 if degree == 2 else 260
-    best = None
-    for _ in range(trials):
-        idx = rng.choice(len(t), size=degree + 1, replace=False)
-        if np.ptp(t[idx]) < (0.6 if degree == 2 else 0.5):
-            continue
-        try:
-            coef = np.polyfit(t[idx], values[idx], degree)
-        except (ValueError, np.linalg.LinAlgError):
-            continue
-        if not np.isfinite(coef).all():
-            continue
-        errors = np.abs(values - np.polyval(coef, t))
-        inliers = errors <= tolerance
-        count = int(inliers.sum())
-        if count < need:
-            continue
-        rms = float(np.sqrt(np.mean(errors[inliers] ** 2)))
-        score = (count, -rms)
-        if best is None or score > best[0]:
-            best = (score, coef, inliers)
-    if best is None:
+    fitted = _batch_ransac_poly(
+        t,
+        values,
+        degree=degree,
+        trials=trials,
+        tolerance=tolerance,
+        min_inliers=need,
+        min_span=0.6 if degree == 2 else 0.5,
+    )
+    if fitted is None:
         return None
-    _, coef, inliers = best
+    coef, inliers, _count, _rms = fitted
     for _ in range(4):
         errors = np.abs(values - np.polyval(coef, t))
         mad = float(np.median(errors[inliers])) if inliers.any() else 0.0
@@ -1609,10 +1666,7 @@ def _fit_four_sides(
     for index, side in enumerate(sides):
         horizontal, dim, curve_limit = side_geometry(side)
         current = fits[index]
-        if (
-            current is not None
-            and outside_bg(side, current) >= 0.25
-        ):
+        if current is not None and outside_bg(side, current) >= 0.25:
             continue
         pts = perpendicular_filter(candidates.get(f"{side}_dark"), side, fits)
         dark_fit = fit_points(pts, horizontal, curve_limit)
@@ -2030,9 +2084,7 @@ def _detect_spread_boundaries_scan(
     mask = cache.page_mask(min_area_ratio=0.06)
     profiles = _profiles(mask) if mask is not None else {}
     candidates = _scan_silhouette_candidates(small, lab_blur3=cache.lab_blur3)
-    fits = _fit_four_sides(
-        small, mask, profiles, candidates, lab_blur3=cache.lab_blur3
-    )
+    fits = _fit_four_sides(small, mask, profiles, candidates, lab_blur3=cache.lab_blur3)
     if fits is None:
         return None
     left_fit, right_fit, top_fit, bottom_fit = fits
@@ -2293,9 +2345,7 @@ def detect_single_boundary(image: np.ndarray) -> BoundaryCurves | None:
     mask = cache.page_mask(min_area_ratio=0.15)
     profiles = _profiles(mask) if mask is not None else {}
     candidates = _scan_silhouette_candidates(small, lab_blur3=cache.lab_blur3)
-    fits = _fit_four_sides(
-        small, mask, profiles, candidates, lab_blur3=cache.lab_blur3
-    )
+    fits = _fit_four_sides(small, mask, profiles, candidates, lab_blur3=cache.lab_blur3)
     if fits is None:
         return None
     left_fit, right_fit, top_fit, bottom_fit = fits

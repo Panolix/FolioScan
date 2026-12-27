@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import threading
 import uuid
@@ -27,6 +28,7 @@ PREP_FIELDS = (
     "level_lighting",
     "lighting_strength",
     "glare_reduction",
+    "enhance_text_contrast",
     "dewarp",
     "smart_dewarp",
     "smart_crop",
@@ -68,6 +70,55 @@ def parse_json(value, default=None):
 def file_hash(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+_HASH_CACHE: dict[str, tuple[tuple[int, int, int, int, int], str]] = {}
+_HASH_CACHE_LOCK = threading.Lock()
+
+
+def file_hash_cached(path: Path) -> str:
+    """SHA-256 with a stat-validated cache for repeated build-time checks.
+
+    Any change to size, timestamps, device/inode invalidates the entry, so
+    tamper/corruption detection is preserved without re-reading unchanged page
+    images and the generated PDF on every rebuild.
+    """
+    path = Path(path)
+    info = path.stat()
+    if info.st_size <= 256 * 1024:
+        # Small files hash in microseconds; skipping the stat cache avoids
+        # stale hits on Windows where same-size writes can share a timestamp tick.
+        return file_hash(path)
+    signature = (
+        int(info.st_dev),
+        int(info.st_ino),
+        int(info.st_size),
+        int(info.st_mtime_ns),
+        int(info.st_ctime_ns),
+    )
+    cache_key = os.path.normcase(str(path.resolve()))
+    with _HASH_CACHE_LOCK:
+        cached = _HASH_CACHE.get(cache_key)
+    if cached is not None and cached[0] == signature:
+        return cached[1]
+    digest = file_hash(path)
+    try:
+        after = path.stat()
+        after_signature = (
+            int(after.st_dev),
+            int(after.st_ino),
+            int(after.st_size),
+            int(after.st_mtime_ns),
+            int(after.st_ctime_ns),
+        )
+    except OSError:
+        return digest
+    if after_signature == signature:
+        with _HASH_CACHE_LOCK:
+            if len(_HASH_CACHE) >= 1024:
+                _HASH_CACHE.clear()
+            _HASH_CACHE[cache_key] = (signature, digest)
+    return digest
 
 
 def export_file_stamp(path: Path) -> list[int]:
@@ -248,7 +299,7 @@ def prep_key(project, page, *, calibration_hash=...) -> str:
         processing["uvdoc_renderer"] = 2 if page["curl_override"] == "off" else 1
     return fingerprint(
         {
-            "pipeline": 2,
+            "pipeline": 3,
             "runtime": runtime_versions(),
             "models": model_identity(),
             "source": file_hash(source),

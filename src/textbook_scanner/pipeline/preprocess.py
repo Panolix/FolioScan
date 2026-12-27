@@ -39,6 +39,7 @@ from .calibration import (
     reference_wb_gains,
 )
 from .dewarp import dewarp_page
+from .glare import detect_glare_plan, deveil_linear_rgb, normalize_ink_black_guarded
 from .import_images import make_thumb_from_image
 from .orientation import apply_rotation, detect_rotation
 from .page_boundary import warp_boundary_image
@@ -59,8 +60,10 @@ from .spread import (
 )
 
 
-def read_bgr(path: Path) -> np.ndarray:
+def read_bgr(path: Path, frame_index: int | None = None) -> np.ndarray:
     with Image.open(path) as img:
+        if frame_index is not None:
+            img.seek(int(frame_index))
         rgb = ImageOps.exif_transpose(img).convert("RGB")
         arr = np.array(rgb)
     return cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
@@ -71,7 +74,12 @@ def apply_flatfield(
 ) -> np.ndarray:
     """Correct uneven light and colour cast using a blank white reference frame."""
     h, w = page.shape[:2]
-    ref = cv2.resize(reference, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
+    ref_h, ref_w = reference.shape[:2]
+    ref = cv2.resize(
+        reference,
+        (w, h),
+        interpolation=(cv2.INTER_LINEAR if w > ref_w or h > ref_h else cv2.INTER_AREA),
+    ).astype(np.float32)
     # Ignore the dark stand around the sheet. A normalized blur prevents that
     # surround from bleeding into the paper's illumination map at its edges.
     gray = cv2.cvtColor(ref, cv2.COLOR_BGR2GRAY)
@@ -96,15 +104,24 @@ def apply_flatfield(
 
 
 def auto_white_balance(image: np.ndarray) -> np.ndarray:
-    """Neutralize the paper colour without touching the page layout.
+    """Neutralize a mild paper colour cast without touching page layout.
 
-    The bright 15% of the page is assumed to be paper. Its per-channel means
-    become the white point. This removes a tungsten/orange cast; it is optional
-    because strong colour pages can shift slightly.
+    Bright, low-saturation pixels are assumed to be neutral paper; their
+    per-channel means define the white point with bounded channel gains.
+    Coloured covers/pastel pages with no neutral bright pixels are left
+    untouched instead of being shifted toward gray.
     """
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
     threshold = float(np.percentile(gray, 85))
-    mask = gray >= threshold
+    bright = gray >= threshold
+    if int(bright.sum()) < 100:
+        return image
+    saturation = hsv[..., 1].astype(np.float32)
+    # Only neutral bright pixels may define the paper white point. Coloured
+    # covers/worksheets and full-bleed pastel artwork are left untouched rather
+    # than neutralized toward gray; strong casts are bounded by the gain clamp.
+    mask = bright & (saturation <= 45.0)
     if int(mask.sum()) < 100:
         return image
     means = np.array(
@@ -112,7 +129,7 @@ def auto_white_balance(image: np.ndarray) -> np.ndarray:
         dtype=np.float32,
     )
     target = float(means.mean())
-    gains = target / np.maximum(means, 1.0)
+    gains = np.clip(target / np.maximum(means, 1.0), 0.75, 1.35)
     corrected = image.astype(np.float32) * gains.reshape(1, 1, 3)
     return np.clip(corrected, 0, 255).astype(np.uint8)
 
@@ -173,7 +190,9 @@ def level_page_lighting(
     val = hsv[..., 2].astype(np.float32)
 
     local_max = cv2.dilate(val, np.ones((21, 21), np.uint8))
-    sat_thresh = max(38.0, float(np.percentile(sat, 55)) * 1.4)
+    # Keep pastel table headers and shaded callout boxes out of the paper
+    # estimate so leveling does not whiten intentional shading.
+    sat_thresh = min(28.0, max(18.0, float(np.percentile(sat, 55)) * 1.4))
     paper = (val >= np.maximum(85.0, local_max * 0.80)) & (sat <= sat_thresh)
     if int(paper.sum()) < sw * sh * 0.05:
         paper = val >= np.percentile(val, 75)
@@ -190,7 +209,7 @@ def level_page_lighting(
             mask = paper[y0:y1, x0:x1]
             if int(mask.sum()) >= 12:
                 pts = small[y0:y1, x0:x1][mask]
-                grid_rgb[iy, ix] = np.percentile(pts, 75, axis=0)
+                grid_rgb[iy, ix] = np.percentile(pts, 88, axis=0)
                 grid_w[iy, ix] = 1.0
 
     if int(grid_w.sum()) == 0:
@@ -218,7 +237,7 @@ def level_page_lighting(
         for cx in col_indices:
             col_paper = paper[:, cx]
             if int(col_paper.sum()) >= max(16, int(sh * 0.08)):
-                col_rgb[cx] = np.percentile(small[col_paper, cx], 80, axis=0)
+                col_rgb[cx] = np.percentile(small[col_paper, cx], 88, axis=0)
         valid = np.flatnonzero(np.isfinite(col_rgb[:, 0]))
         if len(valid) >= 4:
             smooth_1d = np.zeros((sw, 3), dtype=np.float32)
@@ -253,59 +272,19 @@ def level_page_lighting(
     return np.clip(scaled, 0, 255).astype(np.uint8)
 
 
-def reduce_glare(image: np.ndarray) -> np.ndarray:
-    """Recover local ink contrast inside washed-out overhead glare patches on glossy pages."""
-    h, w = image.shape[:2]
-    if min(h, w) < 32:
-        return image
-    lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB).astype(np.float32)
-    luma = lab[..., 0]
-    chroma = np.sqrt((lab[..., 1] - 128.0) ** 2 + (lab[..., 2] - 128.0) ** 2)
+def reduce_glare(
+    image: np.ndarray, plan: dict[str, object] | None = None
+) -> np.ndarray:
+    """Compatibility wrapper for pre-leveling linear-light glare de-veiling.
 
-    scale = min(1.0, 640.0 / max(h, w))
-    sw, sh = max(32, round(w * scale)), max(32, round(h * scale))
-    small_l = cv2.resize(luma, (sw, sh), interpolation=cv2.INTER_AREA)
-    small_c = cv2.resize(chroma, (sw, sh), interpolation=cv2.INTER_AREA)
-
-    # Local bright paper ceiling and raised dark-ink floor indicate specular reflection.
-    k_bg = max(15, (min(sh, sw) // 16) | 1)
-    bright_local = cv2.GaussianBlur(
-        cv2.dilate(small_l, np.ones((9, 9), np.uint8)),
-        (0, 0),
-        sigmaX=max(8.0, k_bg * 0.45),
-        sigmaY=max(8.0, k_bg * 0.45),
-    )
-    ink_floor = cv2.GaussianBlur(
-        cv2.erode(small_l, np.ones((7, 7), np.uint8)),
-        (0, 0),
-        sigmaX=max(6.0, k_bg * 0.35),
-        sigmaY=max(6.0, k_bg * 0.35),
-    )
-    # Specular veil lifts both paper (>222) and printed strokes (>72) while flattening chroma.
-    veil_small = (
-        np.clip((bright_local - 218.0) / 30.0, 0.0, 1.0)
-        * np.clip((ink_floor - 52.0) / 85.0, 0.0, 1.0)
-        * np.clip((26.0 - small_c) / 18.0, 0.15, 1.0)
-    )
-    if float(np.percentile(veil_small, 95)) < 0.08:
-        return image
-
-    veil = cv2.resize(veil_small, (w, h), interpolation=cv2.INTER_LINEAR)
-    local_paper = cv2.resize(bright_local, (w, h), interpolation=cv2.INTER_LINEAR)
-    local_floor = cv2.resize(ink_floor, (w, h), interpolation=cv2.INTER_LINEAR)
-    # Stretch only pixels sitting below the bright paper surface back toward true dark ink.
-    below = np.maximum(0.0, local_paper - luma)
-    span = np.maximum(
-        24.0, local_paper - np.minimum(local_paper - 24.0, local_floor * 0.85)
-    )
-    normalized = np.clip(1.0 - (below / span), 0.0, 1.0)
-    gamma_l = np.clip((normalized**1.45) * 246.0, 0.0, 255.0)
-    # Only darken ink/midtones inside glare; keep white paper background bright.
-    mask = veil * np.clip((local_paper - luma - 6.0) / 28.0, 0.0, 1.0) * 0.80
-    lab[..., 0] = np.clip(
-        luma * (1.0 - mask) + np.minimum(luma, gamma_l) * mask, 0.0, 255.0
-    )
-    return cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+    The production pipeline calls :func:`detect_glare_plan` and
+    :func:`deveil_linear_rgb` directly before ``level_page_lighting``. This
+    helper keeps the public entry point available for callers/tests that apply
+    glare correction to an already prepared page.
+    """
+    if plan is None:
+        plan = detect_glare_plan(image)
+    return deveil_linear_rgb(image, plan)
 
 
 def warp_page(image: np.ndarray, points: np.ndarray, margin: int = 12) -> np.ndarray:
@@ -340,31 +319,76 @@ def warp_page(image: np.ndarray, points: np.ndarray, margin: int = 12) -> np.nda
 
 
 def deskew(image: np.ndarray) -> tuple[np.ndarray, float]:
+    """Find the small rotation that aligns text/table rows by projection sharpness.
+
+    Long Hough Canny segments missed ordinary body-text pages (line fragments
+    are shorter than the old minLineLength) while latching onto diagonal
+    diagram strokes. Small text-like ink components are instead rotated over a
+    coarse-to-fine angle search and the angle producing the sharpest row
+    projection is chosen.
+    """
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    edges = cv2.Canny(gray, 50, 150, apertureSize=3)
-    lines = cv2.HoughLinesP(
-        edges,
-        1,
-        np.pi / 180,
-        threshold=100,
-        minLineLength=max(80, image.shape[1] // 5),
-        maxLineGap=20,
+    h, w = gray.shape[:2]
+    scale = min(1.0, 1200.0 / max(h, w))
+    if scale < 0.99:
+        gray = cv2.resize(
+            gray,
+            (max(1, round(w * scale)), max(1, round(h * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+    gh, gw = gray.shape[:2]
+    ink = cv2.adaptiveThreshold(
+        gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 12
     )
-    if lines is None:
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink, 8)
+    keep = np.zeros(count, dtype=bool)
+    for idx in range(1, count):
+        x, y, bw, bh, area = stats[idx]
+        if (
+            2 <= bh <= max(12, gh * 0.08)
+            and area >= 3
+            and bw <= gw * 0.5
+            and x >= 0
+            and y >= 0
+        ):
+            keep[idx] = True
+    ink = keep[labels].astype(np.uint8) * 255
+    if int(ink.sum()) < 255 * 200:
         return image, 0.0
-    angles: list[float] = []
-    for line in np.asarray(lines).reshape(-1, 4):
-        x1, y1, x2, y2 = line
-        angle = float(np.degrees(np.arctan2(y2 - y1, x2 - x1)))
-        if abs(angle) < 5.0:
-            angles.append(angle)
-    if len(angles) < 6:
+    ink_f = ink.astype(np.float32) / 255.0
+    center = (gw / 2.0, gh / 2.0)
+
+    def projection_sharpness(angle: float) -> float:
+        matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+        rotated = cv2.warpAffine(
+            ink_f, matrix, (gw, gh), flags=cv2.INTER_LINEAR, borderValue=0
+        )
+        return float(np.var(rotated.sum(axis=1)))
+
+    coarse = np.arange(-6.0, 6.0 + 1e-6, 0.5)
+    coarse_scores = [projection_sharpness(float(a)) for a in coarse]
+    best = float(coarse[int(np.argmax(coarse_scores))])
+    fine = np.arange(best - 0.5, best + 0.5 + 1e-6, 0.1)
+    fine_scores = [projection_sharpness(float(a)) for a in fine]
+    best_index = int(np.argmax(fine_scores))
+    best = float(fine[best_index])
+    best_score = fine_scores[best_index]
+    if abs(best) < 0.2:
         return image, 0.0
-    median = float(np.median(angles))
-    if abs(median) < 0.25:
+    # Confidence gate (ScanTailor-style): tiny score wins on level pages are
+    # noise. Require a clear gain over 0 degrees and over angles >=2.5 deg away.
+    zero_score = projection_sharpness(0.0)
+    far_score = max(
+        (
+            score
+            for angle, score in zip(coarse, coarse_scores)
+            if abs(angle - best) >= 2.5
+        ),
+        default=0.0,
+    )
+    if best_score < max(zero_score * 1.05, far_score * 1.35):
         return image, 0.0
-    h, w = image.shape[:2]
-    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), median, 1.0)
+    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), best, 1.0)
     rotated = cv2.warpAffine(
         image,
         matrix,
@@ -373,11 +397,11 @@ def deskew(image: np.ndarray) -> tuple[np.ndarray, float]:
         borderMode=cv2.BORDER_CONSTANT,
         borderValue=(255, 255, 255),
     )
-    return rotated, median
+    return rotated, best
 
 
 _ATTENTION_FLAG_RE = re.compile(
-    r"low_|error|failed|mismatch|review|unavailable|pending|blur"
+    r"low_|error|failed|mismatch|review|unavailable|pending|blur|glare_detected|glare_clipped"
 )
 
 
@@ -552,7 +576,10 @@ def _preprocess_one_page(
             rotation = source_geometry.get("rotation", 0)
             if rotation not in (0, 90, 180, 270):
                 rotation = 0
-            camera_upright = read_bgr(original)
+            frame_index = source_geometry.get("frame_index")
+            if not isinstance(frame_index, int) or isinstance(frame_index, bool):
+                frame_index = None
+            camera_upright = read_bgr(original, frame_index=frame_index)
             if rotation:
                 camera_upright = apply_rotation(camera_upright, rotation)
             cam_h, cam_w = camera_upright.shape[:2]
@@ -798,20 +825,48 @@ def _preprocess_one_page(
             project["lighting_strength"] if "lighting_strength" in proj_keys else 75
         )
         light_strength = max(0.25, min(1.0, float(raw_strength) / 100.0))
+        glare_enabled = bool(
+            project["glare_reduction"] if "glare_reduction" in proj_keys else False
+        )
+        enhance_enabled = bool(
+            project["enhance_text_contrast"]
+            if "enhance_text_contrast" in proj_keys
+            else False
+        )
+        # Glare is detected/de-veiled before leveling: leveling multiplies
+        # diffuse illumination and compresses highlights above 232, which would
+        # crush the surviving contrast and erase the specular brightness bump.
+        glare_plan = detect_glare_plan(image)
+        if glare_plan is not None:
+            if glare_plan.get("has_clipped"):
+                flags.append("glare_clipped")
+                logs.append(
+                    f"Page {page_no}: clipped glare detected; retake with the lamp or book angled away"
+                )
+            else:
+                flags.append("glare_detected")
+                logs.append(f"Page {page_no}: overhead glare detected")
+            if glare_enabled:
+                corrected = deveil_linear_rgb(image, glare_plan)
+                if corrected is not image:
+                    image = corrected
+                    flags.append("glare_reduced")
+                    logs.append(
+                        f"Page {page_no}: reduced overhead glare in detected region"
+                    )
+        contrast_gate = image if enhance_enabled else None
         if project["level_lighting"] and "flatfield" not in flags:
             image = level_page_lighting(image, side=side, strength=light_strength)
             flags.append("leveled_lighting")
             logs.append(
                 f"Page {page_no}: leveled uneven lighting (strength {int(round(light_strength * 100))}%)"
             )
-        if (
-            proj_keys and project["glare_reduction"]
-            if "glare_reduction" in proj_keys
-            else False
-        ):
-            image = reduce_glare(image)
-            flags.append("glare_reduced")
-            logs.append(f"Page {page_no}: reduced overhead highlight glare")
+        if enhance_enabled:
+            enhanced = normalize_ink_black_guarded(image, gate_image=contrast_gate)
+            if enhanced is not image:
+                image = enhanced
+                flags.append("text_contrast_enhanced")
+                logs.append(f"Page {page_no}: enhanced lifted ink contrast")
         before_dewarp = work_path.with_name(work_path.stem + "_before_dewarp.jpg")
         report_path = work_path.with_suffix(".dewarp.json")
         report = {
@@ -874,12 +929,19 @@ def _preprocess_one_page(
                     corrected = synth.image
                     if "auto_wb" in flags:
                         corrected = auto_white_balance(corrected)
+                    if "glare_reduced" in flags:
+                        retone_plan = detect_glare_plan(corrected)
+                        if retone_plan is not None:
+                            corrected = deveil_linear_rgb(corrected, retone_plan)
+                    retone_contrast_gate = corrected if enhance_enabled else None
                     if "leveled_lighting" in flags:
                         corrected = level_page_lighting(
                             corrected, side=side, strength=light_strength
                         )
-                    if "glare_reduced" in flags:
-                        corrected = reduce_glare(corrected)
+                    if enhance_enabled:
+                        corrected = normalize_ink_black_guarded(
+                            corrected, gate_image=retone_contrast_gate
+                        )
                     before_dewarp_image = image
                     image = corrected
                     flags.append("neural_dewarped")
@@ -981,12 +1043,23 @@ def _preprocess_one_page(
                             # Re-apply the same tone pipeline to the unwarped page.
                             if "auto_wb" in flags:
                                 corrected = auto_white_balance(corrected)
+                            if "glare_reduced" in flags:
+                                retone_plan = detect_glare_plan(corrected)
+                                if retone_plan is not None:
+                                    corrected = deveil_linear_rgb(
+                                        corrected, retone_plan
+                                    )
+                            retone_contrast_gate = (
+                                corrected if enhance_enabled else None
+                            )
                             if "leveled_lighting" in flags:
                                 corrected = level_page_lighting(
                                     corrected, side=side, strength=light_strength
                                 )
-                            if "glare_reduced" in flags:
-                                corrected = reduce_glare(corrected)
+                            if enhance_enabled:
+                                corrected = normalize_ink_black_guarded(
+                                    corrected, gate_image=retone_contrast_gate
+                                )
                         image = corrected
                         if "dewarp_review" in flags:
                             flags = [flag for flag in flags if flag != "dewarp_review"]

@@ -12,6 +12,7 @@ import contextlib
 import copy
 import json
 import os
+import re
 import tempfile
 import uuid
 from pathlib import Path
@@ -41,9 +42,7 @@ def _analyze_page_elements(
     h, w = bgr.shape[:2]
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     bg = cv2.GaussianBlur(gray, (0, 0), max(9.0, w / 80.0))
-    diff = np.clip(bg.astype(np.int16) - gray.astype(np.int16), 0, 255).astype(
-        np.uint8
-    )
+    diff = np.clip(bg.astype(np.int16) - gray.astype(np.int16), 0, 255).astype(np.uint8)
     _, fg = cv2.threshold(diff, 22, 255, cv2.THRESH_BINARY)
 
     # Trim only extreme 0.4% scanner border pixels so tight-margined text stays visible.
@@ -75,14 +74,10 @@ def _analyze_page_elements(
         if rw > w * 0.22 and rh < max(14, int(h * 0.012)):
             rules_y.append((int(ry), int(ry + rh), int(rx), int(rx + rw)))
 
-    vert_kernel = cv2.getStructuringElement(
-        cv2.MORPH_RECT, (1, max(40, int(h * 0.15)))
-    )
+    vert_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(40, int(h * 0.15))))
     vrules_mask = cv2.morphologyEx(fg, cv2.MORPH_OPEN, vert_kernel)
     clean_fg = fg.copy()
-    clean_fg[
-        cv2.dilate(rules_mask | vrules_mask, np.ones((3, 3), np.uint8)) > 0
-    ] = 0
+    clean_fg[cv2.dilate(rules_mask | vrules_mask, np.ones((3, 3), np.uint8)) > 0] = 0
 
     n_cc, _, stats, _ = cv2.connectedComponentsWithStats(clean_fg)
     min_gh = max(5, int(h * 0.003))
@@ -112,9 +107,7 @@ def _analyze_page_elements(
 
     # Suppress narrow edge-hugging spine shading in art_src too.
     edge_band = max(12, int(w * 0.036))
-    art_src[:, :edge_band] = np.where(
-        fg[:, :edge_band] > 0, art_src[:, :edge_band], 0
-    )
+    art_src[:, :edge_band] = np.where(fg[:, :edge_band] > 0, art_src[:, :edge_band], 0)
     art_src[:, w - edge_band :] = np.where(
         fg[:, w - edge_band :] > 0, art_src[:, w - edge_band :], 0
     )
@@ -164,7 +157,12 @@ def _analyze_page_elements(
     dil = cv2.dilate(word_mask, cv2.getStructuringElement(cv2.MORPH_RECT, (kx, ky)))
     n_w, _, wstats, _ = cv2.connectedComponentsWithStats(dil)
     words = [
-        (int(wstats[i][0]), int(wstats[i][1]), int(wstats[i][0] + wstats[i][2]), int(wstats[i][1] + wstats[i][3]))
+        (
+            int(wstats[i][0]),
+            int(wstats[i][1]),
+            int(wstats[i][0] + wstats[i][2]),
+            int(wstats[i][1] + wstats[i][3]),
+        )
         for i in range(1, n_w)
         if wstats[i][3] >= max(5, med_h * 0.4) and wstats[i][2] >= 3
     ]
@@ -179,9 +177,7 @@ def _cluster_rows(
         cy = (wb[1] + wb[3]) / 2
         if rows and abs(cy - rows[-1][0]) < med_h * 0.55:
             rows[-1][1].append(wb)
-            rows[-1][0] = sum((p[1] + p[3]) / 2 for p in rows[-1][1]) / len(
-                rows[-1][1]
-            )
+            rows[-1][0] = sum((p[1] + p[3]) / 2 for p in rows[-1][1]) / len(rows[-1][1])
         else:
             rows.append([cy, [wb]])
     return rows
@@ -200,16 +196,10 @@ def _row_segments(rows: list[list], med_h: float) -> list[tuple[int, int, int, i
                 (rwords[idx_w + 1][0] - wb[2]) if (idx_w + 1 < len(rwords)) else 9999.0
             )
             wb_isolated_tiny = (
-                wb_w < med_h * 1.8
-                and gap > med_h * 0.38
-                and next_gap > med_h * 0.38
+                wb_w < med_h * 1.8 and gap > med_h * 0.38 and next_gap > med_h * 0.38
             )
             cur_isolated_tiny = cur_w < med_h * 1.8 and gap > med_h * 0.48
-            if (
-                gap <= med_h * 0.85
-                and not wb_isolated_tiny
-                and not cur_isolated_tiny
-            ):
+            if gap <= med_h * 0.85 and not wb_isolated_tiny and not cur_isolated_tiny:
                 cur[0] = min(cur[0], wb[0])
                 cur[1] = min(cur[1], wb[1])
                 cur[2] = max(cur[2], wb[2])
@@ -323,9 +313,7 @@ def _split_xy(
         elif seen_ink:
             gap_run += 1
     typical_row_gap = float(np.median(row_gaps)) if len(row_gaps) >= 3 else 0.0
-    min_ygap_text = max(
-        20, int(round(max(med_h * 1.70, typical_row_gap * 1.75)))
-    )
+    min_ygap_text = max(20, int(round(max(med_h * 1.70, typical_row_gap * 1.75))))
     min_ygap_art = max(10, int(round(med_h * 0.65)))
     y_splits = []
     run_start: int | None = None
@@ -509,10 +497,7 @@ def _recover_uncovered_text_blocks(
         )
         if (tb[2] - tb[0]) < min_w or (tb[3] - tb[1]) < min_h:
             continue
-        if any(
-            doclayout.bbox_overlap_metrics(tb, vb)[1] > 0.30
-            for vb in visual_boxes
-        ):
+        if any(doclayout.bbox_overlap_metrics(tb, vb)[1] > 0.30 for vb in visual_boxes):
             continue
         added.append(
             doclayout.LayoutBlock(
@@ -530,13 +515,20 @@ def _recover_uncovered_text_blocks(
 
 def _detect_layout_plan(
     full_bgr: np.ndarray,
+    *,
+    keep_tiny_numbers: bool = False,
 ) -> tuple[
     list[doclayout.LayoutBlock] | None,
     list[tuple[int, int, int, int]],
     list[tuple[int, int, int, int]],
     float,
 ]:
-    """Detect semantic (PP-DocLayoutV4) or geometric (XY-cut) regions cleanly."""
+    """Detect semantic (PP-DocLayoutV4) or geometric (XY-cut) regions cleanly.
+
+    The first element keeps PP-DocLayoutV4 labels even on single-column pages
+    that are OCR'd in one full-page pass, so structured export/bookmarks are
+    not lost.
+    """
     fh, fw = full_bgr.shape[:2]
     target_w = 1685.0
     scale = min(1.0, target_w / max(1, fw))
@@ -562,12 +554,10 @@ def _detect_layout_plan(
     ]
     med_h_full = float(med_h * inv)
 
-    dl_blocks = doclayout.detect_layout(full_bgr)
+    dl_blocks = doclayout.detect_layout(full_bgr, keep_tiny_numbers=keep_tiny_numbers)
     if dl_blocks:
         expanded: list[doclayout.LayoutBlock] = []
-        elements_full = [
-            (w0, w1, w2, w3, "word") for (w0, w1, w2, w3) in words_full
-        ]
+        elements_full = [(w0, w1, w2, w3, "word") for (w0, w1, w2, w3) in words_full]
         rules_full = [
             (
                 int(round(r0 * inv)),
@@ -603,12 +593,11 @@ def _detect_layout_plan(
             expanded, elements_full, fw, fh, med_h_full, rules_full
         )
         if not doclayout.has_complex_layout(expanded, fw, fh):
-            # Keep the semantic label for a single whole-page region (e.g. a
-            # lone table, title or caption) while still using the fast
-            # full-page OCR pass. Multi-region single-column pages keep the
-            # existing full-page behaviour so OCR grouping/text is unchanged.
-            single = expanded if len(expanded) == 1 else None
-            return single, [(0, 0, fw, fh)], words_full, med_h_full
+            # Keep PP-DocLayoutV4 labels for every semantic block on simple
+            # single-column pages while still using the fast full-page OCR pass.
+            # blocks stays the whole page so OCR grouping/text is unchanged;
+            # _generate_layout_ocr reads the labels for structured metadata.
+            return expanded, [(0, 0, fw, fh)], words_full, med_h_full
         blocks = [b.bbox for b in expanded]
         return expanded, blocks, words_full, med_h_full
 
@@ -711,7 +700,12 @@ def _crop_region_image(
     # Tighten isolated sparse header/footer strips (e.g., standalone page numbers)
     # so detectors don't run on panoramic empty strips; otherwise only trim outer reach.
     is_narrow_isolated = False
-    if belonging_x and (bx1 - bx0) >= fw * 0.90 and (by1 - by0) < max(260, med_h_full * 10.0) and len(belonging_x) <= 4:
+    if (
+        belonging_x
+        and (bx1 - bx0) >= fw * 0.90
+        and (by1 - by0) < max(260, med_h_full * 10.0)
+        and len(belonging_x) <= 4
+    ):
         words_left = min(x0 for x0, _ in belonging_x)
         words_right = max(x1 for _, x1 in belonging_x)
         if (words_right - words_left) < (bx1 - bx0) * 0.45:
@@ -846,17 +840,10 @@ def _psm_for_block(
     return 6 if is_narrow_prose else None
 
 
-def _extract_table_rows(tree: OcrElement | None) -> list[list[str]]:
-    """Reconstruct aligned cell rows from OCR word boxes inside a table region."""
-    if tree is None:
-        return []
-    tokens: list[tuple[float, float, float, float, str]] = []
-    for word in tree.iter_by_class(OcrClass.WORD):
-        bbox = getattr(word, "bbox", None)
-        txt = (getattr(word, "text", None) or word.get_text_recursive() or "").strip()
-        if bbox is None or not txt:
-            continue
-        tokens.append((float(bbox.left), float(bbox.top), float(bbox.right), float(bbox.bottom), txt))
+def _table_rows_from_tokens(
+    tokens: list[tuple[float, float, float, float, str]],
+) -> list[list[str]]:
+    """Reconstruct aligned cell rows from OCR word tokens ``(x0, y0, x1, y1, text)``."""
     if len(tokens) < 2:
         return []
     heights = sorted(max(4.0, b[3] - b[1]) for b in tokens)
@@ -868,9 +855,9 @@ def _extract_table_rows(tree: OcrElement | None) -> list[list[str]]:
         cy = (tok[1] + tok[3]) * 0.5
         if row_groups and abs(cy - row_groups[-1][0]) <= med_h * 0.65:
             row_groups[-1][1].append(tok)
-            row_groups[-1][0] = sum((p[1] + p[3]) * 0.5 for p in row_groups[-1][1]) / len(
-                row_groups[-1][1]
-            )
+            row_groups[-1][0] = sum(
+                (p[1] + p[3]) * 0.5 for p in row_groups[-1][1]
+            ) / len(row_groups[-1][1])
         else:
             row_groups.append([cy, [tok]])
     if len(row_groups) < 2:
@@ -919,10 +906,181 @@ def _extract_table_rows(tree: OcrElement | None) -> list[list[str]]:
         out_row = [""] * len(anchors)
         for cx0, ctxt in row_cells:
             col_idx = min(range(len(anchors)), key=lambda idx: abs(anchors[idx] - cx0))
-            out_row[col_idx] = (out_row[col_idx] + " " + ctxt).strip() if out_row[col_idx] else ctxt
+            out_row[col_idx] = (
+                (out_row[col_idx] + " " + ctxt).strip() if out_row[col_idx] else ctxt
+            )
         if any(out_row):
             grid.append(out_row)
     return grid
+
+
+def _word_tokens(
+    tree: OcrElement | None,
+) -> list[tuple[float, float, float, float, str]]:
+    tokens: list[tuple[float, float, float, float, str]] = []
+    if tree is None:
+        return tokens
+    for word in tree.iter_by_class(OcrClass.WORD):
+        bbox = getattr(word, "bbox", None)
+        txt = (getattr(word, "text", None) or word.get_text_recursive() or "").strip()
+        if bbox is None or not txt:
+            continue
+        tokens.append(
+            (
+                float(bbox.left),
+                float(bbox.top),
+                float(bbox.right),
+                float(bbox.bottom),
+                txt,
+            )
+        )
+    return tokens
+
+
+def _extract_table_rows(tree: OcrElement | None) -> list[list[str]]:
+    """Reconstruct aligned cell rows from OCR word boxes inside a table region."""
+    return _table_rows_from_tokens(_word_tokens(tree))
+
+
+def _structure_items_from_tree(
+    tree: OcrElement | None,
+    blocks: list[doclayout.LayoutBlock],
+    text: str,
+    width: int,
+    height: int,
+) -> list[dict]:
+    """Attach semantic block labels to OCR text from a single full-page pass."""
+    page_size = [int(width), int(height)]
+    if not blocks:
+        return [
+            {
+                "label": "text",
+                "text": (text or "").strip(),
+                "bbox": [0, 0, int(width), int(height)],
+                "page_size": page_size,
+            }
+        ]
+    if len(blocks) == 1:
+        block = blocks[0]
+        entry: dict = {
+            "label": block.label,
+            "text": (text or "").strip(),
+            "bbox": [int(v) for v in block.bbox],
+            "page_size": page_size,
+        }
+        if block.label == "table":
+            rows = _extract_table_rows(tree)
+            if rows:
+                entry["table_rows"] = rows
+        return [entry]
+
+    line_nodes = tree.iter_by_class(OcrClass.LINE) if tree is not None else []
+    if not line_nodes and tree is not None:
+        line_nodes = tree.iter_by_class(OcrClass.WORD)
+    units: list[tuple[tuple[float, float, float, float], str]] = []
+    for node in line_nodes:
+        bbox = getattr(node, "bbox", None)
+        node_text = (
+            node.get_text_recursive() or getattr(node, "text", None) or ""
+        ).strip()
+        if bbox is None or not node_text:
+            continue
+        units.append(
+            (
+                (
+                    float(bbox.left),
+                    float(bbox.top),
+                    float(bbox.right),
+                    float(bbox.bottom),
+                ),
+                node_text,
+            )
+        )
+    words = _word_tokens(tree)
+    texts_by_block: list[list[str]] = [[] for _ in blocks]
+    words_by_block: list[list[tuple[float, float, float, float, str]]] = [
+        [] for _ in blocks
+    ]
+
+    def assign_rect(rect: tuple[float, float, float, float]) -> int | None:
+        rx0, ry0, rx1, ry1 = rect
+        cx, cy = 0.5 * (rx0 + rx1), 0.5 * (ry0 + ry1)
+        best_idx = None
+        best_metric = (-1.0, -1.0)
+        for idx, block in enumerate(blocks):
+            bx0, by0, bx1, by1 = block.bbox
+            overlap_x = min(rx1, bx1) - max(rx0, bx0)
+            overlap_y = min(ry1, by1) - max(ry0, by0)
+            area = max(0.0, overlap_x) * max(0.0, overlap_y)
+            inside = bx0 <= cx <= bx1 and by0 <= cy <= by1
+            metric = (area, 1.0 if inside else 0.0)
+            if metric > best_metric:
+                best_metric = metric
+                best_idx = idx
+        if best_idx is None or best_metric == (-1.0, -1.0):
+            # Fallback: nearest center.
+            distances = [
+                abs(cx - 0.5 * (b.bbox[0] + b.bbox[2]))
+                + abs(cy - 0.5 * (b.bbox[1] + b.bbox[3]))
+                for b in blocks
+            ]
+            best_idx = int(np.argmin(distances))
+        elif best_metric[0] <= 0.0 and best_metric[1] <= 0.0:
+            distances = [
+                abs(cx - 0.5 * (b.bbox[0] + b.bbox[2]))
+                + abs(cy - 0.5 * (b.bbox[1] + b.bbox[3]))
+                for b in blocks
+            ]
+            best_idx = int(np.argmin(distances))
+        return best_idx
+
+    if units:
+        for rect, unit_text in units:
+            idx = assign_rect(rect)
+            if idx is not None:
+                texts_by_block[idx].append(unit_text)
+        for token in words:
+            idx = assign_rect((token[0], token[1], token[2], token[3]))
+            if idx is not None:
+                words_by_block[idx].append(token)
+    else:
+        # No OCR geometry available: keep one labelled whole-page structure.
+        block = blocks[0]
+        return [
+            {
+                "label": block.label,
+                "text": (text or "").strip(),
+                "bbox": [int(v) for v in block.bbox],
+                "page_size": page_size,
+            }
+        ]
+
+    items: list[dict] = []
+    for idx, block in enumerate(blocks):
+        body = "\n".join(part for part in texts_by_block[idx] if part).strip()
+        if not body and block.label not in {"image", "chart", "seal", "table"}:
+            continue
+        entry = {
+            "label": block.label,
+            "text": body,
+            "bbox": [int(v) for v in block.bbox],
+            "page_size": page_size,
+        }
+        if block.label == "table":
+            rows = _table_rows_from_tokens(words_by_block[idx])
+            if rows:
+                entry["table_rows"] = rows
+        items.append(entry)
+    if not items:
+        return [
+            {
+                "label": "text",
+                "text": (text or "").strip(),
+                "bbox": [0, 0, int(width), int(height)],
+                "page_size": page_size,
+            }
+        ]
+    return items
 
 
 def _record_page_structure(page_number: int, items: list[dict]) -> None:
@@ -959,7 +1117,9 @@ def _generate_layout_ocr(
     """
     full_bgr, dpi = _read_page_image(input_file)
     fh, fw = full_bgr.shape[:2]
-    dl_blocks, blocks, words_full, med_h_full = _detect_layout_plan(full_bgr)
+    dl_blocks, blocks, words_full, med_h_full = _detect_layout_plan(
+        full_bgr, keep_tiny_numbers=True
+    )
     has_columns = bool(dl_blocks) or any(
         (bx1 - bx0) < fw * 0.90 for (bx0, _, bx1, _) in blocks
     )
@@ -970,13 +1130,8 @@ def _generate_layout_ocr(
     if not has_columns or len(blocks) <= 1:
         tree, txt = run_single(input_file, options, page_number, None, dpi)
         if collect_structure and txt and txt.strip():
-            lbl = dl_blocks[0].label if dl_blocks else "text"
-            entry: dict = {"label": lbl, "text": txt.strip()}
-            if lbl == "table":
-                rows = _extract_table_rows(tree)
-                if rows:
-                    entry["table_rows"] = rows
-            _record_page_structure(page_number, [entry])
+            entries = _structure_items_from_tree(tree, dl_blocks, txt, fw, fh)
+            _record_page_structure(page_number, entries)
         return tree, txt
 
     all_siblings = (
@@ -995,6 +1150,15 @@ def _generate_layout_ocr(
         page_children: list[OcrElement] = []
         text_parts: list[str] = []
         structured_items: list[dict] = []
+        body_blocks = (
+            [
+                b
+                for b in dl_blocks
+                if b.label in {"text", "content", "abstract", "reference_content"}
+            ]
+            if dl_blocks
+            else []
+        )
         for idx, block in enumerate(blocks):
             dl_blk = dl_blocks[idx] if dl_blocks else None
             if (
@@ -1036,6 +1200,16 @@ def _generate_layout_ocr(
                 region_tree, blk_txt = run_single(
                     crop_img, options, page_number, psm, dpi
                 )
+            if (
+                dl_blk is not None
+                and body_blocks
+                and doclayout.is_small_gutter_block(dl_blk, fw, fh, body_blocks)
+                and re.fullmatch(r"\d{1,4}", re.sub(r"\s+", "", blk_txt or ""))
+            ):
+                # Text-aware gutter-number suppression: bare digits touching
+                # body text are page/line numbers, while exercise labels such
+                # as "1.", "a)" or "b)" have punctuation and are preserved.
+                continue
             for child in region_tree.children:
                 _shift_element(child, dx, dy, float(fw), float(fh))
                 page_children.append(child)
@@ -1044,7 +1218,12 @@ def _generate_layout_ocr(
                 text_parts.append(cleaned_blk)
                 if collect_structure:
                     lbl = dl_blk.label if dl_blk else "text"
-                    entry = {"label": lbl, "text": cleaned_blk}
+                    entry = {
+                        "label": lbl,
+                        "text": cleaned_blk,
+                        "bbox": [int(v) for v in block],
+                        "page_size": [int(fw), int(fh)],
+                    }
                     if lbl == "table":
                         rows = _extract_table_rows(region_tree)
                         if rows:
@@ -1186,6 +1365,11 @@ def _configure_rapidocr_gpu() -> None:
             params.pop("EngineConfig.onnxruntime.intra_op_num_threads", None)
             params.pop("EngineConfig.onnxruntime.inter_op_num_threads", None)
             params.update(gpu.rapidocr_provider_params())
+        else:
+            params["EngineConfig.onnxruntime.intra_op_num_threads"] = (
+                gpu.cpu_thread_count()
+            )
+            params["EngineConfig.onnxruntime.inter_op_num_threads"] = 1
         return params
 
     def shared_gpu_engine(config):

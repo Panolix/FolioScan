@@ -23,14 +23,30 @@ class ProjectBusy(RuntimeError):
 
 
 class JobContext:
-    def __init__(self, job_id: str, log_path: Path, project=None):
+    def __init__(
+        self,
+        job_id: str,
+        log_path: Path,
+        project=None,
+        *,
+        cancel_event: threading.Event | None = None,
+        log_lock: threading.Lock | None = None,
+    ):
         self.job_id = job_id
         self.log_path = log_path
         self.project = dict(project) if project is not None else None
         self.cache = True
         self.metrics = {"cache_hits": 0, "timings": {}}
+        self._cancel_event = cancel_event
+        self._log_lock = log_lock or threading.Lock()
 
     def check_cancelled(self) -> None:
+        if self._cancel_event is not None:
+            if self._cancel_event.is_set():
+                raise JobCancelled(
+                    "Cancelled. Completed pages and the previous PDF have been kept"
+                )
+            return
         job = db.get_job(self.job_id)
         if job is not None and job["cancel_requested"]:
             raise JobCancelled(
@@ -41,17 +57,19 @@ class JobContext:
         line = str(message).rstrip()
         if not line:
             return
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.log_path.open("a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
+        with self._log_lock:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.log_path.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
         db.update_job(self.job_id, message=line)
 
     def progress(self, percent: int, message: str | None = None) -> None:
         line = str(message).rstrip() if message else ""
         if line:
-            self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            with self.log_path.open("a", encoding="utf-8") as fh:
-                fh.write(line + "\n")
+            with self._log_lock:
+                self.log_path.parent.mkdir(parents=True, exist_ok=True)
+                with self.log_path.open("a", encoding="utf-8") as fh:
+                    fh.write(line + "\n")
             db.update_job(self.job_id, progress=percent, message=line)
         else:
             db.update_job(self.job_id, progress=percent)
@@ -64,7 +82,13 @@ class StageContext(JobContext):
     """Map a stage's own 0-100 progress into a slice of a longer job."""
 
     def __init__(self, base: JobContext, start: int, end: int):
-        super().__init__(base.job_id, base.log_path, base.project)
+        super().__init__(
+            base.job_id,
+            base.log_path,
+            base.project,
+            cancel_event=getattr(base, "_cancel_event", None),
+            log_lock=getattr(base, "_log_lock", None),
+        )
         self.base = base
         self.cache = base.cache
         self.metrics = base.metrics
@@ -90,6 +114,7 @@ class JobManager:
         self._lock = threading.RLock()
         self._active_workers = 0
         self._backup_busy: set[int] = set()
+        self._cancel_events: dict[str, threading.Event] = {}
 
     @contextmanager
     def edit(self, project_id: int):
@@ -120,6 +145,10 @@ class JobManager:
                 self._backup_busy.discard(project_id)
 
     def cancel(self, job_id: str) -> None:
+        with self._lock:
+            event = self._cancel_events.get(job_id)
+            if event is not None:
+                event.set()
         with db.connect() as conn:
             conn.execute(
                 "UPDATE jobs SET cancel_requested = 1 WHERE id = ? AND status IN ('queued', 'running')",
@@ -127,6 +156,9 @@ class JobManager:
             )
 
     def cancel_all(self) -> None:
+        with self._lock:
+            for event in self._cancel_events.values():
+                event.set()
         with db.connect() as conn:
             conn.execute(
                 "UPDATE jobs SET cancel_requested = 1 WHERE status IN ('queued', 'running')"
@@ -201,7 +233,10 @@ class JobManager:
                 "UPDATE jobs SET config_snapshot = ? WHERE id = ?",
                 (json.dumps(dict(project)), job_id),
             )
-        ctx = JobContext(job_id, log_path, project)
+        cancel_event = threading.Event()
+        with self._lock:
+            self._cancel_events[job_id] = cancel_event
+        ctx = JobContext(job_id, log_path, project, cancel_event=cancel_event)
 
         def run() -> None:
             def safe_log(message: str) -> None:
@@ -246,8 +281,9 @@ class JobManager:
 
                 def log_file(message):
                     try:
-                        with ctx.log_path.open("a", encoding="utf-8") as fh:
-                            fh.write(str(message).rstrip() + "\n")
+                        with ctx._log_lock:
+                            with ctx.log_path.open("a", encoding="utf-8") as fh:
+                                fh.write(str(message).rstrip() + "\n")
                     except OSError:
                         pass
 
@@ -273,6 +309,8 @@ class JobManager:
                         message=final_message,
                         finished_at=db.now(),
                     )
+                with self._lock:
+                    self._cancel_events.pop(job_id, None)
 
         with self._lock:
             self._active_workers += 1

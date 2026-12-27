@@ -1195,6 +1195,7 @@ class ImprovementTests(unittest.TestCase):
                         "level_lighting": "on",
                         "lighting_strength": "95",
                         "glare_reduction": "on",
+                        "enhance_text_contrast": "on",
                         "export_markdown": "on",
                     },
                 )
@@ -1202,6 +1203,7 @@ class ImprovementTests(unittest.TestCase):
                 proj = db.get_project(pid)
                 self.assertEqual(proj["lighting_strength"], 95)
                 self.assertEqual(proj["glare_reduction"], 1)
+                self.assertEqual(proj["enhance_text_contrast"], 1)
                 self.assertEqual(proj["export_markdown"], 1)
 
     def test_pdf_bookmarks_and_structured_markdown_export(self):

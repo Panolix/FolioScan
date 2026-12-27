@@ -28,7 +28,12 @@ from ..provenance import (
     save_manifest_safe,
 )
 from .calibration import geometry_path, save_geometry
-from .orientation import apply_rotation, detect_rotation, quick_verify_rotation
+from .orientation import (
+    apply_rotation,
+    detect_rotation,
+    quick_verify_rotation,
+    release_orientation_engine,
+)
 from .page_boundary import warp_boundary_image
 from .page_geometry import (
     find_page_boundary,
@@ -185,10 +190,12 @@ def _orientation_executor(max_workers: int):
     return ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="orient")
 
 
-def _probe_orientation(task: tuple[int, str, int | None, str]) -> tuple[int, dict]:
+def _probe_orientation(
+    task: tuple[int, str, int | None, str, int | None],
+) -> tuple[int, dict]:
     """Load one preview and verify/detect its orientation (picklable for spawn)."""
-    idx, img_path, expected_angle, language = task
-    frame_bgr = load_preview_bgr(Path(img_path), max_side=1800)
+    idx, img_path, expected_angle, language, frame_index = task
+    frame_bgr = load_preview_bgr(Path(img_path), max_side=1800, frame_index=frame_index)
     if expected_angle is not None:
         res = quick_verify_rotation(frame_bgr, expected_angle, language=language)
     else:
@@ -235,28 +242,35 @@ def _renamed_originals(previous, current, missing_names):
     return {
         names[0]: new[digest][0]
         for digest, names in old.items()
-        if len(names) == 1 and len(new.get(digest, ())) == 1
+        if len(names) == 1
+        and len(new.get(digest, ())) == 1
         and Path(names[0]).suffix.lower() in settings.IMAGE_EXTS
         and Path(new[digest][0]).suffix.lower() in settings.IMAGE_EXTS
     }
 
 
-def load_rgb(path: Path) -> Image.Image:
+def load_rgb(path: Path, frame_index: int | None = None) -> Image.Image:
     with Image.open(path) as img:
         if img.width * img.height > 80_000_000:
             raise ValueError(
                 "Images above 80 megapixels exceed the safe processing budget"
             )
+        if frame_index is not None:
+            img.seek(int(frame_index))
         return ImageOps.exif_transpose(img).convert("RGB")
 
 
-def load_preview_bgr(path: Path, max_side: int = 1800) -> np.ndarray:
+def load_preview_bgr(
+    path: Path, max_side: int = 1800, frame_index: int | None = None
+) -> np.ndarray:
     """Decode a downscaled BGR image quickly for lightweight geometric/orientation checks."""
     with Image.open(path) as img:
         if img.width * img.height > 80_000_000:
             raise ValueError(
                 "Images above 80 megapixels exceed the safe processing budget"
             )
+        if frame_index is not None:
+            img.seek(int(frame_index))
         if max(img.size) > max_side * 2:
             img.draft("RGB", (max_side, max_side))
         rgb = ImageOps.exif_transpose(img).convert("RGB")
@@ -272,6 +286,40 @@ def make_thumb_from_image(
     thumb.thumbnail(max_size, Image.Resampling.LANCZOS)
     destination.parent.mkdir(parents=True, exist_ok=True)
     thumb.save(destination, "JPEG", quality=85, optimize=True)
+
+
+def _estimated_import_bytes(paths: list[Path]) -> int:
+    """Conservative staging estimate: archived originals + re-encoded source pages."""
+    total = 0
+    for path in paths:
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
+        # The camera original is archived as-is.
+        total += size
+        if path.suffix.lower() in settings.RAW_EXTS:
+            # RAW files are archived untouched, never decoded to JPEG pages.
+            continue
+        try:
+            with Image.open(path) as img:
+                pixels = int(img.width) * int(img.height)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            total += size * 2
+            continue
+        # q95 4:4:4 page re-encodes can exceed small source JPEGs, so estimate
+        # from pixel count rather than trusting the compressed input size.
+        total += max(size, int(pixels * 0.60))
+    return total + 96 * 1024**2
+
+
+def _geometry_base(
+    frame_size: list[int], rotation: int, frame_index: int | None
+) -> dict:
+    geometry: dict = {"frame_size": frame_size, "rotation": rotation}
+    if frame_index is not None:
+        geometry["frame_index"] = int(frame_index)
+    return geometry
 
 
 def make_thumb(
@@ -293,7 +341,13 @@ def import_images(
         raise RuntimeError(
             "Choose the camera folder, not a folder inside this book project"
         )
-    archived_catalog = parse_json(project["original_catalog"], None)
+    raw_catalog = project["original_catalog"]
+    archived_catalog = (
+        []
+        if raw_catalog is None
+        or (isinstance(raw_catalog, str) and not raw_catalog.strip())
+        else parse_json(raw_catalog, None)
+    )
     if not isinstance(archived_catalog, list) or not all(
         isinstance(item, dict)
         and isinstance(item.get("name"), str)
@@ -304,7 +358,9 @@ def import_images(
         and len(item["sha256"]) == 64
         for item in archived_catalog
     ):
-        raise RuntimeError("Original camera catalog is unreadable; restore it from backup")
+        raise RuntimeError(
+            "Original camera catalog is unreadable; restore it from backup"
+        )
     archived_by_name = {item["name"]: item for item in archived_catalog}
     source_changed = bool(
         project["import_source_dir"]
@@ -316,8 +372,14 @@ def import_images(
     available = (
         bool(raw_source) and source.is_dir() and not getattr(ctx, "use_archived", False)
     )
-    if raw_source and not available and (replace_source or project["source_dir"] != project["import_source_dir"]):
-        raise RuntimeError("The new source folder does not exist. Choose a valid folder before importing")
+    if (
+        raw_source
+        and not available
+        and (replace_source or project["source_dir"] != project["import_source_dir"])
+    ):
+        raise RuntimeError(
+            "The new source folder does not exist. Choose a valid folder before importing"
+        )
     missing_names = []
     verified_originals = {}
     expected_live_hashes: dict[Path, tuple[str, str]] = {}
@@ -332,7 +394,7 @@ def import_images(
             ],
             key=natural_key,
         )
-        required = sum(p.stat().st_size for p in live_candidates) * 3 + 128 * 1024**2
+        required = _estimated_import_bytes(live_candidates)
         if shutil.disk_usage(book).free < required:
             raise RuntimeError("Not enough free disk space to safely stage this import")
     if available:
@@ -414,12 +476,6 @@ def import_images(
         ctx.log(f"Verifying and archiving {total_candidates} camera file(s)...")
     for idx_cand, path in enumerate(candidates, start=1):
         checkpoint(ctx)
-        frames = tiff_frame_count(path)
-        if frames > 1:
-            raise RuntimeError(
-                f"{path.name} is a multi-page TIFF with {frames} frames. "
-                "Import one page image per file (split or export the TIFF pages), then re-import"
-            )
         if idx_cand == 1 or idx_cand % 5 == 0 or idx_cand == total_candidates:
             ctx.progress(
                 1 + int(14 * idx_cand / max(1, total_candidates)),
@@ -462,30 +518,57 @@ def import_images(
     renames = _renamed_originals(archived_catalog, catalog, missing_names)
     if renames:
         catalog = [item for item in catalog if item["name"] not in renames]
-        archives = [path for path in archives if archive_names[str(path)] not in renames]
+        archives = [
+            path for path in archives if archive_names[str(path)] not in renames
+        ]
         for old_name, new_name in renames.items():
-            ctx.log(f"Matched renamed photo by checksum: {old_name} → {new_name}; keeping page edits")
+            ctx.log(
+                f"Matched renamed photo by checksum: {old_name} → {new_name}; keeping page edits"
+            )
     preserved = [name for name in missing_names if name not in renames]
     if preserved:
-        ctx.log(f"Preserving {len(preserved)} archived original(s) not present in the camera folder: {', '.join(preserved[:5])}")
+        ctx.log(
+            f"Preserving {len(preserved)} archived original(s) not present in the camera folder: {', '.join(preserved[:5])}"
+        )
     generation = book / "generations" / uuid.uuid4().hex
     for name in ("source/raw", "thumbs"):
         (generation / name).mkdir(parents=True, exist_ok=True)
     records = []
+    image_items: list[tuple[Path, str, str, int | None]] = []
+    raw_files: list[Path] = []
+    for archived in archives:
+        name = archive_names[str(archived)]
+        sha = archive_hashes[archived]
+        if archived.suffix.lower() in settings.RAW_EXTS:
+            raw_files.append(archived)
+            continue
+        frames = tiff_frame_count(archived)
+        if frames > 1:
+            # Multi-page TIFF (flatbed/ADF): each frame becomes its own page
+            # while the original multi-page file remains the archived original.
+            ctx.log(f"{name}: unpacking {frames} TIFF frame(s) as separate pages")
+            for frame_index in range(frames):
+                image_items.append(
+                    (archived, f"{name} [{frame_index + 1}]", sha, frame_index)
+                )
+        else:
+            image_items.append((archived, name, sha, None))
     try:
         _generate_images(
             project_id,
             ctx,
             generation,
             records,
-            archives,
-            archive_names,
-            archive_hashes,
+            image_items,
+            raw_files,
         )
         previous_pages = db.list_pages(project_id)
         if renames:
             previous_pages = [
-                dict(page, source_name=renames.get(page["source_name"], page["source_name"]))
+                dict(
+                    page,
+                    source_name=renames.get(page["source_name"], page["source_name"]),
+                )
                 for page in previous_pages
             ]
         previous = {
@@ -542,6 +625,11 @@ def import_images(
         # This directory was created by this invocation and is not the active book.
         shutil.rmtree(generation, ignore_errors=True)
         raise
+    finally:
+        # Releasing an ONNX session on Windows DirectML can corrupt the shared
+        # D3D12 device for later sessions, so keep that provider's engine cached.
+        if "DmlExecutionProvider" not in gpu.onnx_providers():
+            release_orientation_engine()
     if save_manifest_safe(project_id, ctx.log):
         try:
             cleanup_intermediates(project_id, ctx=ctx)
@@ -561,13 +649,14 @@ def _generate_one_image(
     thumbs: Path,
     ctx: JobContext,
     pre_decision: dict | None = None,
+    frame_index: int | None = None,
 ) -> tuple[list[dict], list[str]]:
     checkpoint(ctx)
     logs: list[str] = []
     out_records: list[dict] = []
     slot = 0
     if project["split_spreads"]:
-        img = load_rgb(path)
+        img = load_rgb(path, frame_index=frame_index)
         frame_size = list(img.size)
         rotation = 0
         flags = ["split_spread"]
@@ -607,7 +696,7 @@ def _generate_one_image(
                 single_flags = [
                     "single_page" if flag == "split_spread" else flag for flag in flags
                 ]
-                geometry = {"frame_size": frame_size, "rotation": rotation}
+                geometry = _geometry_base(frame_size, rotation, frame_index)
                 boundary = find_page_boundary(bgr)
                 if boundary is not None:
                     cover_quad = boundary.quad
@@ -664,7 +753,11 @@ def _generate_one_image(
                 destination = source_out / filename
                 thumb_img = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
                 thumb_img.save(
-                    destination, "JPEG", quality=95, subsampling=0, dpi=(300, 300)
+                    destination,
+                    "JPEG",
+                    quality=95,
+                    subsampling=0,
+                    dpi=(quality["effective_dpi"], quality["effective_dpi"]),
                 )
                 save_geometry(destination, geometry)
                 thumb = thumbs / filename
@@ -718,8 +811,7 @@ def _generate_one_image(
             ]
             geometries = [
                 {
-                    "frame_size": frame_size,
-                    "rotation": rotation,
+                    **_geometry_base(frame_size, rotation, frame_index),
                     "quad": boundary.quad.tolist(),
                     "boundary": boundary.to_dict(),
                     "aspect": aspect,
@@ -757,8 +849,7 @@ def _generate_one_image(
             x, y = crop_origin
             geometries = [
                 {
-                    "frame_size": frame_size,
-                    "rotation": rotation,
+                    **_geometry_base(frame_size, rotation, frame_index),
                     "crop": [x + left, y, x + right, y + height],
                 }
                 for left, right in (
@@ -793,7 +884,13 @@ def _generate_one_image(
                 )
             filename = f"{file_stem}_{slot}.jpg"
             destination = source_out / filename
-            part.save(destination, "JPEG", quality=95, subsampling=0, dpi=(300, 300))
+            part.save(
+                destination,
+                "JPEG",
+                quality=95,
+                subsampling=0,
+                dpi=(quality["effective_dpi"], quality["effective_dpi"]),
+            )
             save_geometry(destination, geometry)
             thumb = thumbs / filename
             make_thumb_from_image(part, thumb)
@@ -814,7 +911,7 @@ def _generate_one_image(
             )
             slot += 1
     else:
-        img = load_rgb(path)
+        img = load_rgb(path, frame_index=frame_index)
         frame_size = list(img.size)
         bgr = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
         rotation = 0
@@ -838,7 +935,7 @@ def _generate_one_image(
             if rotation:
                 flags.append(f"rotated:{rotation}")
                 logs.append(f"{path.name}: page rotated {rotation}°")
-        geometry = {"frame_size": frame_size, "rotation": rotation}
+        geometry = _geometry_base(frame_size, rotation, frame_index)
         boundary = find_page_boundary(bgr) if project["smart_crop"] else None
         quad = boundary.quad if boundary is not None else None
         if boundary is not None and quad is not None:
@@ -898,7 +995,11 @@ def _generate_one_image(
         else:
             thumb_img = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
             thumb_img.save(
-                destination, "JPEG", quality=95, subsampling=0, dpi=(300, 300)
+                destination,
+                "JPEG",
+                quality=95,
+                subsampling=0,
+                dpi=(quality["effective_dpi"], quality["effective_dpi"]),
             )
         save_geometry(destination, geometry)
         thumb = thumbs / filename
@@ -927,18 +1028,14 @@ def _generate_images(
     ctx: JobContext,
     root: Path,
     records: list,
-    all_files: list[Path],
-    names: dict[str, str],
-    hashes: dict[Path, str],
+    image_items: list[tuple[Path, str, str, int | None]],
+    raw_files: list[Path],
 ) -> None:
     project = project_for_job(project_id, ctx)
     if project is None:
         raise RuntimeError("Project not found")
-    images = sorted(
-        [p for p in all_files if p.suffix.lower() in settings.IMAGE_EXTS],
-        key=lambda p: natural_key(Path(names[str(p)])),
-    )
-    raws = [p for p in all_files if p.suffix.lower() in settings.RAW_EXTS]
+    images = sorted(image_items, key=lambda item: natural_key(Path(item[1])))
+    raws = raw_files
     if not images:
         if raws:
             raise RuntimeError(
@@ -995,7 +1092,13 @@ def _generate_images(
                 orient_futures = {
                     pool.submit(
                         _probe_orientation,
-                        (idx, str(images[idx]), expected_angle, orient_language),
+                        (
+                            idx,
+                            str(images[idx][0]),
+                            expected_angle,
+                            orient_language,
+                            images[idx][3],
+                        ),
                     ): idx
                     for idx in indices
                 }
@@ -1065,13 +1168,12 @@ def _generate_images(
 
     ordered: list[list[dict] | None] = [None] * total
     if workers == 1:
-        for index, path in enumerate(images):
-            source_name = names[str(path)]
+        for index, (path, source_name, original_hash, frame_index) in enumerate(images):
             ctx.progress(45 + int(50 * (index + 1) / total), f"Importing {source_name}")
             item_records, logs = _generate_one_image(
                 path,
                 source_name,
-                hashes[path],
+                original_hash,
                 f"src_{index:05d}",
                 project,
                 split_overrides,
@@ -1079,6 +1181,7 @@ def _generate_images(
                 thumbs,
                 ctx,
                 pre_decisions[index],
+                frame_index,
             )
             for msg in logs:
                 ctx.log(msg)
@@ -1091,8 +1194,8 @@ def _generate_images(
                 pool.submit(
                     _generate_one_image,
                     path,
-                    names[str(path)],
-                    hashes[path],
+                    source_name,
+                    original_hash,
                     f"src_{index:05d}",
                     project,
                     split_overrides,
@@ -1100,8 +1203,11 @@ def _generate_images(
                     thumbs,
                     ctx,
                     pre_decisions[index],
-                ): (index, names[str(path)])
-                for index, path in enumerate(images)
+                    frame_index,
+                ): (index, source_name)
+                for index, (path, source_name, original_hash, frame_index) in enumerate(
+                    images
+                )
             }
             done = 0
             try:

@@ -80,12 +80,29 @@ def home(request: Request):
         for pid, (page_no, thumb_path) in raw_covers.items()
         if Path(thumb_path).is_file()
     }
+    projects_by_id = {int(p["id"]): p for p in projects}
+    attention = templates.env.tests["attention"]
+    review_counts: dict[int, int] = {}
+    with db.connect() as conn:
+        rows = conn.execute(
+            """SELECT project_id, page_no, source_name, flags, status
+               FROM pages
+               WHERE excluded = 0 AND approved = 0"""
+        ).fetchall()
+    for row in rows:
+        pid = int(row["project_id"])
+        project = projects_by_id.get(pid)
+        if project is None or is_reference_page(project, row):
+            continue
+        if row["status"] == "error" or attention(row["flags"]):
+            review_counts[pid] = review_counts.get(pid, 0) + 1
     return templates.TemplateResponse(
         request,
         "index.html",
         {
             "projects": projects,
             "cover_thumbs": cover_thumbs,
+            "review_counts": review_counts,
             "checks": doctor_status(),
             "page_sizes": settings.PAGE_SIZES,
             "default_output_dir": db.get_setting("default_output_dir", ""),
@@ -338,7 +355,10 @@ def project_detail(request: Request, project_id: int):
                     book_pdf = out_dir / "book.pdf"
                     try:
                         saved = Path(pdf_value)
-                        if saved.resolve().parent != configured_dir.resolve() or not saved.is_file():
+                        if (
+                            saved.resolve().parent != configured_dir.resolve()
+                            or not saved.is_file()
+                        ):
                             raise OSError("Auto-export copy is unavailable")
                         current_hash = project["output_hash"] or file_hash(book_pdf)
                         recorded_hash = export_record.get("pdf_sha256")
@@ -353,9 +373,7 @@ def project_detail(request: Request, project_id: int):
                                 "an earlier PDF revision; export the current book again."
                             )
                     except (OSError, ValueError):
-                        export_warning = (
-                            "Auto-export warning: the saved copy is missing or could not be verified."
-                        )
+                        export_warning = "Auto-export warning: the saved copy is missing or could not be verified."
     comparison_valid = (
         comparison
         if isinstance(comparison, dict) and isinstance(comparison.get("engines"), dict)
@@ -444,6 +462,7 @@ def save_settings(
     level_lighting: str = Form(""),
     lighting_strength: int = Form(75),
     glare_reduction: str = Form(""),
+    enhance_text_contrast: str = Form(""),
     export_markdown: str = Form(""),
     auto_rotate: str = Form(""),
     smart_crop: str = Form(""),
@@ -525,6 +544,7 @@ def save_settings(
                 level_lighting=1 if level_lighting == "on" else 0,
                 lighting_strength=max(25, min(100, int(lighting_strength))),
                 glare_reduction=1 if glare_reduction == "on" else 0,
+                enhance_text_contrast=1 if enhance_text_contrast == "on" else 0,
                 export_markdown=1 if export_markdown == "on" else 0,
                 auto_rotate=1 if auto_rotate == "on" else 0,
                 smart_crop=1 if smart_crop == "on" else 0,
@@ -551,6 +571,7 @@ def save_settings(
                         "level_lighting",
                         "lighting_strength",
                         "glare_reduction",
+                        "enhance_text_contrast",
                         "dewarp",
                         "smart_dewarp",
                         "flatfield_page",

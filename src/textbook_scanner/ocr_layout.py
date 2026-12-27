@@ -480,7 +480,7 @@ def _recover_uncovered_text_blocks(
     added: list[doclayout.LayoutBlock] = []
     min_w = max(40, int(round(med_h_full * 3.0)))
     min_h = max(12, int(round(med_h_full * 0.7)))
-    visual_boxes = [b.bbox for b in blocks if b.is_visual]
+    existing_boxes = [b.bbox for b in blocks]
     for rx0, ry0, rx1, ry1 in coalesced:
         members = [
             (wx0, wy0, wx1, wy1)
@@ -497,7 +497,16 @@ def _recover_uncovered_text_blocks(
         )
         if (tb[2] - tb[0]) < min_w or (tb[3] - tb[1]) < min_h:
             continue
-        if any(doclayout.bbox_overlap_metrics(tb, vb)[1] > 0.30 for vb in visual_boxes):
+        # Sparse stray ink such as gutter line numbers can merge into a large
+        # bounding box while covering almost none of it; do not promote it to
+        # a recovered text block.
+        member_area = sum(max(1, (m[2] - m[0]) * (m[3] - m[1])) for m in members)
+        tb_area = max(1, (tb[2] - tb[0]) * (tb[3] - tb[1]))
+        if member_area < tb_area * 0.05:
+            continue
+        if any(
+            doclayout.bbox_overlap_metrics(tb, eb)[1] > 0.30 for eb in existing_boxes
+        ):
             continue
         added.append(
             doclayout.LayoutBlock(

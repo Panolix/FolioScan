@@ -402,35 +402,71 @@ def _wait_for_server(
     raise RuntimeError("The local server did not start in time.")
 
 
-_SPLASH_HTML = """<!doctype html>
+def _splash_icon_uri() -> str | None:
+    """Return a data URI for the real app icon so the splash paints immediately."""
+    import base64
+
+    candidates: list[Path] = []
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        meipass = Path(sys._MEIPASS)
+        candidates.extend(
+            [
+                meipass / "textbook_scanner" / "static" / "app-icon.png",
+                meipass / "assets" / "TextbookScanner.png",
+            ]
+        )
+    here = Path(__file__).resolve().parent
+    candidates.extend(
+        [
+            here / "src" / "textbook_scanner" / "static" / "app-icon.png",
+            settings.STATIC_DIR / "app-icon.png",
+            here / "assets" / "TextbookScanner.png",
+            settings.APP_ROOT / "assets" / "TextbookScanner.png",
+        ]
+    )
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                encoded = base64.b64encode(candidate.read_bytes()).decode("ascii")
+                return f"data:image/png;base64,{encoded}"
+        except OSError:
+            continue
+    return None
+
+
+def _build_splash_html() -> str:
+    icon_uri = _splash_icon_uri()
+    if icon_uri:
+        mark = f'<img class="mark" src="{icon_uri}" alt="" width="64" height="64">'
+    else:
+        mark = '<div class="mark mark-fallback" aria-hidden="true">TS</div>'
+    return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <style>
-  html, body { height: 100%; margin: 0; background: #0a0d12; color: #e8edf3; font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; display: grid; place-items: center; }
-  .wrap { text-align: center; }
-  .mark { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 12px; background: #2563eb; color: #fff; display: grid; place-items: center; box-shadow: 0 8px 24px rgba(37, 99, 235, .28); }
-  .spin { width: 18px; height: 18px; margin: 14px auto 0; border: 2px solid rgba(106,166,255,.22); border-top-color: #6aa6ff; border-radius: 50%; animation: s .75s linear infinite; }
-  h1 { margin: 0 0 4px; font-size: 1.07rem; font-weight: 600; }
-  p { margin: 0; color: #94a1b0; font-size: .857rem; }
-  @keyframes s { to { transform: rotate(360deg); } }
+  html, body {{ height: 100%; margin: 0; background: #0a0d12; color: #e8edf3; font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; display: grid; place-items: center; }}
+  .wrap {{ text-align: center; }}
+  .mark {{ width: 64px; height: 64px; margin: 0 auto 14px; display: block; object-fit: contain; filter: drop-shadow(0 0 1px rgba(148, 163, 184, .35)) drop-shadow(0 10px 26px rgba(0, 0, 0, .45)); }}
+  .mark-fallback {{ border-radius: 14px; background: #142038; color: #e8edf3; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; }}
+  .spin {{ width: 18px; height: 18px; margin: 14px auto 0; border: 2px solid rgba(106,166,255,.22); border-top-color: #6aa6ff; border-radius: 50%; animation: s .75s linear infinite; }}
+  h1 {{ margin: 0 0 4px; font-size: 1.07rem; font-weight: 600; }}
+  p {{ margin: 0; color: #94a1b0; font-size: .857rem; }}
+  @keyframes s {{ to {{ transform: rotate(360deg); }} }}
 </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="mark">
-      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M6.5 3h7L19 8.5V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V4.5A1.5 1.5 0 0 1 6.5 3z" fill="currentColor" fill-opacity=".16"/>
-        <path d="M13.5 3v5.5H19"/>
-        <path class="scan-beam" d="M2.5 13h19" stroke="#7dd3fc" stroke-width="1.8"/>
-      </svg>
-    </div>
+    {mark}
     <h1>Textbook Scanner</h1>
     <p>Starting local OCR engine…</p>
     <div class="spin"></div>
   </div>
 </body>
 </html>"""
+
+
+_SPLASH_HTML = _build_splash_html()
 
 
 def _app_icon_path() -> str | None:

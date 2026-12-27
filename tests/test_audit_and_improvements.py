@@ -1073,13 +1073,19 @@ class ImprovementTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("/static/fonts/InterVariable.woff2", css)
+        app_icon = repo_root / "src/textbook_scanner/static/app-icon.png"
+        self.assertTrue(app_icon.is_file())
+        with Image.open(app_icon) as app_icon_img:
+            self.assertEqual(app_icon_img.size, (256, 256))
         base_html = (repo_root / "src/textbook_scanner/templates/base.html").read_text(
             encoding="utf-8"
         )
+        self.assertIn("/static/app-icon.png", base_html)
         self.assertIn("/static/favicon.svg", base_html)
-        self.assertIn("scan-beam", base_html)
+        self.assertNotIn("M6.5 3h7L19", base_html)
         self.assertNotIn("M2 5.5", base_html)
-        self.assertIn("scan-beam", desktop._SPLASH_HTML)
+        self.assertIn("data:image/png;base64,", desktop._SPLASH_HTML)
+        self.assertNotIn("M6.5 3h7L19", desktop._SPLASH_HTML)
         self.assertNotIn("M2 5.5", desktop._SPLASH_HTML)
 
     def test_fast_orientation_sampling_and_outlier_detection(self):

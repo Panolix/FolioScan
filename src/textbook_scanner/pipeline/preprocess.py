@@ -134,8 +134,8 @@ def auto_white_balance(image: np.ndarray) -> np.ndarray:
     return np.clip(corrected, 0, 255).astype(np.uint8)
 
 
-_LEVEL_HIGHLIGHT_KNEE = 232.0
-_LEVEL_HIGHLIGHT_CEILING = 248.0
+_LEVEL_HIGHLIGHT_KNEE = 245.0
+_LEVEL_HIGHLIGHT_CEILING = 255.0
 
 
 def _soft_highlight_shoulder(
@@ -168,7 +168,7 @@ def level_page_lighting(
     *,
     side: str = "single",
     strength: float = 0.75,
-    target_white: float = 242.0,
+    target_white: float = 252.0,
     neutralize_cast: float = 0.70,
 ) -> np.ndarray:
     """Soft flatbed lighting leveling + 1D inner-spine shadow recovery without artwork halos.

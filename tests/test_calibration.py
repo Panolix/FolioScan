@@ -470,9 +470,9 @@ class LightCorrectionTests(unittest.TestCase):
         page[80:140, 120:220] = (255, 255, 255)
         page[220:280, 120:220] = (20, 25, 30)
         leveled = level_page_lighting(page)
-        self.assertLessEqual(int(leveled.max()), 250)
+        self.assertLess(int(leveled.max()), 255)
         gray = cv2.cvtColor(leveled, cv2.COLOR_BGR2GRAY)
-        self.assertGreaterEqual(float(np.percentile(gray, 85)), 230.0)
+        self.assertGreaterEqual(float(np.percentile(gray, 85)), 240.0)
         self.assertLess(float(np.mean(gray[220:280, 120:220])), 80.0)
 
 

@@ -616,6 +616,27 @@ class OrientationJobsAndOcrAuditTests(unittest.TestCase):
         items = _structure_items_from_tree(tree, blocks, "Einheit 3", 1000, 2000)
         self.assertEqual([item["text"] for item in items], ["Einheit 3"])
 
+    def test_write_lore_sidecar_exports_flags_and_review_markers(self):
+        import json
+        from textbook_scanner.pipeline.build_pdf import write_lore_sidecar
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf_path = Path(tmp) / "book_raw.pdf"
+            pdf_path.write_bytes(b"%PDF-1.4")
+            project = {"title": "Geschichte 9", "author": "Cornelsen"}
+            pages = [
+                {"page_no": 1, "flags": "single_page,glare_clipped,glare_reduced", "ocr_confidence": 0.91234},
+                {"page_no": 2, "flags": "single_page,leveled_lighting"},
+            ]
+            sidecar = write_lore_sidecar(pdf_path, project, pages)
+            self.assertEqual(sidecar.name, "book_raw.lore-sidecar.json")
+            data = json.loads(sidecar.read_text(encoding="utf-8"))
+            self.assertEqual(data["schema_version"], 1)
+            self.assertEqual(data["page_count"], 2)
+            self.assertTrue(data["pages"][0]["needs_review"])
+            self.assertEqual(data["pages"][0]["ocr_confidence"], 0.9123)
+            self.assertFalse(data["pages"][1]["needs_review"])
+
 
 class SmartDewarpAndGpuAuditTests(unittest.TestCase):
     def test_horizontal_rules_and_large_print_are_detected(self):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from pathlib import Path
 
@@ -131,5 +132,55 @@ def build_pdf(project_id: int, ctx: JobContext) -> None:
         raw_hash=file_hash_cached(output),
         status="pdf_built",
     )
+    write_lore_sidecar(output, project, pages)
     save_manifest_safe(project_id, ctx.log)
     ctx.progress(100, f"PDF written: {output}")
+
+
+def _page_flag_list(raw_flags: object) -> list[str]:
+    if not raw_flags:
+        return []
+    return [part.strip() for part in str(raw_flags).split(",") if part.strip()]
+
+
+def build_lore_sidecar(project, pages) -> dict:
+    """Build an additive JSON handoff manifest for downstream tools (Lore/TeacherPro).
+
+    Captures per-page quality flags (glare, low-edge confidence, contrast) and
+    optional structured OCR confidence summaries without altering PDF encoding.
+    """
+    items = []
+    for index, page in enumerate(pages, start=1):
+        flags = _page_flag_list(page["flags"] if "flags" in page.keys() else "")
+        entry: dict = {
+            "pdf_page": index,
+            "page_no": int(page["page_no"]),
+            "flags": flags,
+            "needs_review": any(
+                f in flags for f in ("glare_clipped", "glare_detected", "low_edge_confidence")
+            ),
+        }
+        if "ocr_confidence" in page.keys() and page["ocr_confidence"] is not None:
+            entry["ocr_confidence"] = round(float(page["ocr_confidence"]), 4)
+        items.append(entry)
+    return {
+        "schema_version": 1,
+        "producer": "textbook-scanner",
+        "title": str(project["title"] or ""),
+        "author": str(project["author"] or ""),
+        "page_count": len(items),
+        "pages": items,
+    }
+
+
+def write_lore_sidecar(pdf_path: Path, project, pages) -> Path:
+    """Atomically write ``<pdf_stem>.lore-sidecar.json`` alongside ``pdf_path``."""
+    sidecar_path = pdf_path.with_suffix(".lore-sidecar.json")
+    payload = build_lore_sidecar(project, pages)
+    tmp = sidecar_path.with_name(f".{sidecar_path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(sidecar_path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return sidecar_path

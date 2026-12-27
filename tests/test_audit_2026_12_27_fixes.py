@@ -570,6 +570,52 @@ class OrientationJobsAndOcrAuditTests(unittest.TestCase):
         self.assertEqual(items[0]["confidence"], 0.96)
         self.assertEqual(items[1]["confidence"], 0.82)
 
+    def test_is_ocr_garbage_block_filters_noise_and_preserves_content(self):
+        from textbook_scanner.ocr_layout import is_ocr_garbage_block
+
+        # Noise that must be dropped
+        self.assertTrue(is_ocr_garbage_block({"label": "text", "text": "| > > |"}))
+        self.assertTrue(is_ocr_garbage_block({"label": "text", "text": "x", "confidence": 0.45}))
+        self.assertTrue(is_ocr_garbage_block({"label": "text", "text": "D > > > D P > F > D >"}))
+        self.assertTrue(is_ocr_garbage_block({"label": "text", "text": "N An An A A A rt A a A nn"}))
+        self.assertTrue(is_ocr_garbage_block({"label": "text", "text": "OOOOOOODC O05 pe", "confidence": 0.50}))
+        self.assertTrue(is_ocr_garbage_block({"label": "text", "text": "glitched frag", "confidence": 0.22}))
+
+        # Real content that must be kept
+        self.assertFalse(is_ocr_garbage_block({"label": "doc_title", "text": "X", "confidence": 0.20}))
+        self.assertFalse(is_ocr_garbage_block({"label": "table", "text": "| a | b |"}))
+        self.assertFalse(is_ocr_garbage_block({"label": "text", "text": "dolphin ['dɔlfɪn] Delfin", "confidence": 0.25}))
+        self.assertFalse(is_ocr_garbage_block({"label": "text", "text": "7", "confidence": 0.40}))
+        self.assertFalse(is_ocr_garbage_block({"label": "text", "text": "x + y = z - 2 ( a + b )", "confidence": 0.80}))
+        self.assertFalse(is_ocr_garbage_block({"label": "text", "text": "Complete: ____ + ____ = ____", "confidence": 0.85}))
+        self.assertFalse(is_ocr_garbage_block({"label": "text", "text": "Der Bundestag beschließt Gesetze.", "confidence": 0.94}))
+
+        # _structure_items_from_tree drops pure-noise text block while keeping heading
+        tree = OcrElement(
+            ocr_class=OcrClass.PAGE,
+            bbox=BoundingBox(left=0, top=0, right=1000, bottom=2000),
+            children=[
+                OcrElement(
+                    ocr_class=OcrClass.LINE,
+                    bbox=BoundingBox(left=100, top=100, right=800, bottom=150),
+                    text="Einheit 3",
+                    confidence=95.0,
+                ),
+                OcrElement(
+                    ocr_class=OcrClass.LINE,
+                    bbox=BoundingBox(left=100, top=500, right=600, bottom=550),
+                    text="D > > > D P > F > D >",
+                    confidence=35.0,
+                ),
+            ],
+        )
+        blocks = [
+            doclayout.LayoutBlock("doc_title", 0.98, (80, 80, 900, 180), 0),
+            doclayout.LayoutBlock("text", 0.60, (80, 480, 700, 580), 1),
+        ]
+        items = _structure_items_from_tree(tree, blocks, "Einheit 3", 1000, 2000)
+        self.assertEqual([item["text"] for item in items], ["Einheit 3"])
+
 
 class SmartDewarpAndGpuAuditTests(unittest.TestCase):
     def test_horizontal_rules_and_large_print_are_detected(self):

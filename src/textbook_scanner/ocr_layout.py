@@ -958,6 +958,95 @@ def _mean_confidence(values: list[float]) -> float | None:
     return round(max(0.0, min(1.0, sum(norm) / len(norm))), 4)
 
 
+_PROTECTED_OCR_LABELS = frozenset(
+    {
+        "heading",
+        "title",
+        "doc_title",
+        "paragraph_title",
+        "section_header",
+        "table",
+        "formula",
+        "equation",
+        "image",
+        "chart",
+        "seal",
+    }
+)
+
+
+def is_ocr_garbage_block(block: dict) -> bool:
+    """Conservatively detect photo/border OCR hallucinations on scanned pages.
+
+    Never drops headings, tables, formulas, IPA pronunciation entries,
+    digits/equations, fill-in-the-blank lines, or normal prose. Targets
+    pure-symbol blobs ('|', '> >', '|}'), low-confidence single stray chars,
+    and repetitive 1-2 character photo-texture soup.
+    """
+    label = str(block.get("label") or block.get("type") or "").strip().lower()
+    if block.get("heading") or label in _PROTECTED_OCR_LABELS:
+        return False
+    text = " ".join(str(block.get("text") or "").split()).strip()
+    if not text:
+        return True
+    # Preserve pronunciation entries like "dolphin ['dɔlfɪn] Delfin".
+    if re.search(r"\[[^\]]{2,40}\]", text):
+        return False
+    if sum(1 for ch in text if ch.isalnum()) == 0:
+        return True
+
+    conf = block.get("confidence")
+    conf_val = float(conf) if isinstance(conf, (int, float)) else None
+    if conf_val is not None and conf_val > 1.0:
+        conf_val = conf_val / 100.0
+
+    # Lone non-digit symbol/letter noise from image textures.
+    if len(text) == 1 and not text.isdigit():
+        if conf_val is None or conf_val < 0.70:
+            return True
+
+    tokens = text.split()
+    # Very low confidence OCR fragments / photo-texture hallucinations.
+    if conf_val is not None and conf_val < 0.40:
+        if conf_val < 0.30:
+            return True
+        alpha_ratio = sum(1 for ch in text if ch.isalpha()) / max(1, len(text))
+        short_ratio = sum(1 for tok in tokens if len(tok) <= 2) / max(1, len(tokens))
+        if len(tokens) <= 6 or alpha_ratio < 0.65 or short_ratio >= 0.35:
+            return True
+
+    # Symbol soup: >= 4 tokens and at least half carry no letters or digits
+    # (preserving math operators and fill-in-the-blank underscores).
+    if len(tokens) >= 4:
+        sym_tokens = sum(
+            1
+            for tok in tokens
+            if not any(ch.isalnum() for ch in tok)
+            and not re.fullmatch(r"[=+\-×÷()]+", tok)
+            and not re.fullmatch(r"_+", tok)
+        )
+        if sym_tokens / len(tokens) >= 0.50:
+            return True
+
+    # Repetitive 1-2 char photo-texture soup.
+    if len(tokens) >= 6:
+        short_tokens = sum(1 for tok in tokens if len(tok) <= 2)
+        if short_tokens / len(tokens) >= 0.65 and not any(
+            ch.isdigit() or ch in "=+-×÷/" for ch in text
+        ):
+            return True
+
+    # Long repeating single-character noise like "OOOOOOODC O05 pe oO py".
+    if (
+        len(text) >= 10
+        and len(tokens) >= 3
+        and re.search(r"([A-Za-z0-9])\1{4,}", text)
+        and (conf_val is None or conf_val < 0.75)
+    ):
+        return True
+    return False
+
+
 def _tree_confidence(tree: OcrElement | None) -> float | None:
     """Return mean OCR confidence (0..1) from words, falling back to lines."""
     if tree is None:
@@ -1117,8 +1206,10 @@ def _structure_items_from_tree(
             rows = _table_rows_from_tokens(words_by_block[idx])
             if rows:
                 entry["table_rows"] = rows
+        if block.label not in {"image", "chart", "seal", "table"} and is_ocr_garbage_block(entry):
+            continue
         items.append(entry)
-    if not items:
+    if not items and not blocks:
         return [
             {
                 "label": "text",
@@ -1278,7 +1369,8 @@ def _generate_layout_ocr(
                         rows = _extract_table_rows(region_tree)
                         if rows:
                             entry["table_rows"] = rows
-                    structured_items.append(entry)
+                    if lbl in {"image", "chart", "seal", "table"} or not is_ocr_garbage_block(entry):
+                        structured_items.append(entry)
 
     if collect_structure:
         _record_page_structure(page_number, structured_items)

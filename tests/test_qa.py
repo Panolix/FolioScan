@@ -1,5 +1,11 @@
 import unittest
-from textbook_scanner.qa import dehyphenate_text, phrase_check, error_rates
+from textbook_scanner.qa import (
+    dehyphenate_text,
+    error_rates,
+    fix_ocr_pipe_pronoun,
+    phrase_check,
+    strip_pdf_artifacts,
+)
 
 
 class QualityTests(unittest.TestCase):
@@ -46,4 +52,32 @@ class QualityTests(unittest.TestCase):
                 "Familien-\nmitglieder und Nord-\nSüd",
                 ["Familienmitglieder", "Nord-Süd"],
             )["expected_order_retained"]
+        )
+
+    def test_shared_de_en_text_cleanup_corpus(self):
+        # Cross-repo reference corpus matching Lore/textclean.py & TeacherPro/chunk.rs.
+        dehyp_cases = [
+            ("Verfas-\nsungsrecht", "Verfassungsrecht"),
+            ("Nord-\nSüd", "Nord-\nSüd"),
+            ("Vor- und Nachteile", "Vor- und Nachteile"),
+            ("informa\u00adtion", "information"),
+            ("connec\u2010\ntion", "connection"),
+            ("EU-\nweit", "EU-weit"),
+            ("well-\nknown", "well-known"),
+            ("Eu-\n\f\nropa", "Eu-\n\f\nropa"),
+        ]
+        for raw, expected in dehyp_cases:
+            with self.subTest(raw=raw):
+                self.assertEqual(dehyphenate_text(raw), expected)
+
+        self.assertEqual(strip_pdf_artifacts("a\x07ok\fnext"), "a ok\fnext")
+        self.assertEqual(
+            dehyphenate_text("ﬁle ﬅreet ﬆop \x07ok\fnext"),
+            "file street stop ok\fnext",
+        )
+        self.assertEqual(fix_ocr_pipe_pronoun("Yesterday | saw them."), "Yesterday I saw them.")
+        self.assertEqual(fix_ocr_pipe_pronoun("| word | meaning |"), "| word | meaning |")
+        self.assertEqual(
+            fix_ocr_pipe_pronoun("Frühstück ['fʁyːʃtʏk] | have breakfast"),
+            "Frühstück ['fʁyːʃtʏk] | have breakfast",
         )

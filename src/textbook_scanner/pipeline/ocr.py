@@ -1110,3 +1110,97 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
     save_manifest_safe(project_id, ctx.log)
     _export_finished_pdf(project, output_pdf, ctx)
     ctx.progress(100, f"Searchable PDF written: {output_pdf}")
+
+
+def _mean_structured_confidence(structured_dir: Path) -> float | None:
+    if not structured_dir.is_dir():
+        return None
+    values: list[float] = []
+    for path in sorted(structured_dir.glob("*.json")):
+        data = read_json(path)
+        items = data.get("items") if isinstance(data, dict) else data
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if isinstance(item, dict) and isinstance(
+                item.get("confidence"), (int, float)
+            ):
+                values.append(float(item["confidence"]))
+    if not values:
+        return None
+    return round(sum(values) / len(values), 4)
+
+
+def ocr_single_page(
+    project_id: int,
+    page_no: int,
+    ctx: JobContext,
+    *,
+    engine_override: str | None = None,
+) -> dict:
+    """Run OCR on a single processed page and store the fresh preview result."""
+    project = project_for_job(project_id, ctx)
+    if project is None:
+        raise RuntimeError("Project not found")
+    page = db.get_page(project_id, page_no)
+    if page is None:
+        raise RuntimeError(f"Page {page_no} not found")
+    if page["excluded"]:
+        raise RuntimeError("Excluded pages cannot be OCR'd. Include it first.")
+    if page["status"] == "reference":
+        raise RuntimeError("The flat-field reference page cannot be OCR'd.")
+    work_path = Path(page["work_path"]) if page["work_path"] else None
+    if work_path is None or not work_path.is_file():
+        raise RuntimeError(
+            "Processed page image is missing. Update this page before running OCR."
+        )
+    requested_engine = engine_override or project["ocr_engine"] or "auto"
+    engine = (
+        choose_engine(project, [page])
+        if requested_engine == "auto"
+        else requested_engine
+    )
+    if engine not in ("rapidocr", "tesseract"):
+        raise RuntimeError(f"Unsupported OCR engine: {engine}")
+    languages = [
+        lang for lang in (project["ocr_language"] or "deu").split("+") if lang
+    ]
+    ctx.progress(15, f"Running {engine} OCR on page {page_no}…")
+    with tempfile.TemporaryDirectory(prefix="tbs-page-ocr-") as tmp:
+        directory = Path(tmp)
+        source_pdf = directory / "page.pdf"
+        output_pdf = directory / "searchable.pdf"
+        sidecar_txt = directory / "text.txt"
+        write_image_pdf(source_pdf, project, [work_path])
+        ocr_ctx = StageContext(ctx, 20, 90) if isinstance(ctx, JobContext) else ctx
+        ocr_document(
+            source_pdf, output_pdf, sidecar_txt, engine, languages, ocr_ctx
+        )
+        text = ""
+        if sidecar_txt.is_file():
+            text = sidecar_txt.read_text(encoding="utf-8", errors="replace").strip()
+        if not text and output_pdf.is_file():
+            reader = PdfReader(output_pdf)
+            if reader.pages:
+                text = (reader.pages[0].extract_text() or "").strip()
+        confidence = _mean_structured_confidence(directory / "structured")
+    phrases = json.loads(page["expected_phrases"] or "[]")
+    if not isinstance(phrases, list):
+        phrases = []
+    check = phrase_check(text, phrases)
+    result = {
+        "page_no": page_no,
+        "work_hash": page["work_hash"] or file_hash(work_path),
+        "engine": engine,
+        "language": project["ocr_language"],
+        "text": text[:16000],
+        "confidence": confidence,
+        "phrase_check": check,
+        "updated_at": db.now(),
+    }
+    db.update_page(page["id"], manual_ocr_json=json.dumps(result, ensure_ascii=False))
+    if project["status"] in ("done", "pdf_built"):
+        db.bump_status(project_id, "needs_ocr")
+    save_manifest_safe(project_id, ctx.log)
+    ctx.progress(100, f"OCR updated for page {page_no} ({engine})")
+    return result

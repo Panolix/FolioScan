@@ -143,6 +143,7 @@ _V1_PAGE_COLUMNS = {
     "expected_phrases": "TEXT NOT NULL DEFAULT '[]'",
     "curl_override": "TEXT NOT NULL DEFAULT 'inherit'",
     "quad_override": "TEXT NOT NULL DEFAULT ''",
+    "manual_ocr_json": "TEXT NOT NULL DEFAULT ''",
 }
 
 _V1_JOB_COLUMNS = {
@@ -175,6 +176,7 @@ ALLOWED_PAGE_COLUMNS = {
     "expected_phrases",
     "curl_override",
     "quad_override",
+    "manual_ocr_json",
 }
 
 UPDATABLE_PAGE_COLUMNS = ALLOWED_PAGE_COLUMNS - {"project_id", "created_at"}

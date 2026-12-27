@@ -1244,6 +1244,12 @@ textarea:focus-visible { outline: none; border-color: var(--accent); }
 .quad-handle { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .65); cursor: grab; pointer-events: auto; touch-action: none; z-index: 2; }
 .quad-handle:active { cursor: grabbing; transform: scale(1.15); }
 .compare-active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+.review-feedback { margin: 0 0 8px; min-height: 1.3em; }
+.rotate-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.rotate-label { margin-right: 2px; }
+.page-ocr-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-bottom: 6px; }
+.page-ocr-bar > .field { flex: 1 1 140px; min-width: 0; margin: 0; }
+.preview-stage img.is-rotating { transition: transform .18s ease; }
 .settings-page-stack { max-width: 720px; }
 
 /* ---------- Book Workspace ---------- */

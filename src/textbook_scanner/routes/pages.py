@@ -14,8 +14,10 @@ from pypdf import PdfReader
 from .. import db, settings
 from ..jobs import ProjectBusy, manager
 from ..pipeline.calibration import geometry_path, import_provenance_flags
-from ..pipeline.import_images import load_rgb
+from ..pipeline.import_images import load_rgb, resplit_spread_page
+from ..pipeline.ocr import ocr_single_page
 from ..pipeline.page_geometry import normalize_quad_fraction
+from ..pipeline.preprocess import reprocess_page
 from ..provenance import (
     dewarp_paths,
     is_reference_page,
@@ -24,7 +26,13 @@ from ..provenance import (
     read_json,
 )
 from ..qa import split_sidecar_pages
-from .shared import PageEdit, _save_manifest, published_ocr_checks, templates
+from .shared import (
+    PageEdit,
+    PageOcrRequest,
+    _save_manifest,
+    published_ocr_checks,
+    templates,
+)
 
 router = APIRouter()
 
@@ -125,11 +133,43 @@ def page_metadata(project_id: int, page_no: int):
     phrases = parse_json(page["expected_phrases"], [])
     if not isinstance(phrases, list):
         phrases = []
+    splits = parse_json(project["split_overrides"], {})
+    split_pos = (
+        splits.get(page["original_hash"])
+        if isinstance(splits, dict) and page["original_hash"] and page["side"] != "single"
+        else None
+    )
+    if not isinstance(split_pos, (int, float)) or isinstance(split_pos, bool):
+        split_pos = None
+    work_hash = page["work_hash"] if "work_hash" in page.keys() else ""
+    work_ver = f"?v={work_hash[:10]}" if work_hash else ""
+    source_path = Path(page["source_path"])
+    try:
+        source_ver = f"?v={int(source_path.stat().st_mtime_ns // 1_000_000)}"
+    except OSError:
+        source_ver = ""
+    manual_raw = (
+        page["manual_ocr_json"]
+        if "manual_ocr_json" in page.keys() and page["manual_ocr_json"]
+        else ""
+    )
+    manual_ocr = parse_json(manual_raw, None) if manual_raw else None
+    if not isinstance(manual_ocr, dict):
+        manual_ocr = None
+    else:
+        manual_ocr = {
+            **manual_ocr,
+            "fresh": bool(
+                work_hash and manual_ocr.get("work_hash") == work_hash
+            ),
+        }
     ocr_text = ""
     out_dir = root / "out"
     pdf_path = out_dir / "book.pdf"
     txt_path = out_dir / "book.txt"
-    if not page["excluded"] and project["status"] == "done":
+    if manual_ocr and manual_ocr.get("fresh"):
+        ocr_text = str(manual_ocr.get("text") or "").strip()[:16000]
+    elif not page["excluded"] and project["status"] == "done":
         included = output_pages(project, db.list_pages(project_id))
         idx = next(
             (i for i, item in enumerate(included) if item["page_no"] == page_no),
@@ -159,6 +199,7 @@ def page_metadata(project_id: int, page_no: int):
         "page_no": page_no,
         "name": page["source_name"],
         "status": page["status"],
+        "project_status": project["status"],
         "flags": [flag for flag in (page["flags"] or "").split(",") if flag],
         "excluded": bool(page["excluded"]),
         "reference": is_reference_page(project, page),
@@ -167,18 +208,23 @@ def page_metadata(project_id: int, page_no: int):
         "crop": crop,
         "quad": quad_override,
         "quad_auto": _auto_quad_fractions(Path(page["source_path"]), page["side"]),
+        "split": float(split_pos) if split_pos is not None else None,
         "expected_phrases": phrases,
         "curl": page["curl_override"],
+        "work_hash": work_hash,
+        "ocr_engine": project["ocr_engine"],
         "ocr_check": published_ocr_checks(project).get(page_no, {}),
+        "manual_ocr": manual_ocr,
         "ocr_text": ocr_text,
         "side": page["side"],
         "dewarp": report,
         "images": {
             "original": base + "/original",
-            "source": base + "/source",
-            "work": base + "/work",
+            "source": base + "/source" + source_ver,
+            "work": base + "/work" + work_ver,
+            "thumb": base + "/thumb" + (work_ver or source_ver),
             "camera": base + "/camera" if page["original_path"] else None,
-            "before": base + "/before_dewarp"
+            "before": base + "/before_dewarp" + work_ver
             if before.is_file()
             and (
                 "smart_dewarped" in page["flags"] or "neural_dewarped" in page["flags"]
@@ -360,6 +406,81 @@ def edit_page(project_id: int, page_no: int, edit: PageEdit):
     if warning:
         payload["warning"] = warning
     return payload
+
+
+@router.post("/api/projects/{project_id}/pages/{page_no}/reprocess")
+def start_page_reprocess(project_id: int, page_no: int):
+    project = db.get_project(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    page = db.get_page(project_id, page_no)
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found")
+    if page["excluded"]:
+        raise HTTPException(
+            status_code=409,
+            detail="Include this page before updating its processed image",
+        )
+    try:
+        job_id = manager.start(
+            project_id,
+            "page_reprocess",
+            lambda pid, ctx: reprocess_page(pid, page_no, ctx),
+        )
+    except ProjectBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse({"job_id": job_id, "page_no": page_no})
+
+
+@router.post("/api/projects/{project_id}/pages/{page_no}/resplit")
+def start_page_resplit(project_id: int, page_no: int):
+    project = db.get_project(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    page = db.get_page(project_id, page_no)
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found")
+    if page["side"] == "single" or not page["original_hash"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Override spread split only applies to imported spreads",
+        )
+    try:
+        job_id = manager.start(
+            project_id,
+            "page_resplit",
+            lambda pid, ctx: resplit_spread_page(pid, page_no, ctx),
+        )
+    except ProjectBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse({"job_id": job_id, "page_no": page_no})
+
+
+@router.post("/api/projects/{project_id}/pages/{page_no}/ocr")
+def start_page_ocr(
+    project_id: int, page_no: int, body: PageOcrRequest | None = None
+):
+    project = db.get_project(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    page = db.get_page(project_id, page_no)
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found")
+    if page["excluded"]:
+        raise HTTPException(
+            status_code=409,
+            detail="Include this page before running OCR on it",
+        )
+    engine = body.engine if body is not None else None
+    try:
+        job_id = manager.start(
+            project_id,
+            "page_ocr",
+            lambda pid, ctx: ocr_single_page(pid, page_no, ctx, engine_override=engine),
+        )
+    except ProjectBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse({"job_id": job_id, "page_no": page_no})
 
 
 @router.get("/projects/{project_id}/page/{page_no}/{kind}")

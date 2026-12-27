@@ -1259,15 +1259,9 @@ def _preprocess_one_page(
         )
 
 
-def preprocess_project(project_id: int, ctx: JobContext) -> None:
-    project = project_for_job(project_id, ctx)
-    if project is None:
-        raise RuntimeError("Project not found")
-    require_current_import(project)
-    pages = db.list_pages(project_id)
-    if not pages:
-        raise RuntimeError("No pages imported yet")
-
+def _load_calibration(
+    project, pages, ctx: JobContext
+) -> tuple[Path | None, str | None, np.ndarray | None, bool, np.ndarray | None]:
     reference: np.ndarray | None = None
     external_reference = bool(project["flatfield_path"])
     wb_gains: np.ndarray | None = None
@@ -1297,6 +1291,93 @@ def preprocess_project(project_id: int, ctx: JobContext) -> None:
         raise RuntimeError(
             "White-sheet reference changed while loading. Reprocess the book"
         )
+    return calibration, calibration_hash, reference, external_reference, wb_gains
+
+
+def _sync_project_status_after_page_reprocess(project_id: int) -> None:
+    project = db.get_project(project_id)
+    if project is None:
+        return
+    pages = db.list_pages(project_id)
+    remaining = any(
+        not page["excluded"]
+        and not is_reference_page(project, page)
+        and page["status"] != "preprocessed"
+        for page in pages
+    )
+    if remaining:
+        db.update_project(project_id, status="needs_preprocess")
+    elif project["output_pdf"]:
+        db.update_project(project_id, status="needs_pdf")
+    else:
+        db.update_project(project_id, status="preprocessed")
+
+
+def reprocess_page(project_id: int, page_no: int, ctx: JobContext) -> None:
+    """Reprocess a single page using current overrides without rebuilding PDF/OCR."""
+    project = project_for_job(project_id, ctx)
+    if project is None:
+        raise RuntimeError("Project not found")
+    pages = db.list_pages(project_id)
+    page = next((item for item in pages if int(item["page_no"]) == page_no), None)
+    if page is None:
+        raise RuntimeError(f"Page {page_no} not found")
+    if page["excluded"]:
+        raise RuntimeError("Excluded pages cannot be reprocessed. Include it first.")
+    if is_reference_page(project, page):
+        raise RuntimeError("The flat-field reference page cannot be reprocessed.")
+    source = Path(page["source_path"])
+    if not source.is_file():
+        raise RuntimeError("Source image is missing. Re-import the camera photos.")
+
+    ctx.progress(10, f"Loading calibration for page {page_no}…")
+    _cal, calibration_hash, reference, external_reference, wb_gains = _load_calibration(
+        project, pages, ctx
+    )
+    root = Path(project["root_dir"])
+    work_dir = root / "work"
+    thumb_dir = root / "thumbs"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    ctx.progress(30, f"Updating page {page_no}…")
+    outcome, page_id, update, logs = _preprocess_one_page(
+        page,
+        project,
+        calibration_hash,
+        reference,
+        external_reference,
+        wb_gains,
+        work_dir,
+        thumb_dir,
+        use_cache=False,
+        ctx=ctx,
+    )
+    for msg in logs:
+        ctx.log(msg)
+    if outcome == "ok" and update is not None:
+        db.update_page(page_id, **update)
+        _sync_project_status_after_page_reprocess(project_id)
+        save_manifest_safe(project_id, ctx.log)
+        ctx.progress(100, f"Updated page {page_no}")
+        return
+    if update is not None:
+        db.update_page(page_id, **update)
+        save_manifest_safe(project_id, ctx.log)
+    raise RuntimeError(logs[-1] if logs else f"Failed to update page {page_no}")
+
+
+def preprocess_project(project_id: int, ctx: JobContext) -> None:
+    project = project_for_job(project_id, ctx)
+    if project is None:
+        raise RuntimeError("Project not found")
+    require_current_import(project)
+    pages = db.list_pages(project_id)
+    if not pages:
+        raise RuntimeError("No pages imported yet")
+
+    _cal, calibration_hash, reference, external_reference, wb_gains = _load_calibration(
+        project, pages, ctx
+    )
+    reference_page = None if external_reference else project["flatfield_page"]
 
     root = Path(project["root_dir"])
     work_dir = root / "work"

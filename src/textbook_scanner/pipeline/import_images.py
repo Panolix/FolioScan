@@ -25,6 +25,7 @@ from ..provenance import (
     import_config,
     parse_json,
     project_for_job,
+    read_json,
     save_manifest_safe,
 )
 from .calibration import geometry_path, save_geometry
@@ -1246,3 +1247,99 @@ def _generate_images(
             record["thumb_path"] = str(new_thumb)
             records.append(record)
             next_page_no += 1
+
+
+def resplit_spread_page(project_id: int, page_no: int, ctx: JobContext) -> None:
+    """Re-split one spread from its archived camera photo and reprocess both halves."""
+    from .preprocess import reprocess_page
+
+    project = project_for_job(project_id, ctx)
+    if project is None:
+        raise RuntimeError("Project not found")
+    pages = db.list_pages(project_id)
+    page = next((item for item in pages if int(item["page_no"]) == page_no), None)
+    if page is None:
+        raise RuntimeError(f"Page {page_no} not found")
+    if not project["split_spreads"]:
+        raise RuntimeError("Spread splitting is disabled for this book.")
+    if page["side"] == "single" or not page["original_hash"]:
+        raise RuntimeError("Override spread split only applies to imported spreads.")
+    original = Path(page["original_path"]) if page["original_path"] else None
+    if original is None or not original.is_file():
+        raise RuntimeError(
+            "Camera photo is unavailable for this legacy import; re-import the photos first."
+        )
+    siblings = [
+        item for item in pages if item["original_hash"] == page["original_hash"]
+    ]
+    source_path = Path(page["source_path"])
+    source_out = source_path.parent
+    source_out.mkdir(parents=True, exist_ok=True)
+    thumbs = Path(page["thumb_path"]).parent if page["thumb_path"] else (
+        Path(project["root_dir"]) / "thumbs"
+    )
+    thumbs.mkdir(parents=True, exist_ok=True)
+    metadata = geometry_path(source_path)
+    geometry = read_json(metadata, {}) if metadata.is_file() else {}
+    if not isinstance(geometry, dict):
+        geometry = {}
+    rotation = geometry.get("rotation", 0)
+    if rotation not in (0, 90, 180, 270):
+        rotation = 0
+    frame_index = geometry.get("frame_index")
+    if not isinstance(frame_index, int) or isinstance(frame_index, bool):
+        frame_index = None
+    split_overrides = parse_json(project["split_overrides"], {})
+    if not isinstance(split_overrides, dict):
+        split_overrides = {}
+    pre_decision = {"angle": rotation, "status": "checked"}
+    stem = f"resplit_{uuid.uuid4().hex[:8]}"
+    ctx.progress(15, f"Re-splitting spread for page {page_no}…")
+    new_records, logs = _generate_one_image(
+        original,
+        page["source_name"],
+        page["original_hash"],
+        stem,
+        project,
+        split_overrides,
+        source_out,
+        thumbs,
+        ctx,
+        pre_decision=pre_decision,
+        frame_index=frame_index,
+    )
+    for msg in logs:
+        ctx.log(msg)
+    by_side = {record["side"]: record for record in new_records}
+    updated_siblings = []
+    for sibling in siblings:
+        rec = by_side.get(sibling["side"])
+        if rec is None:
+            raise RuntimeError(
+                f"Re-split did not produce a {sibling['side']} page for {page['source_name']}"
+            )
+        db.update_page(
+            sibling["id"],
+            source_path=rec["source_path"],
+            width=rec["width"],
+            height=rec["height"],
+            thumb_path=rec["thumb_path"],
+            flags=rec["flags"],
+            crop_override="",
+            quad_override="",
+            approved=0,
+            prep_revision="",
+            status="imported",
+        )
+        updated_siblings.append(int(sibling["page_no"]))
+    save_manifest_safe(project_id, ctx.log)
+    total = max(1, len(updated_siblings))
+    for idx, sib_no in enumerate(updated_siblings):
+        sib = db.get_page(project_id, sib_no)
+        if sib is None or sib["excluded"] or sib["status"] == "reference":
+            continue
+        ctx.progress(
+            35 + int(60 * idx / total), f"Updating page {sib_no} after split…"
+        )
+        reprocess_page(project_id, sib_no, ctx)
+    ctx.progress(100, f"Re-split spread for page(s) {', '.join(map(str, updated_siblings))}")

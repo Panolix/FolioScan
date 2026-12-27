@@ -25,9 +25,97 @@
   let currentCard = null, currentData = null, image = null, returnFocus = null;
   let cropOverlay = null, splitOverlay = null, quadOverlay = null, compareSavedSource = null;
   let quadCorners = [], quadAvailable = false;
-  let viewToken = 0, filter = 'all', changing = false, busy = false, settingsDirty = false;
-  let activeJob = null, pollTimer = null, retries = 0, pendingReload = false;
+  let viewToken = 0, filter = 'all', changing = false, busy = false, pageJobActive = false, settingsDirty = false;
+  let activeJob = null, pollTimer = null, pageJobTimer = null, rotateTimer = null, pendingRotateTarget = null, retries = 0, pendingReload = false;
   const warnings = /low_|error|failed|mismatch|review|unavailable|pending|blur|glare_detected|glare_clipped/;
+  const flagLabels = {
+    glare_detected: 'Check glare',
+    glare_clipped: 'Retake glare',
+    low_edge_confidence: 'Check edges',
+    dewarp_review: 'Check curve',
+    orientation_review: 'Check rotation',
+    orientation_unavailable: 'Check rotation',
+    manual_pending: 'Edited',
+    error: 'Page error',
+    low_dpi: 'Low DPI',
+    blurry: 'Soft / blurry',
+    low_resolution: 'Low resolution',
+    dewarp_failed: 'Curve check failed',
+    edge_clip_review: 'Check clipped text'
+  };
+
+  function bakedRotation(flags) {
+    for (const flag of (flags || [])) {
+      if (flag.startsWith('manual_rotation:')) {
+        const value = Number(flag.slice('manual_rotation:'.length));
+        if ([0, 90, 180, 270].includes(value)) return value;
+      }
+    }
+    return 0;
+  }
+
+  function applyPreviewRotation() {
+    if (!image || !currentData) return;
+    const isWork = !sourceSelect || sourceSelect.value === 'work';
+    const pending = currentData.flags?.includes('manual_pending');
+    const delta = isWork && pending
+      ? ((Number(currentData.rotation || 0) - bakedRotation(currentData.flags)) % 360 + 360) % 360
+      : 0;
+    image.classList.toggle('is-rotating', delta !== 0);
+    image.style.transform = delta ? `rotate(${delta}deg)` : '';
+  }
+
+  function updateCardFromData(card, data) {
+    if (!card || !data) return;
+    const effectivelyExcluded = Boolean(data.excluded || data.reference);
+    const ocrWarning = data.ocr_check?.warning;
+    const warnFlags = (data.flags || []).filter(flag => warnings.test(flag));
+    const shownWarns = !data.approved ? warnFlags : warnFlags.filter(flag => flag === 'error');
+    card.dataset.attention = String(!effectivelyExcluded && !data.approved && (data.status === 'error' || ocrWarning === 'no_text' || ocrWarning === 'low_text' || warnFlags.length > 0));
+    card.dataset.excluded = String(effectivelyExcluded);
+    card.classList.toggle('is-excluded', effectivelyExcluded);
+    if (data.images?.work) card.dataset.full = data.status === 'preprocessed' ? data.images.work : (data.images.source || data.images.work);
+    if (data.images?.before) card.dataset.before = data.images.before;
+    else delete card.dataset.before;
+    const thumb = card.querySelector?.('img');
+    if (thumb && data.images?.thumb) thumb.src = data.images.thumb;
+    const meta = card.querySelector?.('.page-meta');
+    if (!meta) return;
+    meta.title = (data.flags || []).join(',');
+    const parts = [];
+    if (data.reference) {
+      const b = document.createElement('span'); b.className = 'badge'; b.textContent = 'Reference page'; parts.push(b);
+    } else if (data.excluded) {
+      const b = document.createElement('span'); b.className = 'badge'; b.textContent = 'Excluded'; parts.push(b);
+    } else if (data.approved) {
+      const b = document.createElement('span'); b.className = 'badge badge-done'; b.textContent = 'Approved'; parts.push(b);
+    }
+    if (data.status && data.status !== 'preprocessed') {
+      const b = document.createElement('span'); b.className = `badge badge-${data.status}`;
+      b.textContent = data.status === 'preprocessed_with_errors' ? 'Needs review' : data.status.replaceAll('_', ' ');
+      parts.push(b);
+    }
+    if (ocrWarning === 'no_text' || ocrWarning === 'low_text') {
+      const f = document.createElement('span'); f.className = `flag${data.approved ? '' : ' flag-warn'}`;
+      f.textContent = ocrWarning === 'no_text' ? 'No searchable text' : 'Little searchable text';
+      parts.push(f);
+    }
+    if (shownWarns.length) {
+      const wrap = document.createElement('div'); wrap.className = 'page-flags';
+      for (const flag of shownWarns.slice(0, 2)) {
+        const f = document.createElement('span'); f.className = 'flag flag-warn';
+        f.textContent = flagLabels[flag] || flag.replaceAll('_', ' ');
+        wrap.appendChild(f);
+      }
+      if (shownWarns.length > 2) {
+        const f = document.createElement('span'); f.className = 'flag';
+        f.textContent = `+${shownWarns.length - 2}`;
+        wrap.appendChild(f);
+      }
+      parts.push(wrap);
+    }
+    meta.replaceChildren(...parts);
+  }
 
   function setSettingsDirty(dirty) {
     settingsDirty = dirty;
@@ -146,7 +234,7 @@
 
   function syncOverlays() {
     if (cropOverlay) {
-      const showCrop = Boolean(cropDetails?.open && currentData && sourceSelect?.value !== 'camera');
+      const showCrop = Boolean(cropDetails?.open && currentData && sourceSelect?.value === 'source');
       cropOverlay.classList.toggle('hidden', !showCrop);
       if (showCrop) {
         const l = Math.max(0, Math.min(98, Number(document.getElementById('crop-left')?.value || 0)));
@@ -287,16 +375,19 @@
       image.src = url;
     }
     image.alt = `Page ${currentData.page_no}, ${sourceSelect.selectedOptions[0].textContent}`;
+    applyPreviewRotation();
     applyZoom();
   }
 
   function reviewButtons() {
     document.querySelectorAll('[data-review-edit]').forEach(button => {
-      button.disabled = busy || changing || !currentData ||
-        (button.dataset.reviewEdit === 'approve' && currentData.status !== 'preprocessed');
+      const edit = button.dataset.reviewEdit;
+      const needsReadyWork = edit === 'approve' || edit === 'page-ocr';
+      button.disabled = busy || changing || pageJobActive || !currentData ||
+        (needsReadyWork && currentData.status !== 'preprocessed');
     });
     document.querySelectorAll('#quad-details [data-review-edit]').forEach(button => {
-      button.disabled = busy || changing || !currentData || !quadAvailable;
+      button.disabled = busy || changing || pageJobActive || !currentData || !quadAvailable;
       if (button.dataset.reviewEdit === 'quad-reset') {
         button.disabled = button.disabled || !(currentData && Array.isArray(currentData.quad) && currentData.quad.length === 4);
       }
@@ -327,6 +418,20 @@
     ['left', 'top', 'right', 'bottom'].forEach((key, index) => {
       document.getElementById(`crop-${key}`).value = Math.round(crop[index] * 1000) / 10;
     });
+    const rotBadge = document.getElementById('rotation-badge');
+    if (rotBadge) {
+      const rot = Number(data.rotation || 0);
+      const pending = data.flags?.includes('manual_pending');
+      rotBadge.classList.toggle('hidden', rot === 0 && !pending);
+      rotBadge.className = `badge${rot === 0 && !pending ? ' hidden' : ''}${pending ? ' badge-needs_preprocess' : ''}`;
+      rotBadge.textContent = pending ? `${rot}° (updating…)` : `${rot}°`;
+    }
+    const splitInput = document.getElementById('split-position');
+    if (splitInput) {
+      splitInput.value = data.split !== null && data.split !== undefined
+        ? (Math.round(Number(data.split) * 1000) / 10)
+        : 50;
+    }
     const quadSource = Array.isArray(data.quad) && data.quad.length === 4 ? data.quad : data.quad_auto;
     quadCorners = Array.isArray(quadSource) && quadSource.length === 4
       ? quadSource.map(point => [Number(point[0]) * 100, Number(point[1]) * 100])
@@ -337,6 +442,23 @@
     document.getElementById('page-curl').value = data.curl;
     const ocrTextBox = document.getElementById('preview-ocr-text');
     const ocrPanel = document.getElementById('ocr-text-panel');
+    const ocrMeta = document.getElementById('page-ocr-meta');
+    if (ocrMeta) {
+      const mo = data.manual_ocr;
+      if (mo && mo.fresh) {
+        const conf = typeof mo.confidence === 'number' ? ` · ${Math.round(mo.confidence * 100)}% avg confidence` : '';
+        const miss = mo.phrase_check?.missing_phrases?.length
+          ? ` · ${mo.phrase_check.missing_phrases.length} missing expected phrase(s)`
+          : '';
+        ocrMeta.textContent = `Fresh page OCR (${mo.engine}${conf}${miss}). Rebuild PDF to bake this into the final PDF.`;
+      } else if (mo && !mo.fresh) {
+        ocrMeta.textContent = 'Previous per-page OCR is outdated after your image edit — re-run OCR or rebuild the PDF.';
+      } else {
+        ocrMeta.textContent = data.ocr_text
+          ? 'Showing text from the published PDF.'
+          : 'No searchable text yet — run OCR on this page or process the book.';
+      }
+    }
     if (ocrTextBox && ocrPanel) {
       const txt = (data.ocr_text || '').trim();
       ocrTextBox.textContent = txt || 'No searchable text extracted yet for this page.';
@@ -351,11 +473,109 @@
       compareHoldBtn.classList.toggle('hidden', !hasCompare);
       compareHoldBtn.textContent = data.images.before ? 'Hold to compare before curve' : 'Hold to compare original';
     }
+    applyPreviewRotation();
     syncOverlays();
     reviewButtons();
   }
 
+  async function runPageJob(endpoint, card, pageNo, options = {}, {label = 'Updating page…', refreshAllSiblings = false, showWork = false, doneMessage = 'Page updated. Approve when ready, or rebuild the PDF when finished reviewing.'} = {}) {
+    if (pageJobTimer) { window.clearTimeout(pageJobTimer); pageJobTimer = null; }
+    pageJobActive = true;
+    reviewButtons();
+    spinner?.classList.remove('hidden');
+    if (feedback) feedback.textContent = label;
+    const token = viewToken;
+    const projectId = card.dataset.projectId;
+    try {
+      const started = await responseJSON(await fetch(endpoint, {
+        method: 'POST',
+        headers: options.body ? {'Content-Type': 'application/json'} : undefined,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+      }));
+      const jobId = started.job_id;
+      const poll = async () => {
+        try {
+          const job = await responseJSON(await fetch(`/api/jobs/${jobId}`, {cache: 'no-store'}));
+          if (token === viewToken && modal?.open && job.message && feedback) {
+            feedback.textContent = job.message;
+          }
+          if (['done', 'error', 'cancelled'].includes(job.status)) {
+            pageJobActive = false;
+            spinner?.classList.add('hidden');
+            if (job.status === 'done') {
+              const fresh = await responseJSON(await fetch(`/api/projects/${projectId}/pages/${pageNo}`, {cache: 'no-store'}));
+              updateCardFromData(card, fresh);
+              if (refreshAllSiblings) {
+                for (const otherCard of cards()) {
+                  if (otherCard === card || otherCard.dataset.projectId !== projectId) continue;
+                  const otherNo = Number(otherCard.dataset.pageNo);
+                  if (Math.abs(otherNo - Number(pageNo)) <= 1) {
+                    try {
+                      const sib = await responseJSON(await fetch(`/api/projects/${projectId}/pages/${otherNo}`, {cache: 'no-store'}));
+                      updateCardFromData(otherCard, sib);
+                    } catch (_) {}
+                  }
+                }
+              }
+              showStaleOutput();
+              filterPages();
+              if (token === viewToken && modal?.open) {
+                if (showWork && sourceSelect && fresh.status === 'preprocessed') sourceSelect.value = 'work';
+                fillInspector(fresh);
+                setSource();
+                feedback.textContent = doneMessage;
+              }
+            } else if (token === viewToken && modal?.open) {
+              feedback.textContent = job.message || 'Page update failed. The previous image was kept.';
+            }
+            reviewButtons();
+            return;
+          }
+          pageJobTimer = window.setTimeout(poll, 350);
+        } catch (err) {
+          pageJobActive = false;
+          spinner?.classList.add('hidden');
+          if (token === viewToken && modal?.open) feedback.textContent = err.message;
+          reviewButtons();
+        }
+      };
+      await poll();
+    } catch (err) {
+      pageJobActive = false;
+      spinner?.classList.add('hidden');
+      if (token === viewToken && modal?.open) feedback.textContent = err.message;
+      reviewButtons();
+    }
+  }
+
+  function schedulePageReprocess(card, pageNo, delayMs = 0) {
+    if (rotateTimer) { window.clearTimeout(rotateTimer); rotateTimer = null; }
+    pendingRotateTarget = {card, pageNo};
+    const trigger = () => {
+      rotateTimer = null;
+      const target = pendingRotateTarget;
+      pendingRotateTarget = null;
+      if (!target || busy) return;
+      runPageJob(
+        `/api/projects/${target.card.dataset.projectId}/pages/${target.pageNo}/reprocess`,
+        target.card,
+        target.pageNo,
+        {},
+        {label: `Updating page ${target.pageNo}…`},
+      );
+    };
+    if (delayMs > 0) rotateTimer = window.setTimeout(trigger, delayMs);
+    else trigger();
+  }
+
   async function openCard(card) {
+    if (rotateTimer && pendingRotateTarget) {
+      window.clearTimeout(rotateTimer);
+      const prev = pendingRotateTarget;
+      pendingRotateTarget = null;
+      rotateTimer = null;
+      fetch(`/api/projects/${prev.card.dataset.projectId}/pages/${prev.pageNo}/reprocess`, {method: 'POST'}).catch(() => {});
+    }
     const token = ++viewToken;
     if (!modal.open) {
       returnFocus = document.activeElement;
@@ -392,7 +612,9 @@
       else if (splitDetails?.open && data.side !== 'single' && data.images.camera) sourceSelect.value = 'camera';
       else if (cropDetails?.open) sourceSelect.value = 'source';
       setSource();
-      feedback.textContent = busy ? 'A job is running; previews are read-only until it finishes.' : 'Original photos stay safe. Edits apply on your next Process book run.';
+      feedback.textContent = busy
+        ? 'A job is running; previews are read-only until it finishes.'
+        : 'Corrections update this page right away. Original photos stay safe.';
     } catch (error) {
       if (token === viewToken) feedback.textContent = error.message;
     }
@@ -400,6 +622,13 @@
 
   function closePreview() {
     if (!modal?.open) return;
+    if (rotateTimer && pendingRotateTarget) {
+      window.clearTimeout(rotateTimer);
+      const prev = pendingRotateTarget;
+      pendingRotateTarget = null;
+      rotateTimer = null;
+      fetch(`/api/projects/${prev.card.dataset.projectId}/pages/${prev.pageNo}/reprocess`, {method: 'POST'}).catch(() => {});
+    }
     ++viewToken;
     smoothCloseDialog(modal, () => {
       stage.replaceChildren();
@@ -449,10 +678,29 @@
   }
 
   async function editPage(action) {
-    if (!currentData || busy || changing) return;
+    if (!currentData || busy || changing || pageJobActive) return;
+    const card = currentCard;
+    const pageNo = card.dataset.pageNo;
+    const projectId = card.dataset.projectId;
+    if (action === 'page-ocr') {
+      const engine = document.getElementById('page-ocr-engine')?.value || null;
+      await runPageJob(
+        `/api/projects/${projectId}/pages/${pageNo}/ocr`,
+        card,
+        pageNo,
+        {body: {engine}},
+        {
+          label: `Running OCR on page ${pageNo}…`,
+          doneMessage: `OCR updated for page ${pageNo}. Rebuild the PDF to bake it into the final file.`,
+        },
+      );
+      return;
+    }
     let payload;
     if (action === 'approve') payload = {approved: true};
     if (action === 'rotate') payload = {rotation: (currentData.rotation + 90) % 360};
+    if (action === 'rotate-ccw') payload = {rotation: (currentData.rotation + 270) % 360};
+    if (action === 'rotate-180') payload = {rotation: (currentData.rotation + 180) % 360};
     if (action === 'exclude') payload = {excluded: !currentData.excluded};
     if (action === 'reset') payload = {reset: true};
     if (action === 'up' || action === 'down') payload = {move: action};
@@ -462,23 +710,14 @@
     if (action === 'split') payload = {split: Number(document.getElementById('split-position').value) / 100};
     if (action === 'phrases') payload = {expected_phrases: document.getElementById('expected-phrases').value.split('\n').filter(text => text.trim())};
     if (action === 'curl') payload = {curl: document.getElementById('page-curl').value};
-    const card = currentCard;
     const token = viewToken;
     changing = true;
     reviewButtons();
     try {
-      const data = await responseJSON(await fetch(`/api/projects/${card.dataset.projectId}/pages/${card.dataset.pageNo}`, {
+      const data = await responseJSON(await fetch(`/api/projects/${projectId}/pages/${pageNo}`, {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
       }));
-      const effectivelyExcluded = Boolean(data.excluded || data.reference);
-      card.dataset.attention = String(!effectivelyExcluded && !data.approved && (data.status === 'error' || Boolean(data.ocr_check?.warning) || data.flags.some(flag => warnings.test(flag))));
-      card.dataset.excluded = String(effectivelyExcluded);
-      card.classList.toggle('is-excluded', effectivelyExcluded);
-      const meta = card.querySelector('.page-meta');
-      const label = document.createElement('span');
-      label.className = 'badge';
-      label.textContent = data.reference ? 'Reference page' : data.excluded ? 'Excluded' : data.approved ? 'Approved' : 'Edits saved';
-      meta.replaceChildren(label);
+      updateCardFromData(card, data);
       if (action === 'up' || action === 'down') {
         const sibling = action === 'up' ? card.previousElementSibling : card.nextElementSibling;
         if (sibling?.classList.contains('page-card')) {
@@ -489,11 +728,43 @@
       filterPages();
       if (token === viewToken && modal.open) {
         fillInspector(data);
-        feedback.textContent = action === 'approve'
-          ? 'Image approved.'
-          : action === 'quad' || action === 'quad-reset'
-            ? 'Page corners saved. Process book will rebuild this page from the camera photo; your original is untouched.'
-            : 'Saved. Process book will apply the change; your original is untouched.';
+        const isRotate = action === 'rotate' || action === 'rotate-ccw' || action === 'rotate-180';
+        const isReprocess = ['crop', 'quad', 'quad-reset', 'curl', 'reset'].includes(action);
+        if (isRotate) {
+          feedback.textContent = `Queued rotation ${data.rotation}°. Updating page…`;
+          schedulePageReprocess(card, pageNo, 450);
+        } else if (isReprocess) {
+          changing = false;
+          await runPageJob(
+            `/api/projects/${projectId}/pages/${pageNo}/reprocess`,
+            card,
+            pageNo,
+            {},
+            {label: `Updating page ${pageNo}…`, showWork: true},
+          );
+          return;
+        } else if (action === 'split') {
+          changing = false;
+          await runPageJob(
+            `/api/projects/${projectId}/pages/${pageNo}/resplit`,
+            card,
+            pageNo,
+            {},
+            {
+              label: `Re-splitting spread for page ${pageNo}…`,
+              refreshAllSiblings: true,
+              showWork: true,
+              doneMessage: 'Spread re-split and both pages updated. Rebuild the PDF when finished reviewing.',
+            },
+          );
+          return;
+        } else if (action === 'approve') {
+          feedback.textContent = 'Image approved.';
+        } else if (action === 'phrases') {
+          feedback.textContent = 'Expected phrases saved. Re-run OCR on this page or rebuild the PDF to check them.';
+        } else {
+          feedback.textContent = 'Saved. Rebuild the PDF when finished reviewing.';
+        }
       }
     } catch (error) {
       if (token === viewToken) feedback.textContent = error.message;
@@ -799,7 +1070,7 @@
     } catch (error) { if (message) message.textContent = error.message; }
     finally { button.disabled = false; }
   }));
-  window.addEventListener('pagehide', () => { if (pollTimer) window.clearTimeout(pollTimer); ++viewToken; });
+  window.addEventListener('pagehide', () => { if (pollTimer) window.clearTimeout(pollTimer); if (pageJobTimer) window.clearTimeout(pageJobTimer); if (rotateTimer) window.clearTimeout(rotateTimer); ++viewToken; });
   function nativePickerReady() {
     if (window.pywebview?.api?.choose_directory) {
       document.querySelectorAll('[data-folder-picker]').forEach(button => button.classList.remove('hidden'));

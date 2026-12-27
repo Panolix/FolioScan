@@ -147,3 +147,8 @@ class PageEdit(BaseModel):
     curl: Literal["inherit", "on", "off", "neural"] | None = None
     quad: list[list[float]] | None = None
     reset: StrictBool = False
+
+
+class PageOcrRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    engine: Literal["auto", "rapidocr", "tesseract"] | None = None

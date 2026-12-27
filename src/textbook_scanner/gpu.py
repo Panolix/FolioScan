@@ -529,9 +529,73 @@ def dedicated_gpu_memory_mb() -> int | None:
     return best // (1024 * 1024) if best > 0 else None
 
 
+def _macos_performance_cores() -> int | None:
+    try:
+        proc = subprocess.run(
+            ["sysctl", "-n", "hw.perflevel0.physicalcpu"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        value = int((proc.stdout or "").strip())
+        return value if value > 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _windows_physical_cores() -> int | None:
+    """Count physical CPU cores via GetLogicalProcessorInformationEx."""
+    try:
+        import ctypes
+        import struct
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        query = kernel32.GetLogicalProcessorInformationEx
+        query.argtypes = [
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        query.restype = wintypes.BOOL
+        relation_processor_core = 0
+        required = wintypes.DWORD(0)
+        query(relation_processor_core, None, ctypes.byref(required))
+        if required.value <= 0:
+            return None
+        size = required.value
+        buffer = ctypes.create_string_buffer(size)
+        if not query(relation_processor_core, buffer, ctypes.byref(required)):
+            return None
+        data = buffer.raw[:size]
+        offset = 0
+        cores = 0
+        while offset + 8 <= len(data):
+            relationship, entry_size = struct.unpack_from("<II", data, offset)
+            if entry_size < 8:
+                return None
+            if relationship == relation_processor_core:
+                cores += 1
+            offset += entry_size
+        if offset != len(data):
+            return None
+        return cores if cores > 0 else None
+    except Exception:
+        return None
+
+
 def cpu_thread_count() -> int:
-    """Worker threads for CPU-only RapidOCR engines (leave headroom for OS/UI)."""
-    return max(1, (os.cpu_count() or 2) // 2)
+    """Worker threads for CPU-only RapidOCR engines (physical/perf cores, headroom kept)."""
+    logical = max(1, os.cpu_count() or 2)
+    physical: int | None = None
+    if sys.platform == "darwin":
+        physical = _macos_performance_cores()
+    elif sys.platform == "win32":
+        physical = _windows_physical_cores()
+    if physical is not None and 1 <= physical <= 64:
+        return max(1, min(physical, logical))
+    return max(1, logical // 2)
 
 
 def rapidocr_provider_params() -> dict[str, object]:

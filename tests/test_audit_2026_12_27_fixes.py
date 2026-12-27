@@ -1200,6 +1200,23 @@ class SecondRoundAuditTests(unittest.TestCase):
         with patch.object(gpu.sys, "platform", "linux"):
             self.assertIsNone(gpu.dedicated_gpu_memory_mb())
 
+    def test_qa_dehyphenate_handles_lore_textclean_rules(self):
+        from textbook_scanner import qa
+
+        self.assertEqual(qa.dehyphenate_text("ﬁnd ﬂow \x07\ue101"), "find flow")
+        self.assertEqual(
+            qa.dehyphenate_text("Staats\u00ad\nund Bürger"), "Staats- und Bürger"
+        )
+        self.assertEqual(
+            qa.dehyphenate_text("Sydney is fantastic and | love it."),
+            "Sydney is fantastic and I love it.",
+        )
+        # Markdown table rows and IPA dictionary lines keep their pipe separators.
+        table_row = "| | have | a note |"
+        self.assertEqual(qa.dehyphenate_text(table_row), table_row)
+        ipa_line = "breakfast ['brekfast] Frühstück | have breakfast frühstücken"
+        self.assertEqual(qa.dehyphenate_text(ipa_line), ipa_line)
+
 
 if __name__ == "__main__":
     unittest.main()

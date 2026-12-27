@@ -15,6 +15,50 @@ _GERMAN_ORDINAL_DATE = re.compile(
     r"\b(\d{1,2})\.(Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|"
     r"September|Oktober|November|Dezember)\b"
 )
+# Some PDF text layers emit a soft hyphen even for retained coordination
+# hyphens ("Staats\u00ad und Bürger").
+_SOFT_COORDINATION = re.compile(
+    r"\b([A-Za-zÄÖÜäöüß]{3,})\u00ad[ \t]*(?:\r?\n[ \t]*)?"
+    r"(?=(?:und|oder)\b[ \t]+[A-ZÄÖÜ])"
+)
+# ASCII control chars (excluding \t, \n, \f, \r) and Private Use Area icon glyphs.
+# Keep \f (form feed): OCRmyPDF sidecars use \f to separate pages.
+_CONTROL_AND_PUA = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\ue000-\uf8ff]+")
+_MULTI_HSPACE = re.compile(r"[ \t]{2,}")
+# Dictionary/vocabulary lines with IPA transcriptions use "|" as an entry
+# separator ("Frühstück | have breakfast"); do not treat that as pronoun "I".
+_IPA_ENTRY = re.compile(r"\[[^\]]{2,40}\]")
+_OCR_PIPE_PRONOUN = re.compile(
+    r"(?:(?<=^)|(?<=[\s(\"'“‘]))\|(?=\s+(?:"
+    r"am|was|were|have|had|will|would|can|could|shall|should|shouldn['’]t|"
+    r"couldn['’]t|wouldn['’]t|won['’]t|can['’]t|don['’]t|didn['’]t|haven['’]t|"
+    r"do|did|know|knew|think|thought|want|wanted|wonder|wondered|ask|asked|"
+    r"like|liked|love|loved|enjoy|hate|need|needed|feel|felt|hope|hoped|"
+    r"mean|meant|believe|wish|guess|suppose|remember|used|got|went|saw|made|"
+    r"said|told|arrived|study|studied|speak|spoke|live|lived|read|write|wrote|"
+    r"learn|learned|play|played|work|worked|watch|watched|use|listen|start|"
+    r"finish|try|help|meet|see|hear|call|talk|visit|"
+    r"just|really|always|never|also|still|often|only"
+    r")\b)"
+)
+_UNICODE_HYPHENS = str.maketrans(
+    {
+        "\u2010": "-",  # hyphen
+        "\u2011": "-",  # non-breaking hyphen
+        "\u2212": "-",  # minus sign used as a hyphen in PDF text layers
+    }
+)
+_LIGATURES = str.maketrans(
+    {
+        "ﬀ": "ff",
+        "ﬁ": "fi",
+        "ﬂ": "fl",
+        "ﬃ": "ffi",
+        "ﬄ": "ffl",
+        "ﬅ": "st",
+        "ﬆ": "st",
+    }
+)
 _BETWEEN_LETTERS = re.compile(r"(?<=[^\W\d_])(?=[^\W\d_])")
 
 # Shared German + English coordinating words that follow a real hyphen
@@ -111,17 +155,52 @@ def _join_space_break(match: re.Match[str]) -> str:
     return left + right
 
 
+def strip_pdf_artifacts(text: str) -> str:
+    """Remove non-printing control chars and Private Use Area icon glyphs."""
+    if not text or not _CONTROL_AND_PUA.search(text):
+        return text
+    cleaned_lines: list[str] = []
+    for line in text.split("\n"):
+        if _CONTROL_AND_PUA.search(line):
+            line = _CONTROL_AND_PUA.sub(" ", line)
+            line = _MULTI_HSPACE.sub(" ", line).strip()
+        cleaned_lines.append(line)
+    return "\n".join(cleaned_lines)
+
+
+def fix_ocr_pipe_pronoun(text: str) -> str:
+    """Repair ``|`` misread for English pronoun ``I`` outside tables and IPA entries."""
+    if not text or "|" not in text:
+        return text
+    lines: list[str] = []
+    for line in text.split("\n"):
+        stripped = line.lstrip()
+        if (
+            stripped.startswith("| ")
+            and line.count("|") >= 2
+            and stripped.rstrip().endswith("|")
+        ) or _IPA_ENTRY.search(line):
+            lines.append(line)
+        else:
+            lines.append(_OCR_PIPE_PRONOUN.sub("I", line))
+    return "\n".join(lines)
+
+
 def dehyphenate_text(text: str) -> str:
     """Join wrapped/spaced soft-hyphens while preserving German/English compounds."""
     if not text:
         return text
+    text = strip_pdf_artifacts(text)
+    text = text.translate(_UNICODE_HYPHENS).translate(_LIGATURES)
     if "-" in text or "\u00ad" in text:
+        text = _SOFT_COORDINATION.sub(r"\1- ", text)
         text = _SOFT_WRAP.sub("", text)
         text = _NEWLINE_HYPHEN.sub(_join_newline_break, text)
         text = text.replace("\u00ad", "")
         text = _SPACE_HYPHEN.sub(_join_space_break, text)
     if "." in text:
         text = _GERMAN_ORDINAL_DATE.sub(r"\1. \2", text)
+    text = fix_ocr_pipe_pronoun(text)
     return text
 
 

@@ -78,7 +78,12 @@ class LayoutSegmentationTests(unittest.TestCase):
             for col_idx, (x, text) in enumerate(cols):
                 draw.text((x, y), text, fill=(25, 25, 25), font=font)
                 if row % 5 == 4 and col_idx > 0:
-                    draw.text((x - 32, y + 2), str((col_idx * 25) + row), fill=(50, 50, 50), font=_load_font(16))
+                    draw.text(
+                        (x - 32, y + 2),
+                        str((col_idx * 25) + row),
+                        fill=(50, 50, 50),
+                        font=_load_font(16),
+                    )
         bgr = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
         blocks, words, med_h = ocr_layout.detect_layout_regions(bgr)
         narrow = [b for b in blocks if (b[2] - b[0]) < bgr.shape[1] * 0.45]
@@ -89,6 +94,38 @@ class LayoutSegmentationTests(unittest.TestCase):
         # Seam crop of Column 1 must zero out words belonging to Column 2
         crop_col1, _, _ = ocr_layout._crop_region_image(bgr, narrow[0], words, med_h)
         self.assertLess(crop_col1.shape[1], 700)
+
+    def test_recover_uncovered_text_blocks_skips_sparse_gutter_numbers(self):
+        from textbook_scanner.pipeline import doclayout
+
+        body = [
+            doclayout.LayoutBlock("text", 0.9, (42, 319, 555, 1363), 0),
+            doclayout.LayoutBlock("text", 0.9, (590, 318, 1093, 1364), 1),
+            doclayout.LayoutBlock("text", 0.9, (1137, 319, 1613, 1365), 2),
+        ]
+        gutter_numbers = [
+            (x, y, x + 19, y + 11, "word")
+            for y in (503, 723, 943, 1163)
+            for x in (568, 1118)
+        ]
+        result = ocr_layout._recover_uncovered_text_blocks(
+            body, gutter_numbers, 1685, 2339, 12.0, []
+        )
+        self.assertEqual([b.bbox for b in result], [b.bbox for b in body])
+
+        missed_words = [
+            (100 + col * 105, 1500 + row * 44, 196 + col * 105, 1522 + row * 44, "word")
+            for row in range(6)
+            for col in range(4)
+        ]
+        recovered = ocr_layout._recover_uncovered_text_blocks(
+            body, missed_words, 1685, 2339, 12.0, []
+        )
+        self.assertEqual(len(recovered), len(body) + 1)
+        added = [b for b in recovered if b.bbox not in [x.bbox for x in body]]
+        self.assertEqual(len(added), 1)
+        self.assertLessEqual(added[0].bbox[0], 100)
+        self.assertGreaterEqual(added[0].bbox[1], 1500)
 
     def test_pastel_callout_box_is_not_treated_as_opaque_artwork(self):
         img = Image.new("RGB", (1685, 2339), (248, 248, 248))
@@ -116,16 +153,26 @@ class LayoutSegmentationTests(unittest.TestCase):
         covering_art = [
             a for a in art_boxes if (a[2] - a[0]) > 500 and (a[3] - a[1]) > 500
         ]
-        self.assertEqual(covering_art, [], f"Pastel box misread as artwork: {art_boxes}")
+        self.assertEqual(
+            covering_art, [], f"Pastel box misread as artwork: {art_boxes}"
+        )
         blocks, _, _ = ocr_layout.detect_layout_regions(bgr)
         cols = [b for b in blocks if (b[2] - b[0]) < bgr.shape[1] * 0.65]
         # Verify the pastel box and main column stay cleanly separated across
         # the gutter even when a Linux fallback font splits off the first line.
         left_cols = [b for b in cols if b[2] <= 840]
         right_cols = [b for b in cols if b[0] >= 840]
-        self.assertEqual(len(left_cols), 1, f"Expected intact pastel sidebar, got {blocks}")
-        self.assertGreaterEqual(len(right_cols), 1, f"Expected main column right of gutter, got {blocks}")
-        self.assertEqual(len(left_cols) + len(right_cols), len(cols), f"Column crossed gutter: {blocks}")
+        self.assertEqual(
+            len(left_cols), 1, f"Expected intact pastel sidebar, got {blocks}"
+        )
+        self.assertGreaterEqual(
+            len(right_cols), 1, f"Expected main column right of gutter, got {blocks}"
+        )
+        self.assertEqual(
+            len(left_cols) + len(right_cols),
+            len(cols),
+            f"Column crossed gutter: {blocks}",
+        )
 
     def test_borderless_short_cell_table_keeps_row_order(self):
         img = Image.new("RGB", (1685, 2339), (246, 246, 246))
@@ -184,7 +231,9 @@ class LayoutSegmentationTests(unittest.TestCase):
         try:
             with (
                 patch.object(ocr_layout.gpu, "is_gpu_onnx_active", return_value=True),
-                patch.object(ocr_layout.gpu, "coreml_compile_lock", side_effect=fake_lock),
+                patch.object(
+                    ocr_layout.gpu, "coreml_compile_lock", side_effect=fake_lock
+                ),
                 patch.object(rapidocr_ocr, "_create_engine", side_effect=fake_create),
             ):
                 single = rapidocr_ocr._get_engine(config)

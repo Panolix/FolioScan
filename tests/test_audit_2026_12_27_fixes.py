@@ -541,6 +541,35 @@ class OrientationJobsAndOcrAuditTests(unittest.TestCase):
         self.assertEqual(items[0]["page_size"], [1000, 2000])
         self.assertEqual(items[0]["bbox"], [80, 80, 900, 180])
 
+    def test_structured_items_record_block_ocr_confidence(self):
+        tree = OcrElement(
+            ocr_class=OcrClass.PAGE,
+            bbox=BoundingBox(left=0, top=0, right=1000, bottom=2000),
+            children=[
+                OcrElement(
+                    ocr_class=OcrClass.LINE,
+                    bbox=BoundingBox(left=100, top=100, right=800, bottom=150),
+                    text="Die Verfassung",
+                    confidence=0.96,
+                ),
+                OcrElement(
+                    ocr_class=OcrClass.LINE,
+                    bbox=BoundingBox(left=100, top=400, right=900, bottom=450),
+                    text="Der erste Absatz.",
+                    confidence=82.0,
+                ),
+            ],
+        )
+        blocks = [
+            doclayout.LayoutBlock("doc_title", 0.99, (80, 80, 900, 180), 0),
+            doclayout.LayoutBlock("text", 0.95, (80, 350, 920, 900), 1),
+        ]
+        items = _structure_items_from_tree(
+            tree, blocks, "Die Verfassung\nDer erste Absatz.", 1000, 2000
+        )
+        self.assertEqual(items[0]["confidence"], 0.96)
+        self.assertEqual(items[1]["confidence"], 0.82)
+
 
 class SmartDewarpAndGpuAuditTests(unittest.TestCase):
     def test_horizontal_rules_and_large_print_are_detected(self):
@@ -753,7 +782,7 @@ class SecondRoundAuditTests(unittest.TestCase):
 
     def test_books_overview_shows_review_count_until_approved(self):
         from fastapi.testclient import TestClient
-        from textbook_scanner import main
+        from textbook_scanner.main import app
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -776,7 +805,7 @@ class SecondRoundAuditTests(unittest.TestCase):
                 )
                 with (
                     patch("textbook_scanner.routes.projects.doctor_status", return_value=[]),
-                    TestClient(main.app) as client,
+                    TestClient(app) as client,
                 ):
                     html = client.get("/").text
                     self.assertIn("1 to review", html)

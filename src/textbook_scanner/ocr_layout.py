@@ -951,6 +951,28 @@ def _extract_table_rows(tree: OcrElement | None) -> list[list[str]]:
     return _table_rows_from_tokens(_word_tokens(tree))
 
 
+def _mean_confidence(values: list[float]) -> float | None:
+    if not values:
+        return None
+    norm = [v / 100.0 if v > 1.0 else v for v in values]
+    return round(max(0.0, min(1.0, sum(norm) / len(norm))), 4)
+
+
+def _tree_confidence(tree: OcrElement | None) -> float | None:
+    """Return mean OCR confidence (0..1) from words, falling back to lines."""
+    if tree is None:
+        return None
+    nodes = list(tree.iter_by_class(OcrClass.WORD)) or list(
+        tree.iter_by_class(OcrClass.LINE)
+    )
+    vals = [
+        float(c)
+        for node in nodes
+        if isinstance((c := getattr(node, "confidence", None)), (int, float))
+    ]
+    return _mean_confidence(vals)
+
+
 def _structure_items_from_tree(
     tree: OcrElement | None,
     blocks: list[doclayout.LayoutBlock],
@@ -961,22 +983,27 @@ def _structure_items_from_tree(
     """Attach semantic block labels to OCR text from a single full-page pass."""
     page_size = [int(width), int(height)]
     if not blocks:
-        return [
-            {
-                "label": "text",
-                "text": (text or "").strip(),
-                "bbox": [0, 0, int(width), int(height)],
-                "page_size": page_size,
-            }
-        ]
+        entry: dict = {
+            "label": "text",
+            "text": (text or "").strip(),
+            "bbox": [0, 0, int(width), int(height)],
+            "page_size": page_size,
+        }
+        conf = _tree_confidence(tree)
+        if conf is not None:
+            entry["confidence"] = conf
+        return [entry]
     if len(blocks) == 1:
         block = blocks[0]
-        entry: dict = {
+        entry = {
             "label": block.label,
             "text": (text or "").strip(),
             "bbox": [int(v) for v in block.bbox],
             "page_size": page_size,
         }
+        conf = _tree_confidence(tree)
+        if conf is not None:
+            entry["confidence"] = conf
         if block.label == "table":
             rows = _extract_table_rows(tree)
             if rows:
@@ -986,7 +1013,7 @@ def _structure_items_from_tree(
     line_nodes = tree.iter_by_class(OcrClass.LINE) if tree is not None else []
     if not line_nodes and tree is not None:
         line_nodes = tree.iter_by_class(OcrClass.WORD)
-    units: list[tuple[tuple[float, float, float, float], str]] = []
+    units: list[tuple[tuple[float, float, float, float], str, float | None]] = []
     for node in line_nodes:
         bbox = getattr(node, "bbox", None)
         node_text = (
@@ -994,6 +1021,8 @@ def _structure_items_from_tree(
         ).strip()
         if bbox is None or not node_text:
             continue
+        raw_conf = getattr(node, "confidence", None)
+        node_conf = float(raw_conf) if isinstance(raw_conf, (int, float)) else None
         units.append(
             (
                 (
@@ -1003,10 +1032,12 @@ def _structure_items_from_tree(
                     float(bbox.bottom),
                 ),
                 node_text,
+                node_conf,
             )
         )
     words = _word_tokens(tree)
     texts_by_block: list[list[str]] = [[] for _ in blocks]
+    confs_by_block: list[list[float]] = [[] for _ in blocks]
     words_by_block: list[list[tuple[float, float, float, float, str]]] = [
         [] for _ in blocks
     ]
@@ -1044,10 +1075,12 @@ def _structure_items_from_tree(
         return best_idx
 
     if units:
-        for rect, unit_text in units:
+        for rect, unit_text, unit_conf in units:
             idx = assign_rect(rect)
             if idx is not None:
                 texts_by_block[idx].append(unit_text)
+                if unit_conf is not None:
+                    confs_by_block[idx].append(unit_conf)
         for token in words:
             idx = assign_rect((token[0], token[1], token[2], token[3]))
             if idx is not None:
@@ -1055,14 +1088,16 @@ def _structure_items_from_tree(
     else:
         # No OCR geometry available: keep one labelled whole-page structure.
         block = blocks[0]
-        return [
-            {
-                "label": block.label,
-                "text": (text or "").strip(),
-                "bbox": [int(v) for v in block.bbox],
-                "page_size": page_size,
-            }
-        ]
+        entry = {
+            "label": block.label,
+            "text": (text or "").strip(),
+            "bbox": [int(v) for v in block.bbox],
+            "page_size": page_size,
+        }
+        conf = _tree_confidence(tree)
+        if conf is not None:
+            entry["confidence"] = conf
+        return [entry]
 
     items: list[dict] = []
     for idx, block in enumerate(blocks):
@@ -1075,6 +1110,9 @@ def _structure_items_from_tree(
             "bbox": [int(v) for v in block.bbox],
             "page_size": page_size,
         }
+        conf = _mean_confidence(confs_by_block[idx])
+        if conf is not None:
+            entry["confidence"] = conf
         if block.label == "table":
             rows = _table_rows_from_tokens(words_by_block[idx])
             if rows:
@@ -1233,6 +1271,9 @@ def _generate_layout_ocr(
                         "bbox": [int(v) for v in block],
                         "page_size": [int(fw), int(fh)],
                     }
+                    conf = _tree_confidence(region_tree)
+                    if conf is not None:
+                        entry["confidence"] = conf
                     if lbl == "table":
                         rows = _extract_table_rows(region_tree)
                         if rows:

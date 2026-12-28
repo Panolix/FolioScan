@@ -143,7 +143,6 @@ _V1_PAGE_COLUMNS = {
     "expected_phrases": "TEXT NOT NULL DEFAULT '[]'",
     "curl_override": "TEXT NOT NULL DEFAULT 'inherit'",
     "quad_override": "TEXT NOT NULL DEFAULT ''",
-    "manual_ocr_json": "TEXT NOT NULL DEFAULT ''",
 }
 
 _V1_JOB_COLUMNS = {
@@ -238,12 +237,24 @@ def _migrate_v5(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_v6(conn: sqlite3.Connection) -> None:
+    # v1.2.15 stored the per-page OCR result JSON here, but it was mistakenly
+    # added to _V1_PAGE_COLUMNS (the v1 migration) instead of a new migration,
+    # so databases already at schema v5 never got the column. Add it properly.
+    _ensure_columns(
+        conn,
+        "pages",
+        {"manual_ocr_json": "TEXT NOT NULL DEFAULT ''"},
+    )
+
+
 MIGRATIONS = {
     1: _migrate_v1,
     2: _migrate_v2,
     3: _migrate_v3,
     4: _migrate_v4,
     5: _migrate_v5,
+    6: _migrate_v6,
 }
 
 

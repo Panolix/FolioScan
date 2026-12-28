@@ -1,5 +1,6 @@
 """Tests for instant single-page reprocess, single-spread resplit, and per-page OCR."""
 
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -63,7 +64,9 @@ class PageLiveEditsTests(unittest.TestCase):
         return resp.json()
 
     def _make_book(self, *, split_spreads: int = 0) -> int:
-        pid = db.create_project("Live Edits", "Author", str(self.camera), page_size="a4")
+        pid = db.create_project(
+            "Live Edits", "Author", str(self.camera), page_size="a4"
+        )
         db.update_project(
             pid,
             auto_rotate=0,
@@ -129,9 +132,10 @@ class PageLiveEditsTests(unittest.TestCase):
         self.assertAlmostEqual(left["split"], 0.4, places=3)
         self.assertAlmostEqual(right["split"], 0.4, places=3)
         self.assertEqual(db.get_page(pid, 1)["crop_override"], "")
-        with Image.open(db.get_page(pid, 1)["source_path"]) as left_im, Image.open(
-            db.get_page(pid, 2)["source_path"]
-        ) as right_im:
+        with (
+            Image.open(db.get_page(pid, 1)["source_path"]) as left_im,
+            Image.open(db.get_page(pid, 2)["source_path"]) as right_im,
+        ):
             self.assertLess(left_im.width, right_im.width)
 
     def test_per_page_ocr_stores_fresh_text_and_invalidates_on_reprocess(self):
@@ -176,6 +180,50 @@ class PageLiveEditsTests(unittest.TestCase):
         self.assertEqual(
             self.client.post(f"/api/projects/{pid}/pages/1/ocr").status_code, 409
         )
+
+    def test_legacy_v5_database_gains_manual_ocr_column_and_split_edit_works(self):
+        pid = self._make_book(split_spreads=1)
+        # Simulate an existing install whose DB was created before v1.2.15:
+        # schema v5, without the manual_ocr_json column that was mistakenly
+        # placed in the v1 migration tables.
+        legacy = sqlite3.connect(settings.DB_PATH)
+        try:
+            with legacy:
+                legacy.execute("ALTER TABLE pages DROP COLUMN manual_ocr_json")
+                legacy.execute("PRAGMA user_version = 5")
+        finally:
+            legacy.close()
+        db.init_db()
+        with db.connect() as conn:
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(pages)")}
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+        self.assertIn("manual_ocr_json", columns)
+        self.assertGreaterEqual(int(version), 6)
+
+        edit = self.client.post(f"/api/projects/{pid}/pages/1", json={"split": 0.42})
+        self.assertEqual(edit.status_code, 200, edit.text)
+        self.assertAlmostEqual(edit.json()["split"], 0.42, places=3)
+        started = self.client.post(f"/api/projects/{pid}/pages/1/resplit")
+        self.assertEqual(started.status_code, 200)
+        job = self._wait(started.json()["job_id"])
+        self.assertEqual(job["status"], "done", job.get("message"))
+        self.assertEqual(db.get_page(pid, 1)["status"], "preprocessed")
+        self.assertEqual(db.get_page(pid, 2)["status"], "preprocessed")
+
+    def test_page_metadata_keeps_published_ocr_text_after_page_edit(self):
+        pid = self._make_book(split_spreads=0)
+        out = Path(db.get_project(pid)["root_dir"]) / "out"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "book.txt").write_text("Hallo Seite eins", encoding="utf-8")
+        db.update_project(pid, status="done")
+
+        edited = self.client.post(
+            f"/api/projects/{pid}/pages/1", json={"expected_phrases": ["Hallo"]}
+        )
+        self.assertEqual(edited.status_code, 200)
+        self.assertEqual(edited.json()["project_status"], "needs_ocr")
+        meta = self.client.get(f"/api/projects/{pid}/pages/1").json()
+        self.assertEqual(meta["ocr_text"], "Hallo Seite eins")
 
     def test_review_modal_places_feedback_outside_tabs_and_exposes_controls(self):
         resp = self.client.get("/")

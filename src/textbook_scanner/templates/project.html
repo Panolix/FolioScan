@@ -341,7 +341,7 @@
         </p>
       </div>
       <div class="process-head-actions">
-        <span class="pill"><span data-count-included>{{ included_count }}</span><span>included / {{ pages|length }} pages</span></span>
+        <span class="pill"><span class="tabular count-slot" style="min-width: {{ (pages|length)|string|length }}ch" data-count-included>{{ included_count }}</span><span>included / {{ pages|length }} pages</span></span>
         <span id="job-status" class="badge badge-{{ job_state }}{% if not job %} hidden{% endif %}">{{ 'Ready' if job_state == 'done' else job_state }}</span>
         {% if pages and not is_running and not setup_open %}
           <button class="btn btn-primary" type="button" data-job-kind="process" data-project-id="{{ project['id'] }}">
@@ -500,7 +500,7 @@
     {% if pages %}
       <div class="page-filter" role="group" aria-label="Page filter">
         <button class="chip is-selected" data-page-filter="all" aria-pressed="true" type="button">All pages</button>
-        <button class="chip" data-page-filter="flagged" aria-pressed="false" type="button">Flagged (<span class="tabular" data-count-flagged>{{ flagged_count }}</span>)</button>
+        <button class="chip" data-page-filter="flagged" aria-pressed="false" type="button">Flagged (<span class="tabular count-slot" style="min-width: {{ (pages|length)|string|length }}ch" data-count-flagged>{{ flagged_count }}</span>)</button>
         <button id="approve-all-btn" class="btn btn-sm btn-accent-soft page-filter-end{% if not flagged_count %} hidden{% endif %}" type="button" data-approve-all="{{ project['id'] }}">Approve all flagged</button>
       </div>
       <p id="filter-empty" class="hint hidden" role="status">No unresolved flagged pages.</p>

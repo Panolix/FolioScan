@@ -158,7 +158,9 @@ def page_metadata(project_id: int, page_no: int):
     splits = parse_json(project["split_overrides"], {})
     split_pos = (
         splits.get(page["original_hash"])
-        if isinstance(splits, dict) and page["original_hash"] and page["side"] != "single"
+        if isinstance(splits, dict)
+        and page["original_hash"]
+        and page["side"] != "single"
         else None
     )
     if not isinstance(split_pos, (int, float)) or isinstance(split_pos, bool):
@@ -179,9 +181,7 @@ def page_metadata(project_id: int, page_no: int):
     if not isinstance(manual_ocr, dict):
         manual_ocr = None
     else:
-        manual_flags = [
-            f for f in (page["flags"] or "").split(",") if f.strip()
-        ]
+        manual_flags = [f for f in (page["flags"] or "").split(",") if f.strip()]
         manual_ocr = {
             **manual_ocr,
             "fresh": bool(
@@ -197,7 +197,7 @@ def page_metadata(project_id: int, page_no: int):
     txt_path = out_dir / "book.txt"
     if manual_ocr and manual_ocr.get("fresh"):
         ocr_text = str(manual_ocr.get("text") or "").strip()[:16000]
-    elif not page["excluded"] and project["status"] == "done":
+    elif not page["excluded"]:
         included = output_pages(project, db.list_pages(project_id))
         idx = next(
             (i for i, item in enumerate(included) if item["page_no"] == page_no),
@@ -207,7 +207,7 @@ def page_metadata(project_id: int, page_no: int):
             text_pages = _read_sidecar_pages(txt_path)
             if text_pages is not None and len(text_pages) == len(included):
                 ocr_text = text_pages[idx].strip()[:16000]
-            elif pdf_path.is_file():
+            elif project["status"] == "done" and pdf_path.is_file():
                 try:
                     reader = PdfReader(pdf_path)
                     if idx < len(reader.pages):
@@ -479,9 +479,7 @@ def start_page_resplit(project_id: int, page_no: int):
 
 
 @router.post("/api/projects/{project_id}/pages/{page_no}/ocr")
-def start_page_ocr(
-    project_id: int, page_no: int, body: PageOcrRequest | None = None
-):
+def start_page_ocr(project_id: int, page_no: int, body: PageOcrRequest | None = None):
     project = db.get_project(project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")

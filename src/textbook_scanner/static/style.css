@@ -81,6 +81,8 @@ code {
 ::-webkit-scrollbar-track { background: transparent; }
 
 .tabular { font-variant-numeric: tabular-nums; }
+/* Fixed digit slot so live counts crossing 9 → 10 never resize pills/chips. */
+.count-slot { display: inline-block; text-align: right; }
 
 h1, h2, h3 { margin: 0; line-height: 1.25; }
 h1 { font-size: 1.5rem; letter-spacing: -.025em; font-weight: 700; }
@@ -1425,6 +1427,9 @@ textarea:focus-visible { outline: none; border-color: var(--accent); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .is-cancelled .progress-track { display: none; }
 .badge-cancelled { color: var(--warn); }
+/* Job state labels ("Queued" → "Running" → "Ready") vary in width; a fixed
+   badge keeps the included-pages pill beside it from sliding around. */
+#job-status { min-width: 112px; justify-content: center; }
 .review-inspector {
   min-width: 0;
   min-height: 0;

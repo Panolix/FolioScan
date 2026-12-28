@@ -54,6 +54,22 @@
     return 0;
   }
 
+  function rotationLabel(degrees) {
+    const deg = ((Number(degrees) || 0) % 360 + 360) % 360;
+    if (deg === 90) return '90° ↻';
+    if (deg === 180) return '180°';
+    if (deg === 270) return '90° ↺';
+    return '0°';
+  }
+
+  function rotationTitle(degrees) {
+    const deg = ((Number(degrees) || 0) % 360 + 360) % 360;
+    if (deg === 90) return '90° clockwise';
+    if (deg === 180) return '180°';
+    if (deg === 270) return '90° counter-clockwise';
+    return '0°';
+  }
+
   function applyPreviewRotation() {
     if (!image || !currentData) return;
     const isWork = !sourceSelect || sourceSelect.value === 'work';
@@ -248,7 +264,7 @@
       }
     }
     if (splitOverlay) {
-      const showSplit = Boolean(splitDetails?.open && currentData && currentData.side !== 'single');
+      const showSplit = Boolean(splitDetails?.open && currentData && currentData.side !== 'single' && sourceSelect?.value === 'camera');
       splitOverlay.classList.toggle('hidden', !showSplit);
       if (showSplit) {
         const pos = Math.max(5, Math.min(95, Number(document.getElementById('split-position')?.value || 50)));
@@ -420,11 +436,12 @@
     });
     const rotBadge = document.getElementById('rotation-badge');
     if (rotBadge) {
-      const rot = Number(data.rotation || 0);
+      const rot = ((Number(data.rotation || 0) % 360) + 360) % 360;
       const pending = data.flags?.includes('manual_pending');
       rotBadge.classList.toggle('hidden', rot === 0 && !pending);
       rotBadge.className = `badge${rot === 0 && !pending ? ' hidden' : ''}${pending ? ' badge-needs_preprocess' : ''}`;
-      rotBadge.textContent = pending ? `${rot}° (updating…)` : `${rot}°`;
+      rotBadge.textContent = pending ? `${rotationLabel(rot)} (updating…)` : rotationLabel(rot);
+      rotBadge.title = `Page rotated ${rotationTitle(rot)} from its rectified orientation`;
     }
     const splitInput = document.getElementById('split-position');
     if (splitInput) {
@@ -478,6 +495,12 @@
     reviewButtons();
   }
 
+  function defaultFeedback() {
+    if (busy) return 'A job is running; previews are read-only until it finishes.';
+    if (pageJobActive) return 'Finishing the previous page update…';
+    return 'Corrections update this page right away. Original photos stay safe.';
+  }
+
   async function runPageJob(endpoint, card, pageNo, options = {}, {label = 'Updating page…', refreshAllSiblings = false, showWork = false, doneMessage = 'Page updated. Approve when ready, or rebuild the PDF when finished reviewing.'} = {}) {
     if (pageJobTimer) { window.clearTimeout(pageJobTimer); pageJobTimer = null; }
     pageJobActive = true;
@@ -496,7 +519,7 @@
       const poll = async () => {
         try {
           const job = await responseJSON(await fetch(`/api/jobs/${jobId}`, {cache: 'no-store'}));
-          if (token === viewToken && modal?.open && job.message && feedback) {
+          if (modal?.open && currentCard === card && job.message && feedback) {
             feedback.textContent = job.message;
           }
           if (['done', 'error', 'cancelled'].includes(job.status)) {
@@ -519,13 +542,15 @@
               }
               showStaleOutput();
               filterPages();
-              if (token === viewToken && modal?.open) {
+              if (modal?.open && currentCard === card) {
                 if (showWork && sourceSelect && fresh.status === 'preprocessed') sourceSelect.value = 'work';
                 fillInspector(fresh);
                 setSource();
                 feedback.textContent = doneMessage;
+              } else if (modal?.open && currentData && token !== viewToken && feedback) {
+                feedback.textContent = defaultFeedback();
               }
-            } else if (token === viewToken && modal?.open) {
+            } else if (modal?.open && currentCard === card) {
               feedback.textContent = job.message || 'Page update failed. The previous image was kept.';
             }
             reviewButtons();
@@ -535,7 +560,7 @@
         } catch (err) {
           pageJobActive = false;
           spinner?.classList.add('hidden');
-          if (token === viewToken && modal?.open) feedback.textContent = err.message;
+          if (modal?.open && currentCard === card && feedback) feedback.textContent = err.message;
           reviewButtons();
         }
       };
@@ -543,7 +568,7 @@
     } catch (err) {
       pageJobActive = false;
       spinner?.classList.add('hidden');
-      if (token === viewToken && modal?.open) feedback.textContent = err.message;
+      if (modal?.open && currentCard === card && feedback) feedback.textContent = err.message;
       reviewButtons();
     }
   }
@@ -561,21 +586,30 @@
         target.card,
         target.pageNo,
         {},
-        {label: `Updating page ${target.pageNo}…`},
+        {label: `Updating page ${target.pageNo}…`, showWork: true},
       );
     };
     if (delayMs > 0) rotateTimer = window.setTimeout(trigger, delayMs);
     else trigger();
   }
 
+  function flushPendingRotation() {
+    if (!(rotateTimer && pendingRotateTarget)) return;
+    window.clearTimeout(rotateTimer);
+    rotateTimer = null;
+    const prev = pendingRotateTarget;
+    pendingRotateTarget = null;
+    runPageJob(
+      `/api/projects/${prev.card.dataset.projectId}/pages/${prev.pageNo}/reprocess`,
+      prev.card,
+      prev.pageNo,
+      {},
+      {label: `Updating page ${prev.pageNo}…`, showWork: true},
+    );
+  }
+
   async function openCard(card) {
-    if (rotateTimer && pendingRotateTarget) {
-      window.clearTimeout(rotateTimer);
-      const prev = pendingRotateTarget;
-      pendingRotateTarget = null;
-      rotateTimer = null;
-      fetch(`/api/projects/${prev.card.dataset.projectId}/pages/${prev.pageNo}/reprocess`, {method: 'POST'}).catch(() => {});
-    }
+    flushPendingRotation();
     const token = ++viewToken;
     if (!modal.open) {
       returnFocus = document.activeElement;
@@ -586,6 +620,7 @@
     currentData = null;
     compareSavedSource = null;
     compareHoldBtn?.classList.remove('compare-active');
+    [cropDetails, splitDetails, quadDetails].forEach(details => { if (details) details.open = false; });
     document.getElementById('preview-title').textContent = card.dataset.title;
     feedback.textContent = 'Loading page details…';
     reason.textContent = '';
@@ -606,15 +641,12 @@
       const data = await responseJSON(await fetch(`/api/projects/${card.dataset.projectId}/pages/${card.dataset.pageNo}`, {cache: 'no-store'}));
       if (token !== viewToken || !modal.open) return;
       fillInspector(data);
-      if (data.status !== 'preprocessed') sourceSelect.value = 'source';
-      else if (data.ocr_check?.used_before_curl && data.images.before) sourceSelect.value = 'before';
-      if (quadDetails?.open && data.images.camera) sourceSelect.value = 'camera';
-      else if (splitDetails?.open && data.side !== 'single' && data.images.camera) sourceSelect.value = 'camera';
-      else if (cropDetails?.open) sourceSelect.value = 'source';
+      // Always open on the processed image: cropping, corner or split
+      // details left open from a previous page must not replace the edited
+      // result with the unedited source/camera image.
+      sourceSelect.value = 'work';
       setSource();
-      feedback.textContent = busy
-        ? 'A job is running; previews are read-only until it finishes.'
-        : 'Corrections update this page right away. Original photos stay safe.';
+      feedback.textContent = defaultFeedback();
     } catch (error) {
       if (token === viewToken) feedback.textContent = error.message;
     }
@@ -622,13 +654,7 @@
 
   function closePreview() {
     if (!modal?.open) return;
-    if (rotateTimer && pendingRotateTarget) {
-      window.clearTimeout(rotateTimer);
-      const prev = pendingRotateTarget;
-      pendingRotateTarget = null;
-      rotateTimer = null;
-      fetch(`/api/projects/${prev.card.dataset.projectId}/pages/${prev.pageNo}/reprocess`, {method: 'POST'}).catch(() => {});
-    }
+    flushPendingRotation();
     ++viewToken;
     smoothCloseDialog(modal, () => {
       stage.replaceChildren();
@@ -724,6 +750,13 @@
     const token = viewToken;
     changing = true;
     reviewButtons();
+    const pendingMessages = {
+      rotate: 'Saving rotation…', 'rotate-ccw': 'Saving rotation…', 'rotate-180': 'Saving rotation…',
+      crop: 'Saving crop…', quad: 'Saving corners…', 'quad-reset': 'Resetting corners…',
+      split: 'Saving split position…', curl: 'Saving curl setting…', reset: 'Resetting page edits…',
+      phrases: 'Saving phrases…', approve: 'Saving approval…', exclude: 'Saving…',
+    };
+    if (pendingMessages[action] && feedback) feedback.textContent = pendingMessages[action];
     try {
       const data = await responseJSON(await fetch(`/api/projects/${projectId}/pages/${pageNo}`, {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
@@ -742,7 +775,9 @@
         const isRotate = action === 'rotate' || action === 'rotate-ccw' || action === 'rotate-180';
         const isReprocess = ['crop', 'quad', 'quad-reset', 'curl', 'reset'].includes(action);
         if (isRotate) {
-          feedback.textContent = `Queued rotation ${data.rotation}°. Updating page…`;
+          if (sourceSelect) sourceSelect.value = 'work';
+          setSource();
+          feedback.textContent = `Queued rotation ${rotationLabel(data.rotation)}. Updating page…`;
           schedulePageReprocess(card, pageNo, 450);
         } else if (isReprocess) {
           changing = false;

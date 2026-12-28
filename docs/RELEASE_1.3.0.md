@@ -1,4 +1,4 @@
-# Textbook Scanner 1.2.17
+# Textbook Scanner 1.3.0
 
 Suite audit verification improvements across pipeline geometry, OCR safety, GPU handling, provenance, QA, and shared DE/EN text-cleaning regression fixtures:
 

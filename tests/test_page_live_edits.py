@@ -225,6 +225,16 @@ class PageLiveEditsTests(unittest.TestCase):
         meta = self.client.get(f"/api/projects/{pid}/pages/1").json()
         self.assertEqual(meta["ocr_text"], "Hallo Seite eins")
 
+    def test_page_filter_counts_reserve_width_without_inner_gaps(self):
+        pid = self._make_book(split_spreads=0)
+        html = self.client.get(f"/projects/{pid}").text
+        self.assertIn('class="count-stack"', html)
+        self.assertIn('class="count-ghost"', html)
+        self.assertNotIn("count-slot", html)
+        self.assertNotIn('ch" data-count-', html)
+        self.assertIn("data-count-flagged>", html)
+        self.assertIn("data-count-included>", html)
+
     def test_review_modal_places_feedback_outside_tabs_and_exposes_controls(self):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)

@@ -367,17 +367,18 @@ def configure_rapidocr_directml() -> None:
             return
         from rapidocr.inference_engine.onnxruntime.main import OrtInferSession
 
-        if getattr(OrtInferSession, "_textbook_scanner_dml_tuned", False):
-            return
-        original_init_opts = OrtInferSession._init_sess_opts
+        with _EXECUTION_LOCK:
+            if getattr(OrtInferSession, "_textbook_scanner_dml_tuned", False):
+                return
+            original_init_opts = OrtInferSession._init_sess_opts
 
-        def tuned_init_sess_opts(cfg):
-            sess_opt = original_init_opts(cfg)
-            sess_opt.enable_mem_pattern = False
-            return sess_opt
+            def tuned_init_sess_opts(cfg):
+                sess_opt = original_init_opts(cfg)
+                sess_opt.enable_mem_pattern = False
+                return sess_opt
 
-        OrtInferSession._init_sess_opts = staticmethod(tuned_init_sess_opts)
-        OrtInferSession._textbook_scanner_dml_tuned = True
+            OrtInferSession._init_sess_opts = staticmethod(tuned_init_sess_opts)
+            OrtInferSession._textbook_scanner_dml_tuned = True
     except Exception:
         # Tuning must never prevent an engine from starting.
         pass

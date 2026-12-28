@@ -100,7 +100,7 @@ def apply_flatfield(
     ratio[weight_blur < 0.1] = 1.0
     corrected = page.astype(np.float32) * ratio
     blended = page.astype(np.float32) * (1.0 - strength) + corrected * strength
-    return np.clip(blended, 0, 255).astype(np.uint8)
+    return np.clip(_soft_highlight_shoulder(blended), 0, 255).astype(np.uint8)
 
 
 def auto_white_balance(image: np.ndarray) -> np.ndarray:
@@ -240,7 +240,13 @@ def level_page_lighting(
             mask = paper[y0:y1, x0:x1]
             if int(mask.sum()) >= 12:
                 pts = small[y0:y1, x0:x1][mask]
-                grid_rgb[iy, ix] = np.percentile(pts, 88, axis=0)
+                n = pts.shape[0]
+                pos = 0.88 * (n - 1)
+                lo = int(pos)
+                hi = min(n - 1, lo + 1)
+                frac = pos - lo
+                part = np.partition(pts, (lo, hi), axis=0)
+                grid_rgb[iy, ix] = part[lo] * (1.0 - frac) + part[hi] * frac
                 grid_w[iy, ix] = 1.0
 
     if int(grid_w.sum()) == 0:
@@ -407,7 +413,7 @@ def deskew(image: np.ndarray) -> tuple[np.ndarray, float]:
     ink = keep[labels].astype(np.uint8) * 255
     if int(ink.sum()) < 255 * 200:
         return image, 0.0
-    ink_f = ink.astype(np.float32) / 255.0
+    ink_f = ink.astype(np.uint8)
     center = (gw / 2.0, gh / 2.0)
 
     def projection_sharpness(angle: float) -> float:
@@ -415,7 +421,7 @@ def deskew(image: np.ndarray) -> tuple[np.ndarray, float]:
         rotated = cv2.warpAffine(
             ink_f, matrix, (gw, gh), flags=cv2.INTER_LINEAR, borderValue=0
         )
-        return float(np.var(rotated.sum(axis=1)))
+        return float(np.var(rotated.sum(axis=1, dtype=np.int64)))
 
     coarse_scale = min(1.0, 700.0 / max(gh, gw))
     if coarse_scale < 0.99:
@@ -908,6 +914,9 @@ def _preprocess_one_page(
         # diffuse illumination and compresses highlights above 232, which would
         # crush the surviving contrast and erase the specular brightness bump.
         glare_plan = detect_glare_plan(image)
+        glare_bbox_norm = (
+            glare_plan.get("glare_bbox_norm") if glare_plan is not None else None
+        )
         if glare_plan is not None:
             if glare_plan.get("has_clipped"):
                 flags.append("glare_clipped")
@@ -940,6 +949,7 @@ def _preprocess_one_page(
                 logs.append(f"Page {page_no}: enhanced lifted ink contrast")
         before_dewarp = work_path.with_name(work_path.stem + "_before_dewarp.jpg")
         report_path = work_path.with_suffix(".dewarp.json")
+        glare_meta_path = work_path.with_suffix(".glare.json")
         report = {
             "status": "disabled",
             "reason": "disabled_in_settings",
@@ -1117,6 +1127,7 @@ def _preprocess_one_page(
                             if "glare_reduced" in flags:
                                 retone_plan = detect_glare_plan(corrected)
                                 if retone_plan is not None:
+                                    glare_bbox_norm = retone_plan.get("glare_bbox_norm")
                                     corrected = deveil_linear_rgb(
                                         corrected, retone_plan
                                     )
@@ -1220,6 +1231,10 @@ def _preprocess_one_page(
 
         checkpoint(ctx)
         save_jpeg(image, work_path, dpi_meta)
+        if glare_bbox_norm is not None:
+            write_json(glare_meta_path, {"glare_bbox_norm": glare_bbox_norm})
+        else:
+            glare_meta_path.unlink(missing_ok=True)
         thumb_path = thumb_dir / work_path.name
         make_thumb_from_image(
             Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB)), thumb_path

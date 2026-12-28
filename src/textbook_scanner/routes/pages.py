@@ -179,10 +179,16 @@ def page_metadata(project_id: int, page_no: int):
     if not isinstance(manual_ocr, dict):
         manual_ocr = None
     else:
+        manual_flags = [
+            f for f in (page["flags"] or "").split(",") if f.strip()
+        ]
         manual_ocr = {
             **manual_ocr,
             "fresh": bool(
-                work_hash and manual_ocr.get("work_hash") == work_hash
+                work_hash
+                and manual_ocr.get("work_hash") == work_hash
+                and page["status"] == "preprocessed"
+                and "manual_pending" not in manual_flags
             ),
         }
     ocr_text = ""
@@ -600,9 +606,10 @@ def page_image(project_id: int, page_no: int, kind: str):
 @router.get("/api/projects/{project_id}/pages/{page_no}/dewarp")
 def dewarp_report(project_id: int, page_no: int):
     project = db.get_project(project_id)
-    if project is None or db.get_page(project_id, page_no) is None:
+    page = db.get_page(project_id, page_no)
+    if project is None or page is None:
         raise HTTPException(status_code=404, detail="Page not found")
-    path = dewarp_paths(Path(project["root_dir"]), db.get_page(project_id, page_no))[1]
+    path = dewarp_paths(Path(project["root_dir"]), page)[1]
     if not path.is_file():
         raise HTTPException(status_code=404, detail="No curl correction report")
     data = read_json(path)

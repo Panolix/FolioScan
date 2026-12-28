@@ -191,11 +191,12 @@ def measure_page_quality(
     long_mm = settings.page_long_edge_mm(page_size, width_mm, height_mm)
     effective_dpi = long_px / max(1e-6, long_mm / 25.4)
 
-    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    h, w = gray.shape[:2]
+    # Crop before BGR->GRAY (exact, skips outer margin conversion); resize
+    # AFTER grayscale so INTER_AREA runs on 1 channel instead of 3.
+    h, w = bgr.shape[:2]
     y0, y1 = int(h * 0.1), max(int(h * 0.9), int(h * 0.1) + 1)
     x0, x1 = int(w * 0.1), max(int(w * 0.9), int(w * 0.1) + 1)
-    roi = gray[y0:y1, x0:x1]
+    roi = cv2.cvtColor(bgr[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
     scale = min(1.0, 1600.0 / max(1, max(roi.shape[:2])))
     if scale < 0.99:
         roi = cv2.resize(

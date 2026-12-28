@@ -469,6 +469,17 @@ def detect_glare_plan(image: np.ndarray) -> dict[str, object] | None:
     # Keep the plan at preview resolution; deveil_linear_rgb upsamples on demand
     # only when correction is enabled, saving full-resolution work when glare
     # is merely detected/flagged.
+    glare_bbox_norm: list[float] | None = None
+    nz_mask = np.argwhere(mask > 0.05)
+    if nz_mask.size:
+        my0, mx0 = (int(v) for v in nz_mask.min(axis=0))
+        my1, mx1 = (int(v) + 1 for v in nz_mask.max(axis=0))
+        glare_bbox_norm = [
+            round(mx0 / max(1, pw), 4),
+            round(my0 / max(1, ph), 4),
+            round(mx1 / max(1, pw), 4),
+            round(my1 / max(1, ph), 4),
+        ]
     return {
         "mask": mask.astype(np.float32),
         "v_map": v_map.astype(np.float32),
@@ -481,6 +492,7 @@ def detect_glare_plan(image: np.ndarray) -> dict[str, object] | None:
         "mode": mode,
         "rho_page": rho_page,
         "veil_cells": int(merged.sum()),
+        "glare_bbox_norm": glare_bbox_norm,
     }
 
 
@@ -649,12 +661,12 @@ def normalize_ink_black_guarded(
     h, w = image.shape[:2]
     if min(h, w) < 32:
         return image
-    preview = _preview_size(image, 1100.0)
-    ph, pw = preview.shape[:2]
-    gh, gw = _cell_grid(ph, pw)
-    gate_preview = preview
     if gate_image is not None and gate_image is not image:
         gate_preview = _preview_size(gate_image, 1100.0)
+        preview = None
+    else:
+        gate_preview = _preview_size(image, 1100.0)
+        preview = gate_preview
     gate_gh, gate_gw = _cell_grid(*gate_preview.shape[:2])
     (
         gate_y,
@@ -681,6 +693,11 @@ def normalize_ink_black_guarded(
         return image
     if gate_noise < CONTRAST_NOISE_MIN:
         return image
+
+    if preview is None:
+        preview = _preview_size(image, 1100.0)
+    ph, pw = preview.shape[:2]
+    gh, gw = _cell_grid(ph, pw)
 
     if gate_preview is preview:
         y_prev = gate_y

@@ -697,6 +697,17 @@
       return;
     }
     let payload;
+    const isGeometryEdit = [
+      'rotate', 'rotate-ccw', 'rotate-180', 'crop', 'quad', 'quad-reset', 'reset', 'split'
+    ].includes(action);
+    if (
+      isGeometryEdit &&
+      currentData.manual_ocr &&
+      currentData.manual_ocr.fresh &&
+      !window.confirm('This page has fresh per-page OCR text. Changing its geometry will mark that OCR outdated until you re-run OCR or rebuild. Continue?')
+    ) {
+      return;
+    }
     if (action === 'approve') payload = {approved: true};
     if (action === 'rotate') payload = {rotation: (currentData.rotation + 90) % 360};
     if (action === 'rotate-ccw') payload = {rotation: (currentData.rotation + 270) % 360};

@@ -84,11 +84,20 @@ class AuditV2FixesTests(unittest.TestCase):
         self.assertEqual(shifted["page_no"], 2)
         self.assertEqual(shifted["manual_ocr_json"], payload)
 
-        # Changing the photo content for page_02 discards stale manual_ocr_json.
+        # Changing page_02 content on a normal re-import keeps the original
+        # page + manual OCR intact and appends the new photo as page_02__2.jpg.
         self._make_photo(camera / "page_02.jpg", color=(210, 220, 210))
         import_images(pid, self.ctx)
         pages_after = db.list_pages(pid)
-        changed = next(p for p in pages_after if p["source_name"] == "page_02.jpg")
+        original = next(p for p in pages_after if p["source_name"] == "page_02.jpg")
+        disambiguated = next(p for p in pages_after if p["source_name"] == "page_02__2.jpg")
+        self.assertEqual(original["manual_ocr_json"], payload)
+        self.assertEqual(disambiguated["manual_ocr_json"], "")
+
+        # Explicit replace_source=True replaces page_02 and discards stale manual_ocr_json.
+        import_images(pid, self.ctx, replace_source=True)
+        pages_replaced = db.list_pages(pid)
+        changed = next(p for p in pages_replaced if p["source_name"] == "page_02.jpg")
         self.assertEqual(changed["manual_ocr_json"], "")
 
     def test_per_page_job_kinds_reject_second_page_instead_of_silently_dropping(self):

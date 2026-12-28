@@ -72,9 +72,6 @@ def detect_straight_chains(
     )
     if lines is None:
         return []
-    ey, ex = np.nonzero(edges)
-    ex = ex.astype(np.float64)
-    ey = ey.astype(np.float64)
     chains: list[dict] = []
     for seg in np.asarray(lines).reshape(-1, 4):
         x1, y1, x2, y2 = (float(v) for v in seg)
@@ -89,16 +86,17 @@ def detect_straight_chains(
         if float(inside_img.mean()) < 0.8:
             continue
         bbox = 3.0
-        sel = (
-            (ex >= min(x1, x2) - bbox)
-            & (ex <= max(x1, x2) + bbox)
-            & (ey >= min(y1, y2) - bbox)
-            & (ey <= max(y1, y2) + bbox)
-        )
-        if int(sel.sum()) < length * 0.6:
+        rx0 = max(0, int(math.ceil(min(x1, x2) - bbox)))
+        rx1 = min(w, int(math.floor(max(x1, x2) + bbox)) + 1)
+        ry0 = max(0, int(math.ceil(min(y1, y2) - bbox)))
+        ry1 = min(h, int(math.floor(max(y1, y2) + bbox)) + 1)
+        if rx1 <= rx0 or ry1 <= ry0:
             continue
-        px = ex[sel] - x1
-        py = ey[sel] - y1
+        sy, sx = np.nonzero(edges[ry0:ry1, rx0:rx1])
+        if sx.size < length * 0.6:
+            continue
+        px = (sx.astype(np.float64) + rx0) - x1
+        py = (sy.astype(np.float64) + ry0) - y1
         t = px * dx + py * dy
         d = px * nx + py * ny
         near = (t >= 0) & (t <= length) & (np.abs(d) <= 1.8)

@@ -28,6 +28,7 @@ from ..provenance import (
     dewarp_paths,
     export_file_stamp,
     file_hash,
+    file_hash_cached,
     fingerprint,
     ocr_comparison_key,
     output_pages,
@@ -48,7 +49,7 @@ from ..qa import (
     split_sidecar_pages,
 )
 from ..versions import model_identity, runtime_versions
-from .build_pdf import write_image_pdf
+from .build_pdf import write_image_pdf, write_lore_sidecar
 
 
 def _ensure_tessdata() -> None:
@@ -528,17 +529,17 @@ def _extract_pdf_bookmarks(
     # AND sit in the top/bottom margin. Recurring body headings such as
     # "Übungen" or "Zusammenfassung" stay valid bookmarks.
     bookmarks: list[tuple[int, int, str]] = []
-    last_key: tuple[int, str] | None = None
+    seen_keys: set[tuple[int, str]] = set()
     for page_idx, level, title, in_margin in raw_candidates:
         if len(page_hits.get(title.casefold(), ())) >= 3:
             # Legacy structured files without bbox metadata keep the old guard.
             if in_margin is None or in_margin:
                 continue
         key = (page_idx, title)
-        if key == last_key:
+        if key in seen_keys:
             continue
         bookmarks.append((page_idx, level, title))
-        last_key = key
+        seen_keys.add(key)
     return bookmarks
 
 
@@ -891,7 +892,7 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
             or not Path(page["source_path"]).is_file()
             or page["prep_revision"]
             != prep_key(project, page, calibration_hash=calibration_hash)
-            or page["work_hash"] != file_hash(Path(page["work_path"]))
+            or page["work_hash"] != file_hash_cached(Path(page["work_path"]))
         ):
             raise RuntimeError(
                 "Processed pages are stale or incomplete. Run Process book before OCR"
@@ -899,7 +900,7 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
     if (
         not pages
         or project["pdf_revision"] != pdf_key(project, pages)
-        or file_hash(raw_pdf) != project["raw_hash"]
+        or file_hash_cached(raw_pdf) != project["raw_hash"]
     ):
         raise RuntimeError("Image-only PDF is stale. Run Process book before OCR")
 
@@ -931,6 +932,16 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
     )
     if pdf_cache_valid and _ocr_companions_valid(project, pages, revision, export_md):
         checkpoint(ctx)
+        if not output_pdf.with_suffix(".lore-sidecar.json").is_file():
+            cached_report = read_json(root / "out/report.json", {})
+            cached_warnings = {
+                int(entry["page_no"]): str(entry["warning"])
+                for entry in (cached_report.get("pages") or [])
+                if isinstance(entry, dict) and entry.get("warning")
+            }
+            write_lore_sidecar(
+                output_pdf, project, pages, ocr_warnings=cached_warnings
+            )
         db.update_project(
             project_id,
             status="done",
@@ -1103,6 +1114,19 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
             raise
     sidecar = root / "out/book.txt"
     md_out = root / "out/book.md"
+    ocr_warnings = {
+        int(check["page_no"]): str(check["warning"])
+        for check in checks
+        if check.get("warning")
+    }
+    ocr_confidences = _page_structured_confidences(pages, structured_pages)
+    write_lore_sidecar(
+        output_pdf,
+        project,
+        pages,
+        ocr_confidences=ocr_confidences,
+        ocr_warnings=ocr_warnings,
+    )
     db.update_project(
         project_id,
         output_pdf=str(output_pdf),
@@ -1115,6 +1139,22 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
     save_manifest_safe(project_id, ctx.log)
     _export_finished_pdf(project, output_pdf, ctx)
     ctx.progress(100, f"Searchable PDF written: {output_pdf}")
+
+
+def _page_structured_confidences(
+    pages, structured_pages: list[list[dict]]
+) -> dict[int, float]:
+    out: dict[int, float] = {}
+    for page, items in zip(pages, structured_pages):
+        values = [
+            float(item["confidence"])
+            for item in items
+            if isinstance(item, dict)
+            and isinstance(item.get("confidence"), (int, float))
+        ]
+        if values:
+            out[int(page["page_no"])] = round(sum(values) / len(values), 4)
+    return out
 
 
 def _mean_structured_confidence(structured_dir: Path) -> float | None:

@@ -168,7 +168,11 @@ def _rapid_score(engine, sample: np.ndarray, angle: int) -> tuple[float, int, fl
     return mean_conf * (total_chars**0.5), total_chars, mean_conf
 
 
-def _rapid_detect_rotation(image: np.ndarray) -> tuple[int, str] | None:
+def _rapid_detect_rotation(
+    image: np.ndarray,
+    *,
+    precomputed: dict[int, tuple[float, int, float]] | None = None,
+) -> tuple[int, str] | None:
     engine = _get_rapid_orient_engine()
     if engine is None:
         return None
@@ -195,7 +199,22 @@ def _rapid_detect_rotation(image: np.ndarray) -> tuple[int, str] | None:
             candidates = (90, 270)
         else:
             candidates = (0, 90, 180, 270)
-        scores = {angle: _rapid_score(engine, sample, angle) for angle in candidates}
+        scores: dict[int, tuple[float, int, float]] = {}
+        if precomputed:
+            for angle in candidates:
+                if angle in precomputed:
+                    scores[angle] = precomputed[angle]
+        # Short-circuit 180° inference when 0° is unmistakably upright
+        # (verified on real PDFs + 1200x1600 + symmetric-digit inputs).
+        if candidates == (0, 180):
+            if 0 not in scores:
+                scores[0] = _rapid_score(engine, sample, 0)
+            _, zero_chars, zero_conf = scores[0]
+            if zero_chars >= 30 and zero_conf >= 0.88:
+                return 0, "checked"
+        for angle in candidates:
+            if angle not in scores:
+                scores[angle] = _rapid_score(engine, sample, angle)
         best_angle, (best_score, best_chars, best_conf) = max(
             scores.items(), key=lambda kv: kv[1][0]
         )
@@ -304,12 +323,19 @@ def quick_verify_rotation(
     engine = _get_rapid_orient_engine()
     if engine is not None:
         sample = _downscaled(image, 1600)
+        precomputed: dict[int, tuple[float, int, float]] = {}
         try:
-            _, chars, mean_conf = _rapid_score(engine, sample, int(expected_angle))
+            score_tuple = _rapid_score(engine, sample, int(expected_angle))
+            precomputed[int(expected_angle)] = score_tuple
+            _, chars, mean_conf = score_tuple
             if chars >= 30 and mean_conf >= 0.85:
                 return {"angle": int(expected_angle), "status": "checked"}
         except Exception:
             pass
+        rapid_decision = _rapid_detect_rotation(sample, precomputed=precomputed)
+        if rapid_decision is not None:
+            angle, status = rapid_decision
+            return {"angle": angle, "status": status}
         res = detect_rotation(sample, detailed=True, language=language)
         return (
             res if isinstance(res, dict) else {"angle": int(res), "status": "checked"}

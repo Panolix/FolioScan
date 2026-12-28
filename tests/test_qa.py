@@ -65,6 +65,23 @@ class QualityTests(unittest.TestCase):
             ("EU-\nweit", "EU-weit"),
             ("well-\nknown", "well-known"),
             ("Eu-\n\f\nropa", "Eu-\n\f\nropa"),
+            ("Vor- statt Nachteile", "Vor- statt Nachteile"),
+            ("Auf- statt Abbau", "Auf- statt Abbau"),
+            ("mit- ohne Risiko", "mit- ohne Risiko"),
+            ("vor- aber nicht nach", "vor- aber nicht nach"),
+            ("pro- gegen", "pro- gegen"),
+            ("Ein- beziehungsweise Zweifamilienhaus", "Ein- beziehungsweise Zweifamilienhaus"),
+            ("ent-\ngegen", "entgegen"),
+            ("da-\ngegen", "dagegen"),
+            ("da-\nfür", "dafür"),
+            ("Werk-\nstatt", "Werkstatt"),
+            ("an-\nstatt", "anstatt"),
+            ("da-\nmit", "damit"),
+            ("Per-\nmit", "Permit"),
+            ("ab-\nsondern", "absondern"),
+            ("Inh-\naber", "Inhaber"),
+            ("x \u2212 y = \u22125", "x \u2212 y = \u22125"),
+            ("Temp\u2212\neratur", "Temperatur"),
         ]
         for raw, expected in dehyp_cases:
             with self.subTest(raw=raw):
@@ -81,3 +98,15 @@ class QualityTests(unittest.TestCase):
             fix_ocr_pipe_pronoun("Frühstück ['fʁyːʃtʏk] | have breakfast"),
             "Frühstück ['fʁyːʃtʏk] | have breakfast",
         )
+
+    def test_canonical_textclean_fixture(self):
+        import json
+        from pathlib import Path
+
+        fixture = Path(__file__).parent / "fixtures" / "textclean_cases.json"
+        data = json.loads(fixture.read_text(encoding="utf-8"))
+        for case in data["cases"]:
+            with self.subTest(case=case["name"]):
+                self.assertEqual(
+                    dehyphenate_text(case["input"]), case["expected_dehyp"]
+                )

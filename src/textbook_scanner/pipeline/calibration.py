@@ -187,7 +187,9 @@ def check_reference(
         )
     else:
         with Image.open(source) as photo:
-            width, height = ImageOps.exif_transpose(photo).size
+            width, height = photo.size
+            if photo.getexif().get(274) in {5, 6, 7, 8}:
+                width, height = height, width
         geometry = None
     ref_h, ref_w = reference.shape[:2]
     if abs((ref_w / ref_h) / (width / height) - 1) > 0.01:

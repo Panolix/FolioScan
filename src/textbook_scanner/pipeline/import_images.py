@@ -401,15 +401,67 @@ def import_images(
     if available:
         if archived_by_name and not replace_source:
             live_by_name = {p.name: p for p in live_candidates}
+            used_names = {item["name"] for item in archived_catalog} | set(live_by_name)
+            known_hashes = {item["sha256"] for item in archived_catalog}
             candidates = []
             names = {}
+            reused_captures: list[tuple[Path, str]] = []
+
+            def _next_disambiguated_name(original_name: str) -> str:
+                stem = Path(original_name).stem
+                suffix = Path(original_name).suffix
+                counter = 2
+                while True:
+                    candidate_name = f"{stem}__{counter}{suffix}"
+                    if candidate_name not in used_names:
+                        used_names.add(candidate_name)
+                        return candidate_name
+                    counter += 1
+
             for item in archived_catalog:
                 name = item["name"]
                 live = live_by_name.get(name)
                 if live is not None:
-                    candidates.append(live)
-                    names[str(live)] = name
-                    expected_live_hashes[live] = (item["sha256"], name)
+                    live_sha = file_hash(live)
+                    verified_originals[live] = live_sha
+                    if live_sha == item["sha256"]:
+                        candidates.append(live)
+                        names[str(live)] = name
+                        expected_live_hashes[live] = (item["sha256"], name)
+                        continue
+                    # Reused camera filename (e.g. SD card counter reset): keep
+                    # the archived page and its manual edits intact, and import
+                    # the new capture under a disambiguated name unless its
+                    # content is already in the book.
+                    archived_path = book / item["path"]
+                    if not archived_path.is_file():
+                        raise RuntimeError(
+                            f"Archived camera original is missing: {name}. Restore it from a backup"
+                        )
+                    digest = file_hash(archived_path)
+                    if digest != item["sha256"]:
+                        raise RuntimeError(
+                            "An archived camera original has changed; restore it from backup"
+                        )
+                    candidates.append(archived_path)
+                    names[str(archived_path)] = name
+                    verified_originals[archived_path] = digest
+                    if (
+                        live_sha != project["flatfield_hash"]
+                        and live_sha not in known_hashes
+                    ):
+                        alt_name = _next_disambiguated_name(name)
+                        reused_captures.append((live, alt_name))
+                        known_hashes.add(live_sha)
+                        ctx.log(
+                            f"{name}: source file content changed since it was archived; "
+                            f"keeping the existing page and importing the new capture as {alt_name}"
+                        )
+                    else:
+                        ctx.log(
+                            f"{name}: source file content changed since it was archived; "
+                            "keeping the existing page (new content is already archived)"
+                        )
                     continue
                 archived_path = book / item["path"]
                 if not archived_path.is_file():
@@ -431,6 +483,10 @@ def import_images(
                     candidates.append(live)
                     names[str(live)] = live.name
                     new_names.append(live.name)
+            for live, alt_name in reused_captures:
+                candidates.append(live)
+                names[str(live)] = alt_name
+                new_names.append(alt_name)
             if new_names:
                 ctx.log(
                     f"Adding {len(new_names)} new camera capture(s) to the archived book"

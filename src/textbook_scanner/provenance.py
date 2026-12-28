@@ -267,7 +267,9 @@ def reference_path(project, pages) -> Path | None:
 
 def reference_hash(reference: Path | None) -> str | None:
     return (
-        file_hash(reference) if reference is not None and reference.is_file() else None
+        file_hash_cached(reference)
+        if reference is not None and reference.is_file()
+        else None
     )
 
 
@@ -302,8 +304,8 @@ def prep_key(project, page, *, calibration_hash=...) -> str:
             "pipeline": 3,
             "runtime": runtime_versions(),
             "models": model_identity(),
-            "source": file_hash(source),
-            "geometry": file_hash(geometry) if geometry.is_file() else "legacy",
+            "source": file_hash_cached(source),
+            "geometry": file_hash_cached(geometry) if geometry.is_file() else "legacy",
             "import": import_config(project),
             "settings": processing,
             "guard_language": project["ocr_language"] if use_curl else None,

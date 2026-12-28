@@ -478,8 +478,13 @@ def _gutter(image: np.ndarray, profiles: dict):
     rows = rows[(rows >= profiles["h"] * 0.12) & (rows <= profiles["h"] * 0.88)]
     if len(rows) >= 50:
         middle_fold = (centre, centre, centre)
-        left_offset = _white_offset(image, profiles, "left", middle_fold)
-        right_offset = _white_offset(image, profiles, "right", middle_fold)
+        value_plane = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[..., 2]
+        left_offset = _white_offset(
+            image, profiles, "left", middle_fold, value_plane=value_plane
+        )
+        right_offset = _white_offset(
+            image, profiles, "right", middle_fold, value_plane=value_plane
+        )
         if left_offset is not None and right_offset is not None:
             left_x = float(np.median(profiles["left"][rows])) + left_offset
             right_x = float(np.median(profiles["right"][rows])) - right_offset
@@ -495,6 +500,8 @@ def _white_offset(
     side: str,
     fold: tuple[float, float, float],
     limit_ratio: float = 0.08,
+    *,
+    value_plane: np.ndarray | None = None,
 ) -> float | None:
     """How far inside the bright edge the actual paper starts.
 
@@ -505,7 +512,11 @@ def _white_offset(
     which is reliable and cannot introduce shear.
     """
     x0, y0, w, h = profiles["x"], profiles["y"], profiles["w"], profiles["h"]
-    value = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[..., 2]
+    value = (
+        value_plane
+        if value_plane is not None
+        else cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[..., 2]
+    )
     gutter = int(fold[0])
     if side == "left":
         xa, xb = x0, x0 + gutter
@@ -513,9 +524,16 @@ def _white_offset(
     else:
         xa, xb = x0 + gutter, x0 + w
         base = profiles["right"]
+    span = xb - xa
+    if side == "left":
+        ix0, ix1 = xa + int(span * 0.30), xa + int(span * 0.90)
+    else:
+        # Mirror-symmetric inner paper sampling for right pages so bright outer
+        # covers/book blocks never bias the white estimate.
+        ix0, ix1 = xa + int(span * 0.10), xa + int(span * 0.70)
     inner = value[
         y0 + int(h * 0.15) : y0 + int(h * 0.85),
-        xa + int((xb - xa) * 0.30) : xa + int((xb - xa) * 0.90),
+        ix0:ix1,
     ]
     if inner.size == 0:
         return None
@@ -524,28 +542,33 @@ def _white_offset(
     # margin to ~88-92% of the inner paper brightness without being a cover.
     threshold = white * 0.88
     limit = max(8, int((xb - xa) * limit_ratio))
-    kernel = np.ones(5, np.uint8)
-
-    offsets: list[float] = []
-    for y in range(y0 + int(h * 0.12), y0 + int(h * 0.88), 3):
-        line = value[y]
-        base_x = x0 + float(base[y - y0])
-        if side == "left":
-            segment = line[xa : xa + limit]
-            hits = np.flatnonzero(
-                np.convolve(segment >= threshold, kernel, "valid") == 5
-            )
-            if hits.size:
-                offsets.append(float(xa + hits[0] - base_x))
-        else:
-            segment = line[xb - limit : xb][::-1]
-            hits = np.flatnonzero(
-                np.convolve(segment >= threshold, kernel, "valid") == 5
-            )
-            if hits.size:
-                offsets.append(float(base_x - (xb - 1 - hits[0])))
-    if len(offsets) < 50:
+    ys = np.arange(y0 + int(h * 0.12), y0 + int(h * 0.88), 3)
+    if ys.size == 0 or limit < 5:
         return None
+    if side == "left":
+        region = value[ys, xa : xa + limit]
+    else:
+        region = value[ys, xb - limit : xb][:, ::-1]
+    if region.shape[1] < 5:
+        return None
+    binary = (region >= threshold).astype(np.uint8)
+    eroded = cv2.erode(
+        binary,
+        np.ones((1, 5), np.uint8),
+        anchor=(0, 0),
+        borderType=cv2.BORDER_CONSTANT,
+        borderValue=0,
+    )
+    valid = eroded[:, : region.shape[1] - 4]
+    has_hit = valid.any(axis=1)
+    if int(has_hit.sum()) < 50:
+        return None
+    first_x = np.argmax(valid, axis=1)[has_hit].astype(np.float64)
+    base_x = x0 + base[ys[has_hit] - y0].astype(np.float64)
+    if side == "left":
+        offsets = xa + first_x - base_x
+    else:
+        offsets = base_x - (xb - 1 - first_x)
     return float(np.median(offsets))
 
 

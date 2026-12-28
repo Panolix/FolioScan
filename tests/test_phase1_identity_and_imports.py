@@ -229,13 +229,28 @@ class Phase1ImportTests(unittest.TestCase):
         old_a_hash = file_hash(a)
         old_a_bytes = a.read_bytes()
         old_original = self.book / "originals" / old_a_hash / "01.jpg"
+        page1 = db.list_pages(self.pid)[0]
+        db.update_page(page1["id"], rotation_override=90, approved=1)
         make_image(a, 200)
+        new_a_hash = file_hash(a)
         import_images(self.pid, self.ctx)
-        self.assertEqual(self.hashes(), [file_hash(a), file_hash(b)])
-        self.assertNotEqual(self.hashes()[0], old_a_hash)
+        # Non-destructive default: keep existing page + edits and append new capture.
+        # Natural sort places 01__2.jpg immediately after 01.jpg (and before 02.jpg).
+        self.assertEqual(self.hashes(), [old_a_hash, new_a_hash, file_hash(b)])
+        pages = db.list_pages(self.pid)
+        self.assertEqual(pages[0]["rotation_override"], 90)
+        self.assertEqual(pages[0]["approved"], 1)
+        self.assertEqual(pages[1]["source_name"], "01__2.jpg")
         self.assertTrue(old_original.is_file())
         self.assertEqual(old_original.read_bytes(), old_a_bytes)
         self.assertTrue(any("content changed" in line for line in self.ctx.logs))
+        # Re-importing again is idempotent (no 01__3.jpg duplicate).
+        import_images(self.pid, self.ctx)
+        self.assertEqual(self.hashes(), [old_a_hash, new_a_hash, file_hash(b)])
+        # Explicit replace_source=True still replaces the active source cleanly.
+        import_images(self.pid, self.ctx, replace_source=True)
+        self.assertEqual(self.hashes(), [new_a_hash, file_hash(b)])
+        self.assertTrue(old_original.is_file())
 
     def test_renamed_spread_keeps_edits_and_separate_live_copies(self):
         db.update_project(self.pid, split_spreads=1)

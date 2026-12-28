@@ -453,7 +453,6 @@ def _split_vertical_overlaps(
     """Resolve small vertical overlaps between stacked blocks at the whitest row valley."""
     if len(blocks) <= 1 or bgr.size == 0:
         return blocks
-    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     updated = list(blocks)
     for i in range(len(updated)):
         a = updated[i]
@@ -476,9 +475,10 @@ def _split_vertical_overlaps(
             ov_h = ay1 - by0
             if ov_h <= 0 or ov_h >= 0.80 * min(ay1 - ay0, by1 - by0):
                 continue
-            roi = gray[by0:ay1, x0:x1]
-            if roi.size == 0:
+            strip = bgr[by0:ay1, x0:x1]
+            if strip.size == 0:
                 continue
+            roi = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY)
             paper = float(np.percentile(roi, 90))
             ink = np.maximum(0.0, paper - roi.astype(np.float32)).mean(axis=1)
             min_ink = float(ink.min())
@@ -510,11 +510,9 @@ def detect_layout(
     h, w = bgr.shape[:2]
     if h < 64 or w < 64:
         return None
-    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     resampling = cv2.INTER_AREA if h > 800 or w > 800 else cv2.INTER_LINEAR
-    resized = (
-        cv2.resize(rgb, (800, 800), interpolation=resampling).astype(np.float32) / 255.0
-    )
+    resized_bgr = cv2.resize(bgr, (800, 800), interpolation=resampling)
+    resized = cv2.cvtColor(resized_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
     blob = np.transpose(resized, (2, 0, 1))[None, ...]
     im_shape = np.array([[800.0, 800.0]], dtype=np.float32)
     scale_factor = np.array([[800.0 / h, 800.0 / w]], dtype=np.float32)

@@ -58,11 +58,13 @@ def _interpolate_grid(grid: np.ndarray, width: int, height: int) -> np.ndarray:
 
 def model_grid(image: np.ndarray, *, cancel_check=None) -> np.ndarray:
     """Return UVDoc's raw 45x31 normalized coordinate grid for an image."""
-    rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    resized = cv2.resize(rgb, (496, 720), interpolation=cv2.INTER_AREA)
+    resized_bgr = cv2.resize(image, (496, 720), interpolation=cv2.INTER_AREA)
+    resized = cv2.cvtColor(resized_bgr, cv2.COLOR_BGR2RGB)
     blob = resized.astype(np.float32) / 255.0
     blob = np.transpose(blob, (2, 0, 1))[None, ...]
     session = _session(cancel_check)
+    if cancel_check is not None:
+        cancel_check()
     with _SESSION_LOCK:
         result = session.run(None, {session.get_inputs()[0].name: blob})[0]
     return np.transpose(result[0], (1, 2, 0))
@@ -108,9 +110,9 @@ def dewarp_page(image: np.ndarray, *, cancel_check=None) -> np.ndarray:
     grid = model_grid(source, cancel_check=cancel_check)
     if _grid_is_near_identity(grid, source_w, source_h):
         return image
+    # Bilinear interpolation attains its max displacement on grid vertices,
+    # so the grid check above already covers the full-resolution maps.
     map_x, map_y = _coordinate_maps(grid, source_w, source_h)
-    if _is_near_identity(map_x, map_y):
-        return image
     warped = cv2.remap(
         source,
         map_x,

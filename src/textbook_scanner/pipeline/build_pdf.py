@@ -114,8 +114,7 @@ def build_pdf(project_id: int, ctx: JobContext) -> None:
         and file_hash_cached(output) == project["raw_hash"]
     ):
         if len(PdfReader(output).pages) == len(pages):
-            if not output.with_suffix(".lore-sidecar.json").is_file():
-                write_lore_sidecar(output, project, pages)
+            write_lore_sidecar(output, project, pages)
             ctx.progress(100, "Reused validated image-only PDF")
             return
     ctx.progress(10, f"Assembling {len(pages)} page(s)")
@@ -145,25 +144,88 @@ def _page_flag_list(raw_flags: object) -> list[str]:
     return [part.strip() for part in str(raw_flags).split(",") if part.strip()]
 
 
-def build_lore_sidecar(project, pages) -> dict:
+_REVIEW_SIDE_CAR_FLAGS = frozenset(
+    {
+        "glare_clipped",
+        "glare_detected",
+        "low_edge_confidence",
+        "no_text",
+        "low_text",
+        "manual_pending",
+    }
+)
+
+
+def _page_glare_bbox_norm(page) -> list[float] | None:
+    if "work_path" not in page.keys() or not page["work_path"]:
+        return None
+    glare_meta = Path(page["work_path"]).with_suffix(".glare.json")
+    if not glare_meta.is_file():
+        return None
+    try:
+        data = json.loads(glare_meta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    bbox = data.get("glare_bbox_norm") if isinstance(data, dict) else None
+    if (
+        isinstance(bbox, list)
+        and len(bbox) == 4
+        and all(isinstance(v, (int, float)) for v in bbox)
+        and 0.0 <= bbox[0] < bbox[2] <= 1.0
+        and 0.0 <= bbox[1] < bbox[3] <= 1.0
+    ):
+        return [round(float(v), 4) for v in bbox]
+    return None
+
+
+def build_lore_sidecar(
+    project,
+    pages,
+    *,
+    ocr_confidences: dict[int, float] | None = None,
+    ocr_warnings: dict[int, str] | None = None,
+) -> dict:
     """Build an additive JSON handoff manifest for downstream tools (Lore/TeacherPro).
 
-    Captures per-page quality flags (glare, low-edge confidence, contrast) and
-    optional structured OCR confidence summaries without altering PDF encoding.
+    Captures per-page quality flags (glare, low-edge confidence, contrast),
+    optional printed page labels, glare ROI bounds, rescue priority, and
+    structured OCR confidence summaries without altering PDF encoding.
     """
+    proj_keys = set(project.keys()) if hasattr(project, "keys") else set(project)
+    first_printed = (
+        project["first_printed_page"]
+        if "first_printed_page" in proj_keys
+        else None
+    )
     items = []
     for index, page in enumerate(pages, start=1):
+        page_no = int(page["page_no"])
         flags = _page_flag_list(page["flags"] if "flags" in page.keys() else "")
+        warning = ocr_warnings.get(page_no) if ocr_warnings else None
+        if warning and warning not in flags:
+            flags.append(warning)
+        needs_review = any(f in _REVIEW_SIDE_CAR_FLAGS for f in flags)
         entry: dict = {
             "pdf_page": index,
-            "page_no": int(page["page_no"]),
+            "page_no": page_no,
             "flags": flags,
-            "needs_review": any(
-                f in flags for f in ("glare_clipped", "glare_detected", "low_edge_confidence")
-            ),
+            "needs_review": needs_review,
         }
-        if "ocr_confidence" in page.keys() and page["ocr_confidence"] is not None:
-            entry["ocr_confidence"] = round(float(page["ocr_confidence"]), 4)
+        if first_printed is not None:
+            entry["printed_page"] = str(int(first_printed) + page_no - 1)
+        if needs_review:
+            has_glare_and_text_loss = "glare_clipped" in flags and (
+                "low_text" in flags or "no_text" in flags
+            )
+            entry["rescue_priority"] = "high" if has_glare_and_text_loss else "normal"
+        glare_bbox = _page_glare_bbox_norm(page)
+        if glare_bbox is not None:
+            entry["glare_bbox_norm"] = glare_bbox
+        conf = ocr_confidences.get(page_no) if ocr_confidences is not None else None
+        if conf is None and "ocr_confidence" in page.keys() and page["ocr_confidence"] is not None:
+            conf = float(page["ocr_confidence"])
+        if conf is not None:
+            entry["ocr_confidence"] = round(float(conf), 4)
         items.append(entry)
     return {
         "schema_version": 1,
@@ -175,10 +237,22 @@ def build_lore_sidecar(project, pages) -> dict:
     }
 
 
-def write_lore_sidecar(pdf_path: Path, project, pages) -> Path:
+def write_lore_sidecar(
+    pdf_path: Path,
+    project,
+    pages,
+    *,
+    ocr_confidences: dict[int, float] | None = None,
+    ocr_warnings: dict[int, str] | None = None,
+) -> Path:
     """Atomically write ``<pdf_stem>.lore-sidecar.json`` alongside ``pdf_path``."""
     sidecar_path = pdf_path.with_suffix(".lore-sidecar.json")
-    payload = build_lore_sidecar(project, pages)
+    payload = build_lore_sidecar(
+        project,
+        pages,
+        ocr_confidences=ocr_confidences,
+        ocr_warnings=ocr_warnings,
+    )
     tmp = sidecar_path.with_name(f".{sidecar_path.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

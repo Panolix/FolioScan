@@ -86,6 +86,29 @@ COORDINATING_RIGHT = frozenset(
     }
 )
 
+# Additional German/English function words that follow a suspended hyphen
+# ("Vor- statt Nachteile", "mit- ohne Risiko") ONLY when an explicit space
+# follows the hyphen (`- `). Do NOT merge these into COORDINATING_RIGHT:
+# newline wraps such as "da-\nmit", "ent-\ngegen", "da-\nfür", "Werk-\nstatt",
+# "an-\nstatt", "ab-\nsondern" must still join into single words.
+SPACE_COORDINATING_RIGHT = frozenset(
+    {
+        "statt",
+        "anstatt",
+        "beziehungsweise",
+        "respektive",
+        "ohne",
+        "gegen",
+        "für",
+        "aber",
+        "sondern",
+        "nicht",
+        "versus",
+        "vs",
+        "mit",
+    }
+)
+
 # Only used for inline space-after-hyphen artifacts ("DDR- Bürgern", "self- control"),
 # never to block legitimate newline wraps like "Deutsch-\nland".
 INLINE_COMPOUND_PREFIXES = frozenset(
@@ -150,7 +173,7 @@ def _join_newline_break(match: re.Match[str]) -> str:
 
 def _join_space_break(match: re.Match[str]) -> str:
     left, right = match.group(1), match.group(2)
-    if right.lower() in COORDINATING_RIGHT:
+    if right.lower() in COORDINATING_RIGHT or right.lower() in SPACE_COORDINATING_RIGHT:
         return f"{left}- {right}"
     if right[0].isupper() or left.lower() in INLINE_COMPOUND_PREFIXES:
         return f"{left}-{right}"

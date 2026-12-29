@@ -424,12 +424,12 @@ class ImprovementTests(unittest.TestCase):
             labels,
             [
                 "header",
-                "aside_text",
-                "aside_text",
                 "doc_title",
                 "text",
                 "paragraph_title",
                 "text",
+                "aside_text",
+                "aside_text",
                 "number",
             ],
         )

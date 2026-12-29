@@ -466,14 +466,106 @@ def _set_printed_labels(writer, first: int, pages) -> None:
     writer.set_page_label(start, len(pages) - 1, PageLabelStyle.DECIMAL, start=number)
 
 
-def _clean_heading_text(raw: str) -> str:
-    text = dehyphenate_text((raw or "").strip())
-    text = re.sub(r"\s+", " ", text).strip(" \t-–—·•|:")
+_HEADING_DECORATION = re.compile(r"[▶►▸▹◀◄]")
+_HEADING_ENUMERATOR = re.compile(r"^(?:[A-Za-z]\)|\d{1,2}[.)])\s*")
+_HEADING_BAD_PATTERNS = (
+    re.compile(r"\w\+\w"),
+    re.compile(r"(?:^|[\s(])-\w+-"),
+    re.compile(r"[?!.]\s*\."),
+    re.compile(r"^\d[A-ZÄÖÜ]"),
+    re.compile(r"^\d+\s+[a-zäöüß]"),
+    re.compile(r"[eE][aA][eE]|[aA][eE][aA]"),
+)
+
+
+def _heading_text_plausible(text: str) -> bool:
+    """Reject obvious OCR gibberish before promoting text to a heading/bookmark."""
     if len(text) < 3 or len(text) > 110:
-        return ""
+        return False
     if not re.search(r"[^\W\d_]", text):
+        return False
+    probe = _HEADING_ENUMERATOR.sub("", text)
+    if probe and probe[0].islower():
+        return False
+    if any(pattern.search(text) for pattern in _HEADING_BAD_PATTERNS):
+        return False
+    for token in re.findall(r"[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß'’\-]*", text):
+        if len(token) > 3 and re.search(r"[a-zäöüß][A-ZÄÖÜ]", token):
+            return False
+        if re.search(r"[aeiouäöüAEIOUÄÖÜ]{4,}", token):
+            return False
+        if re.search(r"([A-Za-zÄÖÜäöüß])\1\1", token):
+            return False
+    return True
+
+
+def _clean_heading_text(raw: str) -> str:
+    text = _HEADING_DECORATION.sub(" ", (raw or "").strip())
+    text = dehyphenate_text(text)
+    text = re.sub(r"\s+", " ", text).strip(" \t-–—·•|:")
+    if not _heading_text_plausible(text):
         return ""
     return text
+
+
+def _structured_heading_text(item: dict) -> str:
+    conf = item.get("confidence")
+    if isinstance(conf, (int, float)):
+        value = float(conf) / 100.0 if float(conf) > 1.0 else float(conf)
+        if value < 0.87:
+            return ""
+    return _clean_heading_text(str(item.get("text") or ""))
+
+
+def _header_is_page_title(item: dict) -> bool:
+    """True for a left/centre page-banner header, false for top-right folios/branding."""
+    if item.get("label") not in ("header", "header_image"):
+        return False
+    bbox = item.get("bbox")
+    page_size = item.get("page_size")
+    if (
+        not isinstance(bbox, (list, tuple))
+        or len(bbox) < 4
+        or not isinstance(page_size, (list, tuple))
+        or len(page_size) < 2
+    ):
+        return False
+    try:
+        x0, y0, x1, y1 = (float(v) for v in bbox[:4])
+        page_w, page_h = float(page_size[0]), float(page_size[1])
+    except (TypeError, ValueError):
+        return False
+    if page_w <= 0 or page_h <= 0:
+        return False
+    if x0 > page_w * 0.55:
+        return False
+    if (x1 - x0) < page_w * 0.09:
+        return False
+    return True
+
+
+def _repeated_margin_texts(
+    structured_pages: list[list[dict]], min_pages: int = 3
+) -> set[str]:
+    """Normalised texts repeated as running headers/footers in page margins."""
+    hits: dict[str, set[int]] = {}
+    for page_idx, items in enumerate(structured_pages):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if item.get("label") not in (
+                "header",
+                "footer",
+                "header_image",
+                "footer_image",
+            ):
+                continue
+            if _is_margin_item(item) is False:
+                continue
+            key = re.sub(r"\s+", " ", str(item.get("text") or "")).strip().casefold()
+            if key:
+                hits.setdefault(key, set()).add(page_idx)
+    return {key for key, pages in hits.items() if len(pages) >= min_pages}
 
 
 def _collect_structured_pages(structured_dir: Path, count: int) -> list[list[dict]]:
@@ -515,13 +607,16 @@ def _extract_pdf_bookmarks(
         for item in items:
             if not isinstance(item, dict):
                 continue
-            label = item.get("label")
-            if label not in ("doc_title", "paragraph_title"):
+            label = str(item.get("label") or "")
+            promoted_header = label in ("header", "header_image") and _header_is_page_title(
+                item
+            )
+            if label not in ("doc_title", "paragraph_title") and not promoted_header:
                 continue
-            title = _clean_heading_text(str(item.get("text") or ""))
+            title = _structured_heading_text(item)
             if not title:
                 continue
-            level = 0 if label == "doc_title" else 1
+            level = 0 if label in ("doc_title", "header", "header_image") else 1
             raw_candidates.append((page_idx, level, title, _is_margin_item(item)))
             page_hits.setdefault(title.casefold(), set()).add(page_idx)
 
@@ -589,7 +684,8 @@ def _build_structured_markdown(
     first_printed: int | None,
 ) -> str:
     lines: list[str] = [f"# {book_title.strip() or 'Textbook'}", ""]
-    skip_labels = {"header", "footer", "number", "header_image", "footer_image"}
+    skip_labels = {"footer", "number", "footer_image"}
+    repeated_margin = _repeated_margin_texts(structured_pages)
     for idx, (page, raw_text) in enumerate(zip(pages, texts, strict=True)):
         display_no = (
             first_printed + int(page["page_no"]) - 1
@@ -605,6 +701,20 @@ def _build_structured_markdown(
                 continue
             label = str(item.get("label") or "text")
             if label in skip_labels:
+                continue
+            if label in ("header", "header_image"):
+                if not _header_is_page_title(item):
+                    continue
+                margin_key = (
+                    re.sub(r"\s+", " ", str(item.get("text") or "")).strip().casefold()
+                )
+                if margin_key in repeated_margin:
+                    continue
+                heading = _structured_heading_text(item)
+                if heading:
+                    lines.append(f"### {heading}")
+                    lines.append("")
+                    rendered_any = True
                 continue
             if label == "table" and isinstance(item.get("table_rows"), list):
                 table_md = _format_table_md(item["table_rows"])
@@ -638,11 +748,11 @@ def _build_structured_markdown(
                 continue
             rendered_any = True
             if label == "doc_title":
-                heading = _clean_heading_text(body) or collapsed
-                lines.append(f"### {heading}")
+                heading = _structured_heading_text(item)
+                lines.append(f"### {heading}" if heading else body)
             elif label == "paragraph_title":
-                heading = _clean_heading_text(body) or collapsed
-                lines.append(f"#### {heading}")
+                heading = _structured_heading_text(item)
+                lines.append(f"#### {heading}" if heading else body)
             elif label == "figure_title":
                 lines.append(f"*{collapsed}*")
             elif label == "footnote":
@@ -657,7 +767,8 @@ def _build_structured_markdown(
             if fallback:
                 lines.append(fallback)
                 lines.append("")
-    return "\n".join(lines).rstrip() + "\n"
+    markdown = "\n".join(lines).rstrip() + "\n"
+    return dehyphenate_text(markdown)
 
 
 def seal_report(report: dict) -> dict:

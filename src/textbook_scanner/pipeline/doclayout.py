@@ -204,11 +204,12 @@ def is_small_gutter_block(
     if not (
         bw < width * 0.035
         and bh < height * 0.025
-        and 0.12 * height <= cy <= 0.88 * height
+        and 0.07 * height <= cy <= 0.95 * height
     ):
         return False
+    outer_margin = x1 <= width * 0.10 or x0 >= width * 0.90
     return any(
-        max(bx0 - width * 0.03, x0) <= min(bx1 + width * 0.03, x1)
+        (outer_margin or max(bx0 - width * 0.03, x0) <= min(bx1 + width * 0.03, x1))
         and by0 - height * 0.01 <= cy <= by1 + height * 0.01
         for bx0, by0, bx1, by1 in (b.bbox for b in body_blocks)
     )
@@ -282,8 +283,219 @@ def decode_reading_order(
     return [blocks[u] for u in order]
 
 
+def _cluster_x_overlap(
+    items: list[LayoutBlock],
+    overlap_ratio: float = 0.35,
+    left_tol: float = 36.0,
+) -> list[list[LayoutBlock]]:
+    """Group blocks into columns by horizontal interval overlap.
+
+    Blocks from neighbouring columns can bleed a few pixels into each other's
+    x-range after detection; requiring a substantial overlap relative to the
+    narrower block keeps such columns separate while still joining stacked
+    paragraphs, headings and captions in the same column.
+    """
+    if len(items) <= 1:
+        return [list(items)] if items else []
+    parent = list(range(len(items)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    boxes = [b.bbox for b in items]
+    for i in range(len(items)):
+        ax0, _, ax1, _ = boxes[i]
+        aw = max(1, ax1 - ax0)
+        for j in range(i + 1, len(items)):
+            bx0, _, bx1, _ = boxes[j]
+            bw = max(1, bx1 - bx0)
+            inter = min(ax1, bx1) - max(ax0, bx0)
+            if inter <= 0:
+                continue
+            if inter / min(aw, bw) < overlap_ratio:
+                continue
+            width_ratio = max(aw, bw) / min(aw, bw)
+            # Same column blocks share a left edge (headings, paragraphs,
+            # captions) or have similar widths. Requiring one of the two
+            # stops a wide note spanning two narrow columns from bridging them.
+            center_close = abs((ax0 + ax1) * 0.5 - (bx0 + bx1) * 0.5) <= (
+                0.22 * max(aw, bw)
+            )
+            if (
+                abs(ax0 - bx0) <= left_tol
+                or width_ratio <= 1.35
+                or center_close
+            ):
+                union(i, j)
+    groups: dict[int, list[LayoutBlock]] = {}
+    for idx, block in enumerate(items):
+        groups.setdefault(find(idx), []).append(block)
+    return list(groups.values())
+
+
+def _left_outer_margin_ids(
+    items: list[LayoutBlock], width: float, height: float
+) -> set[int]:
+    """Identify a narrow, full-height outer-left sidebar column (glossary/tasks/sources).
+
+    Textbook verso pages place glossaries, chronologies, source boxes or tasks
+    in a narrow column hugging the left page edge, separate from the main prose
+    and its headline. Reading that column before the page title is wrong. Only
+    treat it as a sidebar when it hugs the edge, is clearly narrower than the
+    main content, spans a substantial part of the page height and there is
+    wider main content to its right.
+    """
+    if len(items) < 2:
+        return set()
+    candidates: list[LayoutBlock] = []
+    for blk in items:
+        x0, _, x1, _ = blk.bbox
+        bw = x1 - x0
+        if blk.label == "doc_title" or bw <= 0:
+            continue
+        if bw > width * 0.32:
+            continue
+        if x0 > width * 0.16 or x1 > width * 0.42:
+            continue
+        candidates.append(blk)
+    if not candidates:
+        return set()
+    span_y = max(b.bbox[3] for b in candidates) - min(
+        b.bbox[1] for b in candidates
+    )
+    if span_y < height * 0.30:
+        return set()
+    cand_ids = {id(b) for b in candidates}
+    max_cw = max(b.bbox[2] - b.bbox[0] for b in candidates)
+    max_x1 = max(b.bbox[2] for b in candidates)
+    min_x0 = min(b.bbox[0] for b in candidates)
+    span_x = max(1, max_x1 - min_x0)
+    # The candidate column must be horizontally isolated from the main body.
+    # A wide body block starting in the same x-range means these are fragments
+    # of a normal text column, not an outer sidebar.
+    for blk in items:
+        if id(blk) in cand_ids:
+            continue
+        x0, _, x1, _ = blk.bbox
+        overlap = max(0.0, min(max_x1, x1) - max(min_x0, x0))
+        if overlap > span_x * 0.20:
+            return set()
+    for blk in items:
+        if id(blk) in cand_ids or blk.label in {"image", "chart", "seal"}:
+            continue
+        x0, _, x1, _ = blk.bbox
+        bw = x1 - x0
+        if x0 >= max_x1 - width * 0.05 and bw >= max(
+            width * 0.32, max_cw * 1.35
+        ):
+            return cand_ids
+    return set()
+
+
+def _visual_grid_order(
+    items: list[LayoutBlock], width: int, height: int
+) -> list[LayoutBlock] | None:
+    """Row-major ordering for equal-sized poster/illustration grids with captions."""
+    visual = [b for b in items if b.label in {"image", "chart"}]
+    if len(visual) < 4:
+        return None
+    widths = [b.bbox[2] - b.bbox[0] for b in visual]
+    heights = [b.bbox[3] - b.bbox[1] for b in visual]
+    if min(widths) <= 0 or min(heights) <= 0:
+        return None
+    if max(widths) / min(widths) > 1.35 or max(heights) / min(heights) > 1.45:
+        return None
+    med_h = float(np.median(heights))
+    med_w = float(np.median(widths))
+
+    def y_center(b: LayoutBlock) -> float:
+        return 0.5 * (b.bbox[1] + b.bbox[3])
+
+    def x_center(b: LayoutBlock) -> float:
+        return 0.5 * (b.bbox[0] + b.bbox[2])
+
+    rows: list[list] = []
+    for blk in sorted(visual, key=lambda b: (y_center(b), b.bbox[0])):
+        cy = y_center(blk)
+        if rows and abs(cy - rows[-1][0]) <= med_h * 0.45:
+            rows[-1][1].append(blk)
+            rows[-1][0] = float(
+                np.mean([y_center(p) for p in rows[-1][1]])
+            )
+        else:
+            rows.append([cy, [blk]])
+    if len(rows) < 2 or any(len(r[1]) < 2 for r in rows):
+        return None
+    cols: list[list] = []
+    for blk in sorted(visual, key=lambda b: (x_center(b), b.bbox[1])):
+        cx = x_center(blk)
+        if cols and abs(cx - cols[-1][0]) <= med_w * 0.50:
+            cols[-1][1].append(blk)
+            cols[-1][0] = float(
+                np.mean([x_center(p) for p in cols[-1][1]])
+            )
+        else:
+            cols.append([cx, [blk]])
+    if len(cols) < 2:
+        return None
+
+    visual_ids = {id(b) for b in visual}
+    attached: dict[int, list[LayoutBlock]] = {}
+    for blk in visual:
+        ax0, _, ax1, ay1 = blk.bbox
+        aw = max(1, ax1 - ax0)
+        caps: list[LayoutBlock] = []
+        for other in items:
+            if id(other) in visual_ids:
+                continue
+            if other.label not in {"vision_footnote", "figure_title"}:
+                continue
+            ox0, oy0, ox1, oy1 = other.bbox
+            inter = min(ax1, ox1) - max(ax0, ox0)
+            if inter <= 0.5 * min(aw, max(1, ox1 - ox0)):
+                continue
+            if (
+                ay1 - 0.01 * height <= oy0 <= ay1 + 0.045 * height
+                and oy1 <= ay1 + 0.10 * height
+            ):
+                caps.append(other)
+        attached[id(blk)] = caps
+    attached_ids = {id(c) for caps in attached.values() for c in caps}
+    units: list[list[LayoutBlock]] = []
+    for row in rows:
+        for blk in sorted(row[1], key=lambda b: b.bbox[0]):
+            caps = sorted(attached[id(blk)], key=lambda c: (c.bbox[1], c.bbox[0]))
+            units.append([blk, *caps])
+    remaining = [
+        b
+        for b in items
+        if id(b) not in visual_ids and id(b) not in attached_ids
+    ]
+    rem_clusters = _cluster_x_overlap(
+        remaining, left_tol=max(12.0, width * 0.015)
+    )
+    rem_clusters.sort(
+        key=lambda col: sum(0.5 * (b.bbox[0] + b.bbox[2]) for b in col)
+        / len(col)
+    )
+    ordered_remaining = [
+        blk
+        for col in rem_clusters
+        for blk in sorted(col, key=lambda b: (b.bbox[1], b.bbox[0]))
+    ]
+    return [b for unit in units for b in unit] + ordered_remaining
+
+
 def _order_blocks_column_coherent(
-    blocks: list[LayoutBlock], width: int, height: int
+    blocks: list[LayoutBlock], width: float, height: float
 ) -> list[LayoutBlock]:
     """Enforce clean top->bottom column flow so sidebars/captions never interrupt prose."""
     if len(blocks) <= 1:
@@ -318,21 +530,21 @@ def _order_blocks_column_coherent(
     )
     bottom_margins.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
 
-    tol_x = max(6, int(round(width * 0.008)))
-    tol_y = max(6, int(round(height * 0.006)))
-    section_gap = max(32, int(round(height * 0.038)))
+    band_gap = max(18, int(round(height * 0.015)))
     inset_figure_labels = {"image", "chart", "seal", "figure_title"}
 
     def _partition_intervals(
         items: list[LayoutBlock], axis: int, tol: int, min_gap: int = 1
     ) -> list[list[LayoutBlock]]:
-        # axis=0 -> horizontal x0..x1 columns; axis=1 -> vertical y0..y1 bands
+        # axis=0 -> horizontal x0..x1 intervals; axis=1 -> vertical y0..y1 bands
         spans: list[tuple[int, int, LayoutBlock]] = []
         for it in items:
             s0 = it.bbox[axis]
             s1 = it.bbox[axis + 2]
             if tol > 0:
-                shrink = min(tol, max(0, (s1 - s0) // 6)) if (s1 - s0) > tol * 3 else 0
+                shrink = (
+                    min(tol, max(0, (s1 - s0) // 6)) if (s1 - s0) > tol * 3 else 0
+                )
             else:
                 shrink = 0
             spans.append((s0 + shrink, s1 - shrink, it))
@@ -352,69 +564,314 @@ def _order_blocks_column_coherent(
             groups.append(cur_items)
         return groups
 
-    def _order_zone(items: list[LayoutBlock], depth: int = 0) -> list[LayoutBlock]:
-        if len(items) <= 1 or depth > 12:
-            return items
-        if depth == 0:
-            # Separate genuine full-width horizontal row breaks (card grids, banners)
-            # cleanly while ignoring normal paragraph/line leading (<3.8% height).
-            major_rows = _partition_intervals(items, axis=1, tol=0, min_gap=section_gap)
-            if len(major_rows) > 1:
-                out: list[LayoutBlock] = []
-                for row in major_rows:
-                    out.extend(_order_zone(row, depth + 1))
-                return out
-        x_cols = _partition_intervals(items, axis=0, tol=tol_x)
-        if len(x_cols) > 1:
-            if (
-                len(x_cols) == 2
-                and all(b.label in inset_figure_labels for b in x_cols[0])
-                and any(
-                    b.label in {"text", "content", "abstract", "paragraph_title"}
-                    for b in x_cols[1]
-                )
-            ):
-                x_cols = [x_cols[1], x_cols[0]]
-            out = []
-            for col in x_cols:
-                out.extend(_order_zone(col, depth + 1))
-            return out
-        y_bands = _partition_intervals(items, axis=1, tol=tol_y)
-        if len(y_bands) > 1:
-            # Coalesce consecutive Y-bands that share clean multi-column gutters so
-            # line-level detections beneath a full-width banner/table keep column flow.
-            coalesced: list[list[LayoutBlock]] = [y_bands[0]]
-            for band in y_bands[1:]:
-                combined = [*coalesced[-1], *band]
-                if len(_partition_intervals(combined, axis=0, tol=tol_x)) > 1:
-                    coalesced[-1] = combined
-                else:
-                    coalesced.append(band)
-            out = []
-            for band in coalesced:
-                if len(band) < len(items):
-                    out.extend(_order_zone(band, depth + 1))
-                else:
-                    row_snap = max(12, int(round(height * 0.01)))
-                    out.extend(
-                        sorted(
-                            band,
-                            key=lambda b: (
-                                b.bbox[1] // row_snap,
-                                b.bbox[0],
-                                rank_map.get(id(b), 0),
-                            ),
-                        )
-                    )
-            return out
-        # Leaf zone: sort top-to-bottom cleanly, using S2R rank on same-row overlaps.
-        row_snap = max(12, int(round(height * 0.01)))
+    def _leaf_sorted(items: list[LayoutBlock]) -> list[LayoutBlock]:
         return sorted(
             items,
-            key=lambda b: (b.bbox[1] // row_snap, b.bbox[0], rank_map.get(id(b), 0)),
+            key=lambda b: (
+                b.bbox[1],
+                b.bbox[0],
+                rank_map.get(id(b), 0),
+            ),
         )
 
-    return [*top_margins, *_order_zone(body), *bottom_margins]
+    def _order_zone(items: list[LayoutBlock], depth: int = 0) -> list[LayoutBlock]:
+        if len(items) <= 1 or depth > 16:
+            return list(items)
+        if depth == 0:
+            margin_ids = _left_outer_margin_ids(items, width, height)
+            if margin_ids:
+                main_items = [b for b in items if id(b) not in margin_ids]
+                margin_items = [b for b in items if id(b) in margin_ids]
+                out = _order_zone(main_items, depth + 1) if main_items else []
+                if margin_items:
+                    out.extend(_order_zone(margin_items, depth + 1))
+                return out
+        grid_order = _visual_grid_order(items, width, height)
+        if grid_order is not None:
+            return grid_order
+        # 1) Real horizontal whitespace bands (full-width gaps >= ~2.6% height).
+        # Separating bands first keeps stacked two-column lanes, full-width
+        # figures/headings and aligned section rows in top-to-bottom order.
+        bands = _partition_intervals(items, axis=1, tol=0, min_gap=band_gap)
+        if len(bands) > 1:
+            out: list[LayoutBlock] = []
+            for band in bands:
+                out.extend(_order_zone(band, depth + 1))
+            return out
+        # 2) A spanning visual block (full-width map/illustration/flowchart):
+        # keep the figure with any captions/labels inside it as one vertical
+        # unit, while text columns above/below it keep their own column order.
+        spanning_visuals = [
+            b
+            for b in items
+            if b.label in {"image", "chart", "seal"}
+            and (b.bbox[2] - b.bbox[0]) >= width * 0.60
+        ]
+        if spanning_visuals:
+            sids = {id(b) for b in spanning_visuals}
+            vy0 = min(b.bbox[1] for b in spanning_visuals)
+            vy1 = max(b.bbox[3] for b in spanning_visuals)
+            pad_top = height * 0.012
+            caption_gap = height * 0.035
+            loose: list[LayoutBlock] = list(spanning_visuals)
+            above: list[LayoutBlock] = []
+            below: list[LayoutBlock] = []
+            ambiguous = False
+            for blk in items:
+                if id(blk) in sids:
+                    continue
+                x0, y0, x1, y1 = blk.bbox
+                cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+                bw = max(1, x1 - x0)
+                if any(
+                    v.bbox[0] - 2 <= cx <= v.bbox[2] + 2
+                    and v.bbox[1] - 2 <= cy <= v.bbox[3] + 2
+                    for v in spanning_visuals
+                ):
+                    loose.append(blk)
+                    continue
+                if blk.label in {"vision_footnote", "figure_title"}:
+                    attached = False
+                    for v in spanning_visuals:
+                        inter = min(x1, v.bbox[2]) - max(x0, v.bbox[0])
+                        vw = max(1, v.bbox[2] - v.bbox[0])
+                        if inter < 0.5 * min(bw, vw):
+                            continue
+                        gap_below = y0 - v.bbox[3]
+                        gap_above = v.bbox[1] - y1
+                        if -2 <= gap_below <= caption_gap or (
+                            -2 <= gap_above <= caption_gap * 0.5
+                        ):
+                            attached = True
+                            break
+                    if attached:
+                        loose.append(blk)
+                        continue
+                if y1 <= vy0 + pad_top:
+                    above.append(blk)
+                elif y0 >= vy1 - pad_top:
+                    below.append(blk)
+                else:
+                    ambiguous = True
+                    break
+            if not ambiguous:
+                out = []
+                if above:
+                    out.extend(_order_zone(above, depth + 1))
+                out.extend(_leaf_sorted(loose))
+                if below:
+                    out.extend(_order_zone(below, depth + 1))
+                return out
+        # 3) Column clusters by horizontal interval overlap. Images/charts and
+        # spanning blocks never form bridges; they are assigned to the column
+        # they overlap most after the text columns are established.
+        unassigned = [
+            b for b in items if b.label in {"image", "chart", "seal"}
+        ]
+        unassigned_ids = {id(b) for b in unassigned}
+        core = [b for b in items if id(b) not in unassigned_ids]
+        clusters = _cluster_x_overlap(
+            core, overlap_ratio=0.35, left_tol=max(12.0, width * 0.015)
+        )
+        if unassigned and clusters:
+            for blk in unassigned:
+                bx0, _, bx1, _ = blk.bbox
+                overlap_scores = [
+                    sum(
+                        max(0.0, min(bx1, m.bbox[2]) - max(bx0, m.bbox[0]))
+                        for m in col
+                    )
+                    for col in clusters
+                ]
+                if max(overlap_scores, default=0.0) > 0:
+                    best = max(range(len(clusters)), key=overlap_scores.__getitem__)
+                else:
+                    bcx = 0.5 * (bx0 + bx1)
+                    best = min(
+                        range(len(clusters)),
+                        key=lambda i: abs(
+                            bcx
+                            - sum(0.5 * (m.bbox[0] + m.bbox[2]) for m in clusters[i])
+                            / len(clusters[i])
+                        ),
+                    )
+                clusters[best].append(blk)
+        elif unassigned and not clusters:
+            clusters = [list(items)]
+        if len(clusters) > 1:
+            # Fold small clusters (short boxed labels beside a wide column)
+            # into the wider column that contains them horizontally.
+            def _xspan(col: list[LayoutBlock]) -> tuple[float, float]:
+                return (
+                    min(b.bbox[0] for b in col),
+                    max(b.bbox[2] for b in col),
+                )
+
+            merged_any = True
+            while merged_any and len(clusters) > 1:
+                merged_any = False
+                for i in range(len(clusters)):
+                    ci = clusters[i]
+                    cix0, cix1 = _xspan(ci)
+                    ciw = max(1.0, cix1 - cix0)
+                    for j, cj in enumerate(clusters):
+                        if i == j:
+                            continue
+                        cjx0, cjx1 = _xspan(cj)
+                        cjw = max(1.0, cjx1 - cjx0)
+                        if (
+                            ciw <= 0.5 * cjw
+                            and cix0 >= cjx0 - width * 0.02
+                            and cix1 <= cjx1 + width * 0.02
+                        ):
+                            cj.extend(ci)
+                            clusters.pop(i)
+                            merged_any = True
+                            break
+                    if merged_any:
+                        break
+            if len(clusters) > 1:
+                clusters.sort(
+                    key=lambda col: sum(
+                        0.5 * (b.bbox[0] + b.bbox[2]) for b in col
+                    )
+                    / len(col)
+                )
+                if (
+                    len(clusters) == 2
+                    and all(b.label in inset_figure_labels for b in clusters[0])
+                    and any(
+                        b.label
+                        in {"text", "content", "abstract", "paragraph_title"}
+                        for b in clusters[1]
+                    )
+                ):
+                    clusters = [clusters[1], clusters[0]]
+                out = []
+                for col in clusters:
+                    out.extend(_order_zone(col, depth + 1))
+                return out
+        fallback = _cluster_x_overlap(
+            items, overlap_ratio=0.35, left_tol=max(12.0, width * 0.015)
+        )
+        if len(fallback) > 1:
+            fallback.sort(
+                key=lambda col: sum(0.5 * (b.bbox[0] + b.bbox[2]) for b in col)
+                / len(col)
+            )
+            out = []
+            for col in fallback:
+                out.extend(_leaf_sorted(col))
+            return out
+        return _leaf_sorted(items)
+
+    ordered_body = _order_zone(body)
+    # Lead with the page title even when a centred title separates into its own
+    # x-cluster or overlaps a neighbouring column.
+    titles = [b for b in ordered_body if b.label == "doc_title"]
+    if titles:
+        non_titles = [b for b in ordered_body if b.label != "doc_title"]
+        ordered_body = [*titles, *non_titles]
+    return [*top_margins, *ordered_body, *bottom_margins]
+
+
+def _merge_overlapping_blocks(blocks: list[LayoutBlock]) -> list[LayoutBlock]:
+    """Merge blocks of the same family that cover largely the same region.
+
+    The layout model occasionally emits two overlapping text boxes over a
+    tightly wrapped callout card. OCR-ing both duplicates and garbles lines.
+    Merging their bounding boxes keeps one clean OCR region.
+    """
+    body_labels = {"text", "content", "abstract", "reference_content"}
+    visual_labels = {"image", "chart", "seal"}
+
+    def family(label: str) -> str | None:
+        if label in body_labels:
+            return "body"
+        if label in visual_labels:
+            return "visual"
+        return None
+
+    merged = list(blocks)
+    changed = True
+    while changed and len(merged) > 1:
+        changed = False
+        for i in range(len(merged)):
+            a = merged[i]
+            fam_a = family(a.label)
+            if fam_a is None:
+                continue
+            ax0, ay0, ax1, ay1 = a.bbox
+            aw, ah = max(1, ax1 - ax0), max(1, ay1 - ay0)
+            for j in range(i + 1, len(merged)):
+                b = merged[j]
+                if family(b.label) != fam_a:
+                    continue
+                bx0, by0, bx1, by1 = b.bbox
+                bw, bh = max(1, bx1 - bx0), max(1, by1 - by0)
+                ix = min(ax1, bx1) - max(ax0, bx0)
+                iy = min(ay1, by1) - max(ay0, by0)
+                if ix <= 0 or iy <= 0:
+                    continue
+                if ix / min(aw, bw) < 0.50 or iy / min(ah, bh) < 0.50:
+                    continue
+                keep = a if a.score >= b.score else b
+                merged[i] = LayoutBlock(
+                    label=keep.label,
+                    score=max(a.score, b.score),
+                    bbox=(
+                        min(ax0, bx0),
+                        min(ay0, by0),
+                        max(ax1, bx1),
+                        max(ay1, by1),
+                    ),
+                    query_idx=keep.query_idx,
+                )
+                merged.pop(j)
+                changed = True
+                break
+            if changed:
+                break
+    return merged
+
+
+def _merge_stacked_headings(blocks: list[LayoutBlock]) -> list[LayoutBlock]:
+    """Join a two-line heading split into two adjacent paragraph_title blocks."""
+    if len(blocks) <= 1:
+        return blocks
+    out: list[LayoutBlock] = []
+    for blk in blocks:
+        if (
+            out
+            and blk.label == "paragraph_title"
+            and out[-1].label == "paragraph_title"
+        ):
+            prev = out[-1]
+            px0, py0, px1, py1 = prev.bbox
+            bx0, by0, bx1, by1 = blk.bbox
+            ph, bh = max(1, py1 - py0), max(1, by1 - by0)
+            pw, bw = max(1, px1 - px0), max(1, bx1 - bx0)
+            gap = by0 - py1
+            overlap = min(px1, bx1) - max(px0, bx0)
+            if (
+                -0.45 * min(ph, bh) <= gap <= max(6, 0.45 * min(ph, bh))
+                and overlap >= 0.50 * min(pw, bw)
+                and abs(px0 - bx0) <= max(14, 0.30 * min(pw, bw))
+            ):
+                out[-1] = LayoutBlock(
+                    label="paragraph_title",
+                    score=min(prev.score, blk.score),
+                    bbox=(
+                        min(px0, bx0),
+                        min(py0, by0),
+                        max(px1, bx1),
+                        max(py1, by1),
+                    ),
+                    query_idx=prev.query_idx,
+                )
+                continue
+        out.append(blk)
+    return out
 
 
 def _merge_adjacent_column_text(
@@ -558,12 +1015,13 @@ def detect_layout(
 
     if not raw:
         return []
-    deduped = _deduplicate_blocks(raw)
+    deduped = _merge_overlapping_blocks(_deduplicate_blocks(raw))
     cleaned = (
         deduped if keep_tiny_numbers else _suppress_gutter_line_numbers(deduped, w, h)
     )
     ordered = decode_reading_order(cleaned, roor, succ)
     coherent = _order_blocks_column_coherent(ordered, w, h)
+    coherent = _merge_stacked_headings(coherent)
     merged = _merge_adjacent_column_text(coherent, h)
     return _split_vertical_overlaps(merged, bgr)
 

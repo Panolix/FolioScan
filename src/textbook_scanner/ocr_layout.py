@@ -461,7 +461,7 @@ def _recover_uncovered_text_blocks(
     """Recover genuine ink text regions missed by the neural layout model without duplicating figures/blocks."""
     if not blocks or not elements_full:
         return blocks
-    pad = max(6, int(round(med_h_full * 0.45)))
+    pad = max(8, int(round(med_h_full * 0.85)))
     uncovered = []
     for wx0, wy0, wx1, wy1, kind in elements_full:
         wcx = 0.5 * (wx0 + wx1)
@@ -475,47 +475,85 @@ def _recover_uncovered_text_blocks(
     if len(uncovered) < 5:
         return blocks
 
-    raw = _split_xy(uncovered, (0, 0, fw, fh), med_h_full, rules_full)
-    coalesced = _coalesce_blocks(raw, uncovered, med_h_full)
+    # Cluster uncovered ink into local text regions before trying to split.
+    # Splitting the whole page's scattered uncovered words at once collapses to
+    # one page-sized sparse rectangle that the area guard then rejects, losing
+    # real missed paragraphs.
+    mask = np.zeros((fh, fw), dtype=np.uint8)
+    for wx0, wy0, wx1, wy1, _kind in uncovered:
+        cv2.rectangle(
+            mask,
+            (max(0, int(wx0)), max(0, int(wy0))),
+            (min(fw - 1, int(wx1)), min(fh - 1, int(wy1))),
+            255,
+            -1,
+        )
+    kx = max(14, int(round(med_h_full * 2.0)))
+    ky = max(16, int(round(med_h_full * 2.4)))
+    dilated = cv2.dilate(
+        mask, cv2.getStructuringElement(cv2.MORPH_RECT, (kx, ky))
+    )
+    _n, labels, _stats, _ = cv2.connectedComponentsWithStats(dilated)
+    groups: dict[int, list[tuple[int, int, int, int, str]]] = {}
+    for elem in uncovered:
+        cx = int(round(0.5 * (elem[0] + elem[2])))
+        cy = int(round(0.5 * (elem[1] + elem[3])))
+        cx = min(max(cx, 0), fw - 1)
+        cy = min(max(cy, 0), fh - 1)
+        label = int(labels[cy, cx])
+        if label > 0:
+            groups.setdefault(label, []).append(elem)
+
     added: list[doclayout.LayoutBlock] = []
     min_w = max(40, int(round(med_h_full * 3.0)))
     min_h = max(12, int(round(med_h_full * 0.7)))
     existing_boxes = [b.bbox for b in blocks]
-    for rx0, ry0, rx1, ry1 in coalesced:
-        members = [
-            (wx0, wy0, wx1, wy1)
-            for wx0, wy0, wx1, wy1, _ in uncovered
-            if rx0 <= 0.5 * (wx0 + wx1) <= rx1 and ry0 <= 0.5 * (wy0 + wy1) <= ry1
-        ]
+    for members in groups.values():
         if len(members) < 5:
             continue
-        tb = (
-            min(m[0] for m in members),
-            min(m[1] for m in members),
-            max(m[2] for m in members),
-            max(m[3] for m in members),
-        )
-        if (tb[2] - tb[0]) < min_w or (tb[3] - tb[1]) < min_h:
-            continue
-        # Sparse stray ink such as gutter line numbers can merge into a large
-        # bounding box while covering almost none of it; do not promote it to
-        # a recovered text block.
-        member_area = sum(max(1, (m[2] - m[0]) * (m[3] - m[1])) for m in members)
-        tb_area = max(1, (tb[2] - tb[0]) * (tb[3] - tb[1]))
-        if member_area < tb_area * 0.05:
-            continue
-        if any(
-            doclayout.bbox_overlap_metrics(tb, eb)[1] > 0.30 for eb in existing_boxes
-        ):
-            continue
-        added.append(
-            doclayout.LayoutBlock(
-                label="text",
-                score=0.75,
-                bbox=tb,
-                query_idx=len(blocks) + len(added),
+        gx0 = min(m[0] for m in members)
+        gy0 = min(m[1] for m in members)
+        gx1 = max(m[2] for m in members)
+        gy1 = max(m[3] for m in members)
+        raw = _split_xy(members, (gx0, gy0, gx1, gy1), med_h_full, rules_full)
+        coalesced = _coalesce_blocks(raw, members, med_h_full)
+        for rx0, ry0, rx1, ry1 in coalesced:
+            group_members = [
+                (wx0, wy0, wx1, wy1)
+                for wx0, wy0, wx1, wy1, _ in members
+                if rx0 <= 0.5 * (wx0 + wx1) <= rx1
+                and ry0 <= 0.5 * (wy0 + wy1) <= ry1
+            ]
+            if len(group_members) < 5:
+                continue
+            tb = (
+                min(m[0] for m in group_members),
+                min(m[1] for m in group_members),
+                max(m[2] for m in group_members),
+                max(m[3] for m in group_members),
             )
-        )
+            if (tb[2] - tb[0]) < min_w or (tb[3] - tb[1]) < min_h:
+                continue
+            # Sparse stray ink inside the local candidate rectangle is not text.
+            member_area = sum(
+                max(1, (m[2] - m[0]) * (m[3] - m[1])) for m in group_members
+            )
+            tb_area = max(1, (tb[2] - tb[0]) * (tb[3] - tb[1]))
+            if member_area < tb_area * 0.05:
+                continue
+            if any(
+                doclayout.bbox_overlap_metrics(tb, eb)[1] > 0.30
+                for eb in existing_boxes
+            ):
+                continue
+            added.append(
+                doclayout.LayoutBlock(
+                    label="text",
+                    score=0.75,
+                    bbox=tb,
+                    query_idx=len(blocks) + len(added),
+                )
+            )
     if not added:
         return blocks
     combined = list(blocks) + added
@@ -872,9 +910,8 @@ def _table_rows_from_tokens(
     if len(row_groups) < 2:
         return []
 
-    # Merge tightly spaced words on each line into cells split by wider gaps (> 1.8 * med_h).
-    cell_rows: list[list[tuple[float, str]]] = []
-    all_x_starts: list[float] = []
+    # Merge tightly spaced words on each line into cells split by wider gaps (> 1.4 * med_h).
+    cell_rows: list[list[tuple[float, float, str]]] = []
     for _, line_words in row_groups:
         line_words.sort(key=lambda t: t[0])
         cells: list[tuple[float, float, list[str]]] = [
@@ -882,39 +919,60 @@ def _table_rows_from_tokens(
         ]
         for wx0, _, wx1, _, wtxt in line_words[1:]:
             prev_x0, prev_x1, parts = cells[-1]
-            if wx0 - prev_x1 <= med_h * 1.8:
+            if wx0 - prev_x1 <= med_h * 1.4:
                 parts.append(wtxt)
                 cells[-1] = (prev_x0, max(prev_x1, wx1), parts)
             else:
                 cells.append((wx0, wx1, [wtxt]))
-        row_cells = [(cx0, " ".join(parts).strip()) for cx0, _, parts in cells if parts]
+        row_cells = [
+            (cx0, cx1, " ".join(parts).strip())
+            for cx0, cx1, parts in cells
+            if parts
+        ]
         if row_cells:
             cell_rows.append(row_cells)
-            all_x_starts.extend(cx0 for cx0, _ in row_cells)
 
-    if len(cell_rows) < 2 or not all_x_starts:
+    if len(cell_rows) < 2:
         return []
-    # Cluster cell left positions into table column anchors.
-    anchors: list[float] = []
+    # Cluster cell left/right edges into column anchors. Matching either edge
+    # keeps right-aligned ending cells in one column while left-aligned cells
+    # still anchor by their start.
+    anchors: list[dict] = []
     col_tol = max(18.0, med_h * 2.2)
-    for x in sorted(all_x_starts):
-        placed = False
-        for idx, anchor in enumerate(anchors):
-            if abs(x - anchor) <= col_tol:
-                anchors[idx] = (anchor + x) * 0.5
-                placed = True
-                break
-        if not placed:
-            anchors.append(x)
-    anchors.sort()
+    for row_cells in cell_rows:
+        for cx0, cx1, _txt in row_cells:
+            placed = None
+            for anchor in anchors:
+                if (
+                    abs(cx0 - anchor["left"]) <= col_tol
+                    or abs(cx1 - anchor["right"]) <= col_tol
+                ):
+                    placed = anchor
+                    break
+            if placed is None:
+                anchors.append({"left": cx0, "right": cx1, "n": 1})
+            else:
+                placed["left"] = (placed["left"] * placed["n"] + cx0) / (
+                    placed["n"] + 1
+                )
+                placed["right"] = (placed["right"] * placed["n"] + cx1) / (
+                    placed["n"] + 1
+                )
+                placed["n"] += 1
+    anchors.sort(key=lambda a: (a["left"] + a["right"]) * 0.5)
     if len(anchors) < 2 or sum(len(r) >= 2 for r in cell_rows) < 2:
         return []
-
     grid: list[list[str]] = []
     for row_cells in cell_rows:
         out_row = [""] * len(anchors)
-        for cx0, ctxt in row_cells:
-            col_idx = min(range(len(anchors)), key=lambda idx: abs(anchors[idx] - cx0))
+        for cx0, cx1, ctxt in row_cells:
+            col_idx = min(
+                range(len(anchors)),
+                key=lambda idx: min(
+                    abs(cx0 - anchors[idx]["left"]),
+                    abs(cx1 - anchors[idx]["right"]),
+                ),
+            )
             out_row[col_idx] = (
                 (out_row[col_idx] + " " + ctxt).strip() if out_row[col_idx] else ctxt
             )
@@ -1288,6 +1346,7 @@ def _generate_layout_ocr(
         page_children: list[OcrElement] = []
         text_parts: list[str] = []
         structured_items: list[dict] = []
+        visual_texts: list[tuple[tuple[int, int, int, int], str]] = []
         body_blocks = (
             [
                 b
@@ -1348,6 +1407,25 @@ def _generate_layout_ocr(
                 # body text are page/line numbers, while exercise labels such
                 # as "1.", "a)" or "b)" have punctuation and are preserved.
                 continue
+            if dl_blk is not None:
+                probe = re.sub(r"\s+", " ", blk_txt or "").strip()
+                if probe and dl_blk.label in {"doc_title", "paragraph_title"}:
+                    norm = probe.casefold()
+                    cx = 0.5 * (block[0] + block[2])
+                    cy = 0.5 * (block[1] + block[3])
+                    if any(
+                        vb[0] - 4 <= cx <= vb[2] + 4
+                        and vb[1] - 4 <= cy <= vb[3] + 4
+                        and norm in vnorm
+                        for vb, vnorm in visual_texts
+                    ):
+                        # The image/chart block already carries this heading text
+                        # (e.g. flowchart labels). Keep it once, inside the figure.
+                        continue
+                if probe and dl_blk.label in {"image", "chart", "seal"}:
+                    visual_texts.append(
+                        (block, re.sub(r"\s+", " ", probe).casefold())
+                    )
             for child in region_tree.children:
                 _shift_element(child, dx, dy, float(fw), float(fh))
                 page_children.append(child)

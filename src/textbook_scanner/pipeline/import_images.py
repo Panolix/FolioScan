@@ -700,6 +700,46 @@ def import_images(
     ctx.progress(100, f"Imported {len(records)} page(s); previous output preserved")
 
 
+def _is_full_frame_page_scan(bgr: np.ndarray) -> bool:
+    """Detect a portrait page-sized flat scan / PDF render that already fills the frame.
+
+    Smart-crop and spread splitting are meant for camera photos with desk/background
+    around the book. Running them on a flatbed scan or rendered PDF page whose paper
+    already spans the frame crops into the text or splits a single page in two.
+    """
+    if bgr is None or getattr(bgr, "size", 0) == 0 or bgr.ndim != 3:
+        return False
+    height, width = bgr.shape[:2]
+    if height < width * 1.05:
+        return False
+    scale = min(1.0, 640.0 / max(height, width))
+    small = (
+        cv2.resize(
+            bgr,
+            (max(1, round(width * scale)), max(1, round(height * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+        if scale < 0.99
+        else bgr
+    )
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    paper = (gray >= 155) & (hsv[..., 1] <= 120)
+    sh, sw = paper.shape
+    xs = np.flatnonzero(paper.mean(axis=0) >= 0.15)
+    ys = np.flatnonzero(paper.mean(axis=1) >= 0.15)
+    if xs.size == 0 or ys.size == 0:
+        return False
+    x0, x1 = float(xs[0]) / sw, float(xs[-1]) / sw
+    y0, y1 = float(ys[0]) / sh, float(ys[-1]) / sh
+    if (x1 - x0) < 0.78 or (y1 - y0) < 0.78:
+        return False
+    touches = (
+        int(x0 <= 0.04) + int(x1 >= 0.96) + int(y0 <= 0.04) + int(y1 >= 0.96)
+    )
+    return touches >= 3
+
+
 def _generate_one_image(
     path: Path,
     source_name: str,
@@ -750,6 +790,65 @@ def _generate_one_image(
         geometries: list[dict] = []
         crop_origin = (0, 0)
         split = split_overrides.get(original_hash)
+        if split is None and _is_full_frame_page_scan(bgr):
+            single_flags = [
+                "single_page" if flag == "split_spread" else flag for flag in flags
+            ]
+            geometry = _geometry_base(frame_size, rotation, frame_index)
+            height, width = bgr.shape[:2]
+            geometry["crop"] = [0, 0, width, height]
+            quality = measure_page_quality(
+                bgr,
+                project["page_size"],
+                project["page_width_mm"],
+                project["page_height_mm"],
+            )
+            geometry.update(
+                effective_dpi=quality["effective_dpi"],
+                sharpness=quality["sharpness"],
+            )
+            if quality["low_dpi"]:
+                single_flags.append("low_dpi")
+                logs.append(
+                    f"{path.name}: low effective DPI ({quality['effective_dpi']:.0f} DPI)"
+                )
+            if quality["blurry"]:
+                single_flags.append("blurry")
+                logs.append(
+                    f"{path.name}: image looks blurry (sharpness {quality['sharpness']:.0f})"
+                )
+            filename = f"{file_stem}_0.jpg"
+            destination = source_out / filename
+            thumb_img = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+            thumb_img.save(
+                destination,
+                "JPEG",
+                quality=95,
+                subsampling=0,
+                dpi=(quality["effective_dpi"], quality["effective_dpi"]),
+            )
+            save_geometry(destination, geometry)
+            thumb = thumbs / filename
+            make_thumb_from_image(thumb_img, thumb)
+            logs.append(
+                f"{path.name}: page-sized scan detected; kept full frame unsplit"
+            )
+            out_records.append(
+                dict(
+                    page_no=0,
+                    source_name=source_name,
+                    source_path=str(destination),
+                    width=width,
+                    height=height,
+                    thumb_path=str(thumb),
+                    flags=",".join(single_flags),
+                    original_path=str(path),
+                    original_hash=original_hash,
+                    side="single",
+                    sort_order=0,
+                )
+            )
+            return out_records, logs
         if split is not None:
             flags.append("manual_split")
         elif project["smart_crop"]:
@@ -998,7 +1097,12 @@ def _generate_one_image(
                 flags.append(f"rotated:{rotation}")
                 logs.append(f"{path.name}: page rotated {rotation}°")
         geometry = _geometry_base(frame_size, rotation, frame_index)
-        boundary = find_page_boundary(bgr) if project["smart_crop"] else None
+        scan_frame = _is_full_frame_page_scan(bgr)
+        boundary = (
+            find_page_boundary(bgr)
+            if project["smart_crop"] and not scan_frame
+            else None
+        )
         quad = boundary.quad if boundary is not None else None
         if boundary is not None and quad is not None:
             aspect = single_page_aspect(
@@ -1018,7 +1122,11 @@ def _generate_one_image(
         else:
             height, width = bgr.shape[:2]
             geometry["crop"] = [0, 0, width, height]
-            if project["smart_crop"]:
+            if scan_frame:
+                logs.append(
+                    f"{path.name}: page-sized scan detected; kept full frame"
+                )
+            elif project["smart_crop"]:
                 flags.append("low_edge_confidence")
                 logs.append(
                     f"{path.name}: paper edge not found; keeping full frame for review"

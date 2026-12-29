@@ -5,10 +5,12 @@ import unicodedata
 from statistics import median
 
 
-_WRAPPED_HYPHEN = re.compile(r"(?<=[^\W\d_])[-\u00ad][ \t]*\r?\n[ \t]*(?=[^\W\d_])")
+_WRAPPED_HYPHEN = re.compile(
+    r"(?<=[^\W\d_])[-\u00ad][ \t]*(?:\r?\n[ \t]*)+(?=[^\W\d_])"
+)
 _SOFT_WRAP = re.compile(r"(?<=\w)\u00ad[ \t]*\r?\n[ \t]*(?=\w)")
 _NEWLINE_HYPHEN = re.compile(
-    r"([A-Za-zÄÖÜäöüß0-9]+)-[ \t]*\r?\n[ \t]*([A-Za-zÄÖÜäöüß0-9]+)"
+    r"([A-Za-zÄÖÜäöüß0-9]+)-[ \t]*(?:\r?\n[ \t]*)+([A-Za-zÄÖÜäöüß0-9]+)"
 )
 _SPACE_HYPHEN = re.compile(r"([A-Za-zÄÖÜäöüß]{2,})- +([A-Za-zÄÖÜäöüß]{2,})")
 _GERMAN_ORDINAL_DATE = re.compile(

@@ -637,6 +637,82 @@ class OrientationJobsAndOcrAuditTests(unittest.TestCase):
             self.assertEqual(data["pages"][0]["ocr_confidence"], 0.9123)
             self.assertFalse(data["pages"][1]["needs_review"])
 
+            # Richer OCR sidecar flags low-confidence pages for Lore rescue.
+            ocr_pdf = Path(tmp) / "book.pdf"
+            ocr_pdf.write_bytes(b"%PDF-1.4")
+            ocr_sidecar = write_lore_sidecar(
+                ocr_pdf,
+                project,
+                [
+                    {"page_no": 1, "flags": "single_page", "ocr_confidence": 0.48},
+                    {"page_no": 2, "flags": "single_page", "ocr_confidence": 0.68},
+                    {"page_no": 3, "flags": "single_page", "ocr_confidence": 0.95},
+                ],
+                stage="ocr",
+                engine="rapidocr",
+                languages=["deu"],
+                ocr_revision="rev123",
+                bookmark_count=4,
+                table_count=2,
+                used_before_curl_pages={2},
+            )
+            ocr_data = json.loads(ocr_sidecar.read_text(encoding="utf-8"))
+            self.assertEqual(ocr_data["stage"], "ocr")
+            self.assertEqual(ocr_data["engine"], "rapidocr")
+            self.assertEqual(ocr_data["languages"], ["deu"])
+            self.assertEqual(ocr_data["ocr_revision"], "rev123")
+            self.assertEqual(ocr_data["bookmark_count"], 4)
+            self.assertEqual(ocr_data["table_count"], 2)
+            self.assertIn("ocr_low_confidence", ocr_data["pages"][0]["flags"])
+            self.assertTrue(ocr_data["pages"][0]["needs_review"])
+            self.assertEqual(ocr_data["pages"][0]["rescue_priority"], "high")
+            self.assertIn("ocr_low_confidence", ocr_data["pages"][1]["flags"])
+            self.assertEqual(ocr_data["pages"][1]["rescue_priority"], "normal")
+            self.assertTrue(ocr_data["pages"][1]["used_before_curl"])
+            self.assertFalse(ocr_data["pages"][2]["needs_review"])
+
+    def test_macos_rapidocr_uses_threads_on_cpu_fallback(self):
+        from unittest.mock import patch
+
+        from textbook_scanner.pipeline import ocr
+
+        cpu_opts = ocr.ocr_options(
+            "rapidocr",
+            ["deu"],
+            Path("/tmp/sidecar.txt"),
+            cpu_count=8,
+            platform="darwin",
+            gpu_active=False,
+        )
+        gpu_opts = ocr.ocr_options(
+            "rapidocr",
+            ["deu"],
+            Path("/tmp/sidecar.txt"),
+            cpu_count=8,
+            platform="darwin",
+            gpu_active=True,
+        )
+        with patch.object(ocr.gpu, "is_gpu_onnx_active", return_value=True):
+            auto_gpu_opts = ocr.ocr_options(
+                "rapidocr",
+                ["deu"],
+                Path("/tmp/sidecar.txt"),
+                cpu_count=8,
+                platform="darwin",
+            )
+        with patch.object(ocr.gpu, "is_gpu_onnx_active", return_value=False):
+            auto_cpu_opts = ocr.ocr_options(
+                "rapidocr",
+                ["deu"],
+                Path("/tmp/sidecar.txt"),
+                cpu_count=8,
+                platform="darwin",
+            )
+        self.assertTrue(cpu_opts["use_threads"])
+        self.assertFalse(gpu_opts["use_threads"])
+        self.assertFalse(auto_gpu_opts["use_threads"])
+        self.assertTrue(auto_cpu_opts["use_threads"])
+
 
 class SmartDewarpAndGpuAuditTests(unittest.TestCase):
     def test_horizontal_rules_and_large_print_are_detected(self):

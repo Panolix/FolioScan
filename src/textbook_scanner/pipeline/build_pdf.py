@@ -114,7 +114,7 @@ def build_pdf(project_id: int, ctx: JobContext) -> None:
         and file_hash_cached(output) == project["raw_hash"]
     ):
         if len(PdfReader(output).pages) == len(pages):
-            write_lore_sidecar(output, project, pages)
+            write_lore_sidecar(output, project, pages, stage="raw")
             ctx.progress(100, "Reused validated image-only PDF")
             return
     ctx.progress(10, f"Assembling {len(pages)} page(s)")
@@ -133,7 +133,7 @@ def build_pdf(project_id: int, ctx: JobContext) -> None:
         raw_hash=file_hash_cached(output),
         status="pdf_built",
     )
-    write_lore_sidecar(output, project, pages)
+    write_lore_sidecar(output, project, pages, stage="raw")
     save_manifest_safe(project_id, ctx.log)
     ctx.progress(100, f"PDF written: {output}")
 
@@ -151,9 +151,12 @@ _REVIEW_SIDE_CAR_FLAGS = frozenset(
         "low_edge_confidence",
         "no_text",
         "low_text",
+        "ocr_low_confidence",
         "manual_pending",
     }
 )
+_LOW_OCR_CONF_THRESHOLD = 0.72
+_HIGH_PRIORITY_OCR_CONF_THRESHOLD = 0.55
 
 
 def _page_glare_bbox_norm(page) -> list[float] | None:
@@ -184,12 +187,19 @@ def build_lore_sidecar(
     *,
     ocr_confidences: dict[int, float] | None = None,
     ocr_warnings: dict[int, str] | None = None,
+    stage: str | None = None,
+    engine: str | None = None,
+    languages: list[str] | None = None,
+    ocr_revision: str | None = None,
+    bookmark_count: int | None = None,
+    table_count: int | None = None,
+    used_before_curl_pages: set[int] | None = None,
 ) -> dict:
     """Build an additive JSON handoff manifest for downstream tools (Lore/TeacherPro).
 
-    Captures per-page quality flags (glare, low-edge confidence, contrast),
-    optional printed page labels, glare ROI bounds, rescue priority, and
-    structured OCR confidence summaries without altering PDF encoding.
+    Captures per-page quality flags (glare, low-edge confidence, low OCR
+    confidence), optional printed page labels, glare ROI bounds, rescue
+    priority, and structured OCR confidence summaries without altering PDF encoding.
     """
     proj_keys = set(project.keys()) if hasattr(project, "keys") else set(project)
     first_printed = (
@@ -204,6 +214,19 @@ def build_lore_sidecar(
         warning = ocr_warnings.get(page_no) if ocr_warnings else None
         if warning and warning not in flags:
             flags.append(warning)
+        conf = ocr_confidences.get(page_no) if ocr_confidences is not None else None
+        if (
+            conf is None
+            and "ocr_confidence" in page.keys()
+            and page["ocr_confidence"] is not None
+        ):
+            conf = float(page["ocr_confidence"])
+        if (
+            conf is not None
+            and float(conf) < _LOW_OCR_CONF_THRESHOLD
+            and "ocr_low_confidence" not in flags
+        ):
+            flags.append("ocr_low_confidence")
         needs_review = any(f in _REVIEW_SIDE_CAR_FLAGS for f in flags)
         entry: dict = {
             "pdf_page": index,
@@ -213,21 +236,25 @@ def build_lore_sidecar(
         }
         if first_printed is not None:
             entry["printed_page"] = str(int(first_printed) + page_no - 1)
+        if used_before_curl_pages and page_no in used_before_curl_pages:
+            entry["used_before_curl"] = True
         if needs_review:
             has_glare_and_text_loss = "glare_clipped" in flags and (
                 "low_text" in flags or "no_text" in flags
             )
-            entry["rescue_priority"] = "high" if has_glare_and_text_loss else "normal"
+            very_low_conf = (
+                conf is not None and float(conf) < _HIGH_PRIORITY_OCR_CONF_THRESHOLD
+            )
+            entry["rescue_priority"] = (
+                "high" if (has_glare_and_text_loss or very_low_conf) else "normal"
+            )
         glare_bbox = _page_glare_bbox_norm(page)
         if glare_bbox is not None:
             entry["glare_bbox_norm"] = glare_bbox
-        conf = ocr_confidences.get(page_no) if ocr_confidences is not None else None
-        if conf is None and "ocr_confidence" in page.keys() and page["ocr_confidence"] is not None:
-            conf = float(page["ocr_confidence"])
         if conf is not None:
             entry["ocr_confidence"] = round(float(conf), 4)
         items.append(entry)
-    return {
+    payload: dict = {
         "schema_version": 1,
         "producer": "textbook-scanner",
         "title": str(project["title"] or ""),
@@ -235,6 +262,19 @@ def build_lore_sidecar(
         "page_count": len(items),
         "pages": items,
     }
+    if stage:
+        payload["stage"] = str(stage)
+    if engine:
+        payload["engine"] = str(engine)
+    if languages:
+        payload["languages"] = [str(lang) for lang in languages]
+    if ocr_revision:
+        payload["ocr_revision"] = str(ocr_revision)
+    if bookmark_count is not None:
+        payload["bookmark_count"] = int(bookmark_count)
+    if table_count is not None:
+        payload["table_count"] = int(table_count)
+    return payload
 
 
 def write_lore_sidecar(
@@ -244,6 +284,13 @@ def write_lore_sidecar(
     *,
     ocr_confidences: dict[int, float] | None = None,
     ocr_warnings: dict[int, str] | None = None,
+    stage: str | None = None,
+    engine: str | None = None,
+    languages: list[str] | None = None,
+    ocr_revision: str | None = None,
+    bookmark_count: int | None = None,
+    table_count: int | None = None,
+    used_before_curl_pages: set[int] | None = None,
 ) -> Path:
     """Atomically write ``<pdf_stem>.lore-sidecar.json`` alongside ``pdf_path``."""
     sidecar_path = pdf_path.with_suffix(".lore-sidecar.json")
@@ -252,6 +299,13 @@ def write_lore_sidecar(
         pages,
         ocr_confidences=ocr_confidences,
         ocr_warnings=ocr_warnings,
+        stage=stage,
+        engine=engine,
+        languages=languages,
+        ocr_revision=ocr_revision,
+        bookmark_count=bookmark_count,
+        table_count=table_count,
+        used_before_curl_pages=used_before_curl_pages,
     )
     tmp = sidecar_path.with_name(f".{sidecar_path.name}.{uuid.uuid4().hex}.tmp")
     try:

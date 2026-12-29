@@ -172,11 +172,15 @@ def ocr_options(
     CPU fallback and low-VRAM GPUs keep the threaded worker pool.
     """
     platform = platform or sys.platform
-    if platform == "win32" and engine == "rapidocr":
+    if platform in ("win32", "darwin") and engine == "rapidocr":
         if gpu_active is _UNSET:
             gpu_active = gpu.is_gpu_onnx_active()
         if vram_mb is _UNSET:
-            vram_mb = gpu.dedicated_gpu_memory_mb() if gpu_active else None
+            vram_mb = (
+                gpu.dedicated_gpu_memory_mb()
+                if platform == "win32" and gpu_active
+                else None
+            )
     else:
         gpu_active = bool(gpu_active) if gpu_active is not _UNSET else False
         vram_mb = None if vram_mb is _UNSET else vram_mb
@@ -189,7 +193,7 @@ def ocr_options(
         gpu_active=gpu_active_bool,
         vram_mb=vram,
     )
-    use_processes = platform == "darwin" and engine == "rapidocr"
+    use_processes = platform == "darwin" and engine == "rapidocr" and gpu_active_bool
     if platform == "win32" and engine == "rapidocr":
         use_processes = (
             gpu_active_bool and jobs >= 2 and _windows_rapidocr_process_cap(vram) >= 2
@@ -1050,8 +1054,21 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
                 for entry in (cached_report.get("pages") or [])
                 if isinstance(entry, dict) and entry.get("warning")
             }
+            cached_before_curl = {
+                int(entry["page_no"])
+                for entry in (cached_report.get("pages") or [])
+                if isinstance(entry, dict) and entry.get("used_before_curl")
+            }
             write_lore_sidecar(
-                output_pdf, project, pages, ocr_warnings=cached_warnings
+                output_pdf,
+                project,
+                pages,
+                ocr_warnings=cached_warnings,
+                stage="ocr",
+                engine=cached_report.get("engine") or engine,
+                languages=cached_report.get("languages") or languages,
+                ocr_revision=revision,
+                used_before_curl_pages=cached_before_curl or None,
             )
         db.update_project(
             project_id,
@@ -1234,12 +1251,40 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
         if check.get("warning")
     }
     ocr_confidences = _page_structured_confidences(pages, structured_pages)
+    if ocr_confidences:
+        with db.connect() as conn:
+            conn.executemany(
+                "UPDATE pages SET ocr_confidence = ? WHERE id = ?",
+                [
+                    (round(float(ocr_confidences[int(p["page_no"])]), 4), int(p["id"]))
+                    for p in pages
+                    if int(p["page_no"]) in ocr_confidences
+                ],
+            )
+    table_count = sum(
+        1
+        for page_items in structured_pages
+        for item in page_items
+        if isinstance(item, dict) and item.get("label") == "table"
+    )
+    used_before_curl_pages = {
+        int(check["page_no"])
+        for check in checks
+        if check.get("used_before_curl")
+    }
     write_lore_sidecar(
         output_pdf,
         project,
         pages,
         ocr_confidences=ocr_confidences,
         ocr_warnings=ocr_warnings,
+        stage="ocr",
+        engine=engine,
+        languages=languages,
+        ocr_revision=revision,
+        bookmark_count=len(bookmarks),
+        table_count=table_count,
+        used_before_curl_pages=used_before_curl_pages or None,
     )
     db.update_project(
         project_id,

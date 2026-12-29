@@ -176,6 +176,7 @@ ALLOWED_PAGE_COLUMNS = {
     "curl_override",
     "quad_override",
     "manual_ocr_json",
+    "ocr_confidence",
 }
 
 UPDATABLE_PAGE_COLUMNS = ALLOWED_PAGE_COLUMNS - {"project_id", "created_at"}
@@ -248,6 +249,14 @@ def _migrate_v6(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_v7(conn: sqlite3.Connection) -> None:
+    _ensure_columns(
+        conn,
+        "pages",
+        {"ocr_confidence": "REAL"},
+    )
+
+
 MIGRATIONS = {
     1: _migrate_v1,
     2: _migrate_v2,
@@ -255,6 +264,7 @@ MIGRATIONS = {
     4: _migrate_v4,
     5: _migrate_v5,
     6: _migrate_v6,
+    7: _migrate_v7,
 }
 
 

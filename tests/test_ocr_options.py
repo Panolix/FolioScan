@@ -210,8 +210,16 @@ class OcrOptionsTests(unittest.TestCase):
         self.assertEqual(single_cpu["jobs"], 1)
 
     def test_macos_rapidocr_options_use_process_workers(self):
+        # Pass gpu_active explicitly so the test is platform-independent: on a
+        # Linux CI runner the macOS CoreML probe reports no GPU active, which
+        # previously made this macOS-only expectation fail on Linux.
         options = ocr_options(
-            "rapidocr", ["deu"], Path("book.txt"), cpu_count=10, platform="darwin"
+            "rapidocr",
+            ["deu"],
+            Path("book.txt"),
+            cpu_count=10,
+            platform="darwin",
+            gpu_active=True,
         )
         self.assertEqual(options["optimize"], 1)
         self.assertIs(options["use_threads"], False)

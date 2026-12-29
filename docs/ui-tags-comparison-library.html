@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en" data-tag-style="unified">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suite Tags, Badges &amp; Chips Comparison Library — Charcoal Studio</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../src/textbook_scanner/static/fonts/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  /* =====================================================================
+     REFINED CHARCOAL STUDIO — EXACT SHARED SUITE TOKENS
+     TeacherPro v4 · Lore · Textbook Scanner (100% locked congruency)
+     ===================================================================== */
+  :root {
+    color-scheme: dark;
+    --bg: #141414;
+    --bg-well: #101010;
+    --surface: #1a1a1a;
+    --surface-2: #212121;
+    --surface-3: #262626;
+    --btn-hover: #2c2c2c;
+    --border: #282828;
+    --border-strong: #353535;
+    --border-hover: #474747;
+    --text: #f5f5f5;
+    --text-2: #d4d4d4;
+    --muted: #a6a6a6;
+    --text-soft: #949494;
+
+    --accent: #38aee6;
+    --accent-hover: #56beee;
+    --accent-soft: rgba(56, 174, 230, .14);
+    --on-accent: #06131c;
+
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, .13);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, .13);
+    --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, .13);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, .13);
+
+    --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+    --t-press: 110ms var(--ease-calm);
+    --t-fast: 140ms var(--ease-calm);
+    --t-control: 200ms var(--ease-calm);
+    --t-panel: 240ms var(--ease-calm);
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* Default tag style vars (overridden per data-tag-style) */
+    --tag-h: 22px;
+    --tag-pad-x: 8px;
+    --tag-font: 12px;
+    --tag-radius: 5px;
+    --status-radius: 999px;
+    --status-pad-x: 9px;
+    --dot-size: 6px;
+    --dot-radius: 50%;
+    --border-alpha: 0.34;
+    --bg-alpha: 0.13;
+    --tag-case: none;
+    --tag-track: 0;
+  }
+
+  /* Style A: Unified Pill (status) + Soft Rect Tag (metadata) ★ Recommended */
+  html[data-tag-style="unified"] {
+    --tag-h: 22px;
+    --tag-radius: 6px;
+    --status-radius: 999px;
+    --dot-size: 6px;
+    --dot-radius: 50%;
+    --border-alpha: 0.34;
+    --bg-alpha: 0.12;
+  }
+
+  /* Style B: Crisp Micro-Rounded (Linear / Lore Rect everywhere) */
+  html[data-tag-style="rect"] {
+    --tag-h: 21px;
+    --tag-pad-x: 7px;
+    --tag-radius: 4px;
+    --status-radius: 4px;
+    --status-pad-x: 7px;
+    --dot-size: 5px;
+    --dot-radius: 1.5px;
+    --border-alpha: 0.30;
+    --bg-alpha: 0.11;
+  }
+
+  /* Style C: Borderless Calm Tint (Lowest noise on 50-page grids) */
+  html[data-tag-style="calm"] {
+    --tag-h: 22px;
+    --tag-pad-x: 8px;
+    --tag-radius: 6px;
+    --status-radius: 999px;
+    --dot-size: 6px;
+    --dot-radius: 50%;
+    --border-alpha: 0;
+    --bg-alpha: 0.15;
+  }
+
+  /* Style D: Darkroom Outline (Zero tint bleed, high-contrast uppercase) */
+  html[data-tag-style="outline"] {
+    --tag-h: 20px;
+    --tag-pad-x: 7px;
+    --tag-font: 11px;
+    --tag-radius: 4px;
+    --status-radius: 4px;
+    --status-pad-x: 7px;
+    --dot-size: 5px;
+    --dot-radius: 50%;
+    --border-alpha: 0.55;
+    --bg-alpha: 0;
+    --tag-case: uppercase;
+    --tag-track: 0.045em;
+  }
+
+  * { box-sizing: border-box; }
+  html { font-size: 14px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 400 14px/1.5 var(--font-sans);
+    font-optical-sizing: auto;
+    font-feature-settings: "cv02", "cv03", "cv04";
+    -webkit-font-smoothing: antialiased;
+  }
+  code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--surface-3);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .micro {
+    font-size: 11px; font-weight: 600;
+    letter-spacing: .06em; text-transform: uppercase;
+    color: var(--text-soft);
+  }
+
+  /* Sticky Top Lab Bar */
+  .lab-bar {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(24, 24, 24, .92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+  }
+  .lab-inner {
+    max-width: 1320px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap;
+  }
+  .lab-brand { display: flex; align-items: center; gap: 10px; }
+  .lab-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .switcher {
+    display: inline-flex; padding: 3px; gap: 2px;
+    border-radius: 8px; background: var(--bg-well); border: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .sw-btn {
+    appearance: none; height: 28px; padding: 0 11px; border: 1px solid transparent;
+    border-radius: 6px; background: transparent; color: var(--muted);
+    font: 500 12.5px/1 var(--font-sans); cursor: pointer;
+    transition: background-color var(--t-control), color var(--t-control), border-color var(--t-control), transform var(--t-press);
+  }
+  .sw-btn:hover:not(.is-active) { color: var(--text); background: var(--surface-2); }
+  .sw-btn:active { transform: scale(0.98); }
+  .sw-btn.is-active {
+    background: var(--surface-3); color: var(--accent); border-color: var(--border-strong);
+    box-shadow: 0 1px 2px rgba(0,0,0,.35);
+  }
+
+  .wrap {
+    max-width: 1320px; margin: 0 auto; padding: 24px 20px 72px;
+    display: flex; flex-direction: column; gap: 24px;
+  }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-top-color: #303030;
+    border-radius: 10px; padding: 18px 20px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+  }
+  .sub-card {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 16px;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .head { margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .head h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
+  .head p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+
+  /* Locked Suite Buttons */
+  .btn {
+    appearance: none; display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 12px; border-radius: 6px;
+    border: 1px solid var(--border-strong); background: var(--surface-3); color: var(--text);
+    font: 500 13px/1 var(--font-sans); cursor: pointer;
+    transition: background-color var(--t-control), border-color var(--t-control), transform var(--t-press);
+  }
+  .btn:hover { background: var(--btn-hover); border-color: var(--border-hover); }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; }
+  .btn-primary:hover { background: var(--accent-hover); border-color: transparent; color: var(--on-accent); }
+
+  /* ==================== DYNAMIC TAG / STATUS PILL ENGINE ==================== */
+  .s-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: var(--tag-h); padding: 0 var(--status-pad-x);
+    border-radius: var(--status-radius);
+    font: 550 var(--tag-font)/1 var(--font-sans);
+    text-transform: var(--tag-case); letter-spacing: var(--tag-track);
+    white-space: nowrap;
+    border: 1px solid color-mix(in srgb, var(--c) calc(var(--border-alpha) * 100%), transparent);
+    background: color-mix(in srgb, var(--c) calc(var(--bg-alpha) * 100%), transparent);
+    color: var(--c);
+    transition: background-color var(--t-control), border-color var(--t-control), border-radius var(--t-panel), transform var(--t-press);
+  }
+  .s-pill::before {
+    content: ""; width: var(--dot-size); height: var(--dot-size);
+    border-radius: var(--dot-radius); background: currentColor; flex: none;
+  }
+  .s-pill.is-pulse::before { animation: pulse-dot 1.4s ease-in-out infinite; }
+  .s-pill.no-dot::before { display: none; }
+
+  .m-tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: var(--tag-h); padding: 0 var(--tag-pad-x);
+    border-radius: var(--tag-radius);
+    font: 500 var(--tag-font)/1 var(--font-sans);
+    text-transform: var(--tag-case); letter-spacing: var(--tag-track);
+    white-space: nowrap;
+    border: 1px solid color-mix(in srgb, var(--c, #a6a6a6) calc(var(--border-alpha) * 100%), transparent);
+    background: color-mix(in srgb, var(--c, #a6a6a6) calc(var(--bg-alpha) * 100%), transparent);
+    color: var(--c, var(--text-2));
+    transition: background-color var(--t-control), border-color var(--t-control), border-radius var(--t-panel), color var(--t-control);
+  }
+  .m-tag.is-neutral {
+    --c: #a6a6a6;
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+    color: var(--text-2);
+  }
+  html[data-tag-style="calm"] .m-tag.is-neutral { border-color: transparent; }
+  html[data-tag-style="outline"] .m-tag.is-neutral { background: transparent; border-color: #474747; color: var(--muted); }
+
+  /* Semantic color helpers */
+  .c-accent { --c: #38aee6; }
+  .c-good { --c: #34d399; }
+  .c-warn { --c: #fbbf24; }
+  .c-bad { --c: #f87171; }
+  .c-purple { --c: #a78bfa; }
+  .c-muted { --c: #a6a6a6; }
+
+  /* Interactive removable tag */
+  .r-tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 24px; padding: 0 6px 0 9px;
+    border-radius: var(--tag-radius);
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    color: var(--text-2); font: 500 12.5px/1 var(--font-sans);
+    transition: border-color var(--t-control), background-color var(--t-control), transform var(--t-press);
+  }
+  .r-tag:hover { border-color: var(--border-hover); color: var(--text); }
+  .r-tag button {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    width: 16px; height: 16px; border-radius: 4px; padding: 0; display: grid; place-items: center;
+    cursor: pointer; font-size: 12px; line-height: 1;
+    transition: background-color var(--t-fast), color var(--t-fast);
+  }
+  .r-tag button:hover { background: var(--bad-soft); color: var(--bad); }
+
+  /* Toggleable Filter Chips */
+  .chip {
+    appearance: none; display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 11px; border-radius: var(--tag-radius);
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+    font: 500 12.5px/1 var(--font-sans); cursor: pointer;
+    transition: background-color var(--t-control), border-color var(--t-control), color var(--t-control), transform var(--t-press);
+  }
+  .chip:hover { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
+  .chip:active { transform: scale(0.98); }
+  .chip.is-active {
+    background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover);
+  }
+  .chip .cnt {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 17px; padding: 0 5px; border-radius: 999px;
+    background: rgba(255,255,255,.08); color: currentColor;
+    font: 600 11px/1 var(--font-sans); font-variant-numeric: tabular-nums;
+  }
+
+  /* Subject dot tag (TeacherPro LessonMetadataBar parity) */
+  .subj-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 24px; padding: 0 9px; border-radius: var(--tag-radius);
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    color: var(--text); font: 500 12.5px/1 var(--font-sans);
+    transition: border-color var(--t-control), background-color var(--t-control);
+  }
+  .subj-tag:hover { border-color: var(--border-hover); background: var(--btn-hover); }
+  .subj-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  /* Count & KBD badges */
+  .notif-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: var(--accent); color: var(--on-accent);
+    font: 700 11px/1 var(--font-sans); font-variant-numeric: tabular-nums;
+  }
+  .kbd {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 20px; padding: 0 5px; border-radius: 4px;
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    box-shadow: 0 1px 0 var(--bg-well);
+    font: 600 11px/1 var(--font-mono); color: var(--text-2);
+  }
+
+  /* Tooltip demo */
+  .tt-wrap { position: relative; display: inline-flex; }
+  .tt-box {
+    position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%) translateY(3px);
+    padding: 5px 9px; border-radius: 6px; white-space: nowrap; pointer-events: none;
+    background: #2c2c2c; border: 1px solid var(--border-hover); color: var(--text);
+    font: 500 12px/1.2 var(--font-sans); box-shadow: 0 10px 24px rgba(0,0,0,.55);
+    opacity: 0; transition: opacity 150ms var(--ease-calm), transform 150ms var(--ease-calm);
+  }
+  .tt-wrap:hover .tt-box { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Noise Test Mini Grid (12 flagged tiles) */
+  .noise-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 10px;
+  }
+  .noise-tile {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px; display: flex; flex-direction: column; gap: 6px;
+    transition: border-color var(--t-control), transform var(--t-control);
+  }
+  .noise-tile:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .noise-paper {
+    aspect-ratio: 3 / 4; border-radius: 3px; background: #edece8; padding: 8px 6px;
+    position: relative; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+  }
+  .np-line { height: 3px; border-radius: 1px; background: #bbb7b0; }
+  .np-sheen {
+    position: absolute; top: -6px; right: -8px; width: 65%; height: 55%;
+    background: radial-gradient(circle, rgba(255,255,255,.92), transparent 72%);
+  }
+  .np-num {
+    position: absolute; left: 4px; bottom: 4px; background: rgba(0,0,0,.78); color: #fff;
+    font: 600 10.5px/1.2 var(--font-sans); padding: 1px 5px; border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Add tag input */
+  .add-tag-form { display: inline-flex; gap: 6px; align-items: center; }
+  .add-tag-form input {
+    height: 26px; width: 150px; padding: 0 8px; border-radius: 6px;
+    background: var(--bg-well); border: 1px solid var(--border-strong); color: var(--text);
+    font: 400 12.5px/1 var(--font-sans);
+  }
+  .add-tag-form input:focus-visible { outline: none; border-color: var(--accent); }
+
+  table.matrix { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.matrix th, table.matrix td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  table.matrix th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); }
+  table.matrix tr:last-child td { border-bottom: none; }
+
+  @keyframes pulse-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.82); } }
+  @media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+  <header class="lab-bar">
+    <div class="lab-inner">
+      <div class="lab-brand">
+        <span class="lab-dot"></span>
+        <div>
+          <strong style="font-size:14px;">Tags, Badges &amp; Chips Library</strong>
+          <span class="muted" style="font-size:12.5px;"> · Charcoal Studio Suite (TeacherPro v4 · Lore · Textbook Scanner)</span>
+        </div>
+      </div>
+      <nav class="switcher" role="tablist" aria-label="Tag style alternatives">
+        <button class="sw-btn is-active" data-style="unified" type="button">A · Unified Pill + Tag ★</button>
+        <button class="sw-btn" data-style="rect" type="button">B · Crisp Micro-Rect</button>
+        <button class="sw-btn" data-style="calm" type="button">C · Borderless Calm</button>
+        <button class="sw-btn" data-style="outline" type="button">D · Darkroom Outline</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- Briefing -->
+    <section class="card" style="display:flex; justify-content:space-between; gap:18px; align-items:center; flex-wrap:wrap;">
+      <div>
+        <div class="micro" id="s-kicker">Recommended ★ · Exact TeacherPro v4 + Lore Parity</div>
+        <h1 style="margin:4px 0 5px; font-size:20px; letter-spacing:-.02em;" id="s-title">A · Unified Status Pill (999px) + Metadata Tag (6px)</h1>
+        <p class="muted small" style="margin:0; max-width:70ch;" id="s-desc">Clean semantic rule across all three apps: <strong>live states</strong> are rounded-full pills with a 6px dot (<code>Ready</code>, <code>Running</code>, <code>Check glare</code>, <code>Error</code>), while <strong>static metadata</strong> uses 6px rounded tags (<code>PP-OCRv6</code>, <code>deu</code>, <code>300 DPI</code>, <code>Class 9a</code>).</p>
+      </div>
+      <div class="row">
+        <span class="s-pill c-good">All 3 apps synced</span>
+        <span class="m-tag is-neutral">#141414 / #1a1a1a</span>
+        <span class="m-tag c-accent">#38aee6</span>
+      </div>
+    </section>
+
+    <!-- 1. Three-App Live Congruency Grid -->
+    <section class="card">
+      <div class="head">
+        <div>
+          <h2>1. Side-by-Side Across All Three Apps</h2>
+          <p>Switch styles in the top bar — watch <strong>TeacherPro</strong>, <strong>Lore</strong>, and <strong>Textbook Scanner</strong> update in lockstep.</p>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="sub-card">
+          <div class="micro" style="margin-bottom:10px;">TeacherPro · Lessons &amp; Subjects</div>
+          <div class="row" style="margin-bottom:10px;">
+            <span class="s-pill c-good">Ready</span>
+            <span class="s-pill c-warn">Needs review</span>
+            <span class="s-pill c-accent is-pulse">Indexing</span>
+            <span class="s-pill c-bad">Failed</span>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <span class="subj-tag"><span class="subj-dot" style="background:#34d399"></span>Geschichte</span>
+            <span class="subj-tag"><span class="subj-dot" style="background:#a78bfa"></span>Englisch</span>
+            <span class="subj-tag"><span class="subj-dot" style="background:#fbbf24"></span>Klasse 5</span>
+          </div>
+          <div class="row">
+            <span class="m-tag is-neutral">Lesson plan</span>
+            <span class="m-tag is-neutral">Mindmap</span>
+            <span class="m-tag c-purple">Material</span>
+            <span class="notif-badge">3</span>
+          </div>
+        </div>
+
+        <div class="sub-card">
+          <div class="micro" style="margin-bottom:10px;">Lore · Library, Models &amp; RAG</div>
+          <div class="row" style="margin-bottom:10px;">
+            <span class="s-pill c-good">Indexed</span>
+            <span class="s-pill c-accent is-pulse">Embedding</span>
+            <span class="s-pill c-warn">Partial OCR</span>
+            <span class="s-pill c-bad">Missing file</span>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <span class="m-tag is-neutral">PDF · 256 p.</span>
+            <span class="m-tag is-neutral">deu</span>
+            <span class="m-tag c-purple">bge-m3</span>
+            <span class="m-tag c-accent">Hybrid</span>
+          </div>
+          <div class="row">
+            <span class="m-tag is-neutral">24.3k chunks</span>
+            <span class="m-tag c-good">Verified</span>
+            <span class="kbd">⌘K</span>
+          </div>
+        </div>
+
+        <div class="sub-card">
+          <div class="micro" style="margin-bottom:10px;">Textbook Scanner · Review &amp; OCR</div>
+          <div class="row" style="margin-bottom:10px;">
+            <span class="s-pill c-good">Approved</span>
+            <span class="s-pill c-warn">Check glare</span>
+            <span class="s-pill c-accent is-pulse">Processing 31/50</span>
+            <span class="s-pill c-bad">Error</span>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <span class="m-tag c-accent">Glare reduced</span>
+            <span class="m-tag is-neutral">300 DPI</span>
+            <span class="m-tag c-purple">PP-OCRv6</span>
+            <span class="m-tag is-neutral">A4 auto</span>
+          </div>
+          <div class="row">
+            <span class="m-tag c-warn">Check edges</span>
+            <span class="m-tag is-neutral">Excluded</span>
+            <span class="kbd">R</span><span class="kbd">A</span><span class="kbd">F</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Interactive Filter Chips & Removable User Tags -->
+    <section class="card">
+      <div class="grid-2">
+        <div>
+          <div class="head">
+            <div>
+              <h2>2. Interactive Filter Chips</h2>
+              <p>Click to toggle — exact <code>tabular-nums</code> counts and Silk Press feel.</p>
+            </div>
+          </div>
+          <div class="row" id="chip-bar">
+            <button class="chip is-active" type="button">All pages <span class="cnt">50</span></button>
+            <button class="chip" type="button">Flagged <span class="cnt">35</span></button>
+            <button class="chip" type="button">Glare <span class="cnt">35</span></button>
+            <button class="chip" type="button">Approved <span class="cnt">15</span></button>
+            <button class="chip" type="button">Excluded <span class="cnt">0</span></button>
+          </div>
+        </div>
+        <div>
+          <div class="head">
+            <div>
+              <h2>3. Editable / Removable Tags</h2>
+              <p>Remove tags or add a custom tag to test hover &amp; danger-dismiss states.</p>
+            </div>
+          </div>
+          <div class="row" id="tag-list" style="margin-bottom:8px;">
+            <span class="r-tag">Geschichte 5<button type="button" aria-label="Remove">×</button></span>
+            <span class="r-tag">Arbeitsheft<button type="button" aria-label="Remove">×</button></span>
+            <span class="r-tag">Antike<button type="button" aria-label="Remove">×</button></span>
+            <span class="r-tag">deu<button type="button" aria-label="Remove">×</button></span>
+          </div>
+          <form class="add-tag-form" id="add-tag-form">
+            <input type="text" id="add-tag-input" placeholder="Add tag… (Enter)" maxlength="24">
+            <button class="btn btn-primary" type="submit" style="height:26px; padding:0 10px; font-size:12px;">Add</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Real-World Visual Noise Stress Test -->
+    <section class="card">
+      <div class="head">
+        <div>
+          <h2>4. Visual Noise Stress Test (12 Flagged Pages at Once)</h2>
+          <p>Toggle between <strong>A · Unified</strong>, <strong>C · Borderless Calm</strong>, and <strong>D · Outline</strong> to feel how tiring badges look when dozens of pages are flagged at once.</p>
+        </div>
+        <div class="row">
+          <div class="tt-wrap">
+            <span class="s-pill c-warn" style="cursor:help;">Hover for tooltip</span>
+            <span class="tt-box">Overhead glare detected · click to de-veil</span>
+          </div>
+        </div>
+      </div>
+      <div class="noise-grid" id="noise-grid"></div>
+    </section>
+
+    <!-- 4. Unified Token Parity Reference -->
+    <section class="card" style="padding:0; overflow:auto;">
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th>Token / Property</th>
+            <th>TeacherPro v4</th>
+            <th>Lore (updated)</th>
+            <th>Textbook Scanner (updated)</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Canvas / App BG</td><td><code>#141414</code></td><td><code>#141414</code></td><td><code>#141414</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Well / Recessed BG</td><td><code>#101010</code></td><td><code>#101010</code></td><td><code>#101010</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Primary Chrome / Panel</td><td><code>#1a1a1a</code></td><td><code>#1a1a1a</code></td><td><code>#1a1a1a</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Elevated Surface / Card 2</td><td><code>#212121</code></td><td><code>#212121</code></td><td><code>#212121</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Button Fill / Hover</td><td><code>#262626</code> / <code>#2c2c2c</code></td><td><code>#262626</code> / <code>#2c2c2c</code></td><td><code>#262626</code> / <code>#2c2c2c</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Borders (hair / std / hi)</td><td><code>#282828 / #353535 / #474747</code></td><td><code>#282828 / #353535</code></td><td><code>#282828 / #353535 / #474747</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Primary Accent / Hover / Ink</td><td><code>#38aee6 / #56beee / #06131c</code></td><td><code>#38aee6 / #56beee / #06131c</code></td><td><code>#38aee6 / #56beee / #06131c</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Text Scale</td><td><code>#f5f5f5 / #d4d4d4 / #a6a6a6 / #949494</code></td><td><code>#f5f5f5 / #a6a6a6 / #949494</code></td><td><code>#f5f5f5 / #d4d4d4 / #a6a6a6 / #949494</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Status (good / warn / bad / ai)</td><td><code>#34d399 / #fbbf24 / #f87171 / #a78bfa</code></td><td><code>#34d399 / #fbbf24 / #f87171 / #a78bfa</code></td><td><code>#34d399 / #fbbf24 / #f87171 / #a78bfa</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Font &amp; Features</td><td><code>Inter · cv02/cv03/cv04</code></td><td><code>InterVariable</code></td><td><code>Inter · cv02/cv03/cv04</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Easing &amp; Press Timing</td><td><code>bezier(.22,1,.36,1) · 110/200/240ms</code></td><td><code>ease_out_calm · 110/200ms</code></td><td><code>bezier(.22,1,.36,1) · 110/200/240ms</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+          <tr><td>Scrollbar Width</td><td><code>6px</code></td><td><code>6px</code></td><td><code>6px</code></td><td><span class="s-pill c-good">Synced</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+  </main>
+
+<script>
+  const STYLES = {
+    unified: {
+      kicker: 'Recommended ★ · Exact TeacherPro v4 + Lore Parity',
+      title: 'A · Unified Status Pill (999px) + Metadata Tag (6px)',
+      desc: 'Clean semantic rule across all three apps: live states are rounded-full pills with a 6px dot (Ready, Running, Check glare, Error), while static metadata uses 6px rounded tags (PP-OCRv6, deu, 300 DPI, Class 9a).'
+    },
+    rect: {
+      kicker: 'Alternative B · Crisp Alignment in Dense Lists',
+      title: 'B · Micro-Rounded Rectangle (4px) Everywhere',
+      desc: 'Uniform 4px radius and square 5px indicator dots inspired by Linear and Lore’s compact table badges. Best if you want laser-straight alignment across dense lists and tables.'
+    },
+    calm: {
+      kicker: 'Alternative C · Lowest Visual Noise',
+      title: 'C · Borderless Soft Tint (Zero 1px Outlines)',
+      desc: 'Drops outer 1px borders in favor of quiet tinted fills. Dramatically calmer when scanning a 50-page grid where 30+ tiles carry amber glare flags at once.'
+    },
+    outline: {
+      kicker: 'Alternative D · Darkroom Precision',
+      title: 'D · High-Contrast Uppercase Outline',
+      desc: 'Zero fill tint bleed, razor-thin semantic outlines, and compact 11px uppercase labels. Crisp editorial look, though slightly busier on dense grids than Borderless Calm.'
+    }
+  };
+
+  document.querySelectorAll('[data-style]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.style;
+      document.documentElement.dataset.tagStyle = k;
+      document.querySelectorAll('[data-style]').forEach(b => b.classList.toggle('is-active', b === btn));
+      document.getElementById('s-kicker').textContent = STYLES[k].kicker;
+      document.getElementById('s-title').textContent = STYLES[k].title;
+      document.getElementById('s-desc').textContent = STYLES[k].desc;
+    });
+  });
+
+  // Interactive filter chips
+  document.querySelectorAll('#chip-bar .chip').forEach(ch => {
+    ch.addEventListener('click', () => {
+      document.querySelectorAll('#chip-bar .chip').forEach(c => c.classList.remove('is-active'));
+      ch.classList.add('is-active');
+    });
+  });
+
+  // Removable tags
+  function bindRemove(el) {
+    el.querySelector('button').addEventListener('click', () => el.remove());
+  }
+  document.querySelectorAll('#tag-list .r-tag').forEach(bindRemove);
+  document.getElementById('add-tag-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('add-tag-input');
+    const txt = inp.value.trim();
+    if (!txt) return;
+    const span = document.createElement('span');
+    span.className = 'r-tag';
+    span.textContent = txt;
+    const x = document.createElement('button');
+    x.type = 'button'; x.setAttribute('aria-label', 'Remove'); x.textContent = '×';
+    span.appendChild(x);
+    bindRemove(span);
+    document.getElementById('tag-list').appendChild(span);
+    inp.value = '';
+  });
+
+  // Populate 12-tile noise stress test
+  const sampleFlags = [
+    ['03', 'c-warn', 'Check glare', 'deu'],
+    ['04', 'c-warn', 'Check glare', '300 DPI'],
+    ['05', 'c-accent', 'Glare reduced', 'PP-OCRv6'],
+    ['07', 'c-warn', 'Check glare', 'deu'],
+    ['08', 'c-good', 'Approved', 'A4 auto'],
+    ['09', 'c-warn', 'Check glare', 'Check edges'],
+    ['11', 'c-warn', 'Check glare', 'deu'],
+    ['12', 'c-accent', 'Glare reduced', 'PP-OCRv6'],
+    ['13', 'c-bad', 'Error', 'Low DPI'],
+    ['20', 'c-good', 'Approved', 'Spine fixed'],
+    ['21', 'c-warn', 'Check glare', 'deu'],
+    ['29', 'c-warn', 'Check glare', 'Soft / blurry'],
+  ];
+  const grid = document.getElementById('noise-grid');
+  sampleFlags.forEach(([num, cls, label, meta]) => {
+    const tile = document.createElement('div');
+    tile.className = 'noise-tile';
+    tile.innerHTML = `
+      <div class="noise-paper">
+        ${cls === 'c-warn' ? '<div class="np-sheen"></div>' : ''}
+        <div class="np-line" style="width:72%; height:5px; background:#4a4843"></div>
+        <div class="np-line" style="width:94%"></div>
+        <div class="np-line" style="width:85%"></div>
+        <div class="np-line" style="width:66%"></div>
+        <div class="np-line" style="width:90%"></div>
+        <div class="np-num">${num}</div>
+      </div>
+      <div class="row" style="gap:4px;">
+        <span class="s-pill ${cls}" style="font-size:11px; height:20px; padding:0 7px;">${label}</span>
+        <span class="m-tag is-neutral" style="font-size:11px; height:20px; padding:0 6px;">${meta}</span>
+      </div>`;
+    grid.appendChild(tile);
+  });
+</script>
+</body>
+</html>

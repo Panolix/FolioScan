@@ -399,6 +399,21 @@ def project_detail(request: Request, project_id: int):
             or templates.env.tests["attention"](p["flags"])
         )
     ]
+    glare_unreduced_count = sum(
+        1
+        for p in pages
+        if not p["excluded"]
+        and not is_reference_page(project, p)
+        and (
+            "glare_detected" in (p["flags"] or "").split(",")
+            or "glare_clipped" in (p["flags"] or "").split(",")
+        )
+        and "glare_reduced" not in (p["flags"] or "").split(",")
+        and (
+            p["glare_override"] if "glare_override" in p.keys() else "inherit"
+        )
+        != "on"
+    )
     return templates.TemplateResponse(
         request,
         "project.html",
@@ -434,6 +449,7 @@ def project_detail(request: Request, project_id: int):
             "ocr_checks": ocr_checks,
             "included_count": len(included_pages),
             "flagged_count": len(flagged_page_nos),
+            "glare_unreduced_count": glare_unreduced_count,
             "flagged_sample_str": ", ".join(str(n) for n in flagged_page_nos[:10]),
             "reference_wb_only_count": sum(
                 "reference_wb_only" in page["flags"] for page in pages

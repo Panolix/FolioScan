@@ -19,56 +19,60 @@
     </div>
   </div>
   {% if projects %}
-    <div class="project-list">
+    <div class="project-grid">
       {% for project in projects %}
         {% set cover_page = cover_thumbs.get(project['id']) %}
-        <div class="project-row">
-          <a class="project-link-main" href="/projects/{{ project['id'] }}">
-            <div class="project-cover">
-              {% if cover_page %}
-                <img loading="lazy" src="/projects/{{ project['id'] }}/page/{{ cover_page }}/thumb" alt="">
-              {% else %}
-                <span class="project-cover-placeholder" aria-hidden="true">PDF</span>
-              {% endif %}
-            </div>
-            <div class="project-info">
-              <strong>{{ project['title'] }}</strong>
-              <div class="muted small tabular">
-                {{ project['author'] or 'No publisher' }} ·
-                {% if project['page_size'] == 'custom' and project['page_width_mm'] and project['page_height_mm'] %}
-                  {{ project['page_width_mm']|int }}×{{ project['page_height_mm']|int }} mm
-                {% elif project['page_size'] == 'auto' %}
-                  Auto size
+        <article class="book-card">
+          <a class="book-card-link" href="/projects/{{ project['id'] }}">
+            <div class="book-card-top">
+              <div class="project-cover book-card-cover">
+                {% if cover_page %}
+                  <img loading="lazy" src="/projects/{{ project['id'] }}/page/{{ cover_page }}/thumb" alt="">
                 {% else %}
-                  {{ project['page_size']|upper }}
-                {% endif %} · {{ project['dpi'] }} DPI
+                  <span class="project-cover-placeholder" aria-hidden="true">PDF</span>
+                {% endif %}
               </div>
+              <div class="book-card-info">
+                <div class="book-card-badges">
+                  <span class="badge badge-{{ project['status'] }}">{{ 'Ready' if project['status'] == 'done' else ('Needs review' if project['status'] == 'preprocessed_with_errors' else project['status']|replace('_', ' ')|capitalize) }}</span>
+                  {% set review_count = review_counts.get(project['id'], 0) %}
+                  {% if review_count %}
+                    <span class="badge badge-preprocessed_with_errors tabular" title="{{ review_count }} page{{ '' if review_count == 1 else 's' }} flagged for review">{{ review_count }} to review</span>
+                  {% endif %}
+                </div>
+                <strong class="book-card-title">{{ project['title'] }}</strong>
+                <div class="muted small tabular book-card-meta">
+                  {{ project['author'] or 'No publisher' }} ·
+                  {% if project['page_size'] == 'custom' and project['page_width_mm'] and project['page_height_mm'] %}
+                    {{ project['page_width_mm']|int }}×{{ project['page_height_mm']|int }} mm
+                  {% elif project['page_size'] == 'auto' %}
+                    Auto size
+                  {% else %}
+                    {{ project['page_size']|upper }}
+                  {% endif %} · {{ project['dpi'] }} DPI
+                </div>
+              </div>
+            </div>
+            <div class="book-card-foot muted small tabular">
+              <span>Updated {{ project['updated_at'][:10] }}</span>
             </div>
           </a>
-          <div class="project-row-side">
-            {% set review_count = review_counts.get(project['id'], 0) %}
-            {% if review_count %}
-              <span class="badge badge-preprocessed_with_errors tabular" title="{{ review_count }} page{{ '' if review_count == 1 else 's' }} flagged for review">{{ review_count }} to review</span>
-            {% endif %}
-            <span class="badge badge-{{ project['status'] }}">{{ 'Ready' if project['status'] == 'done' else ('Needs review' if project['status'] == 'preprocessed_with_errors' else project['status']|replace('_', ' ')|capitalize) }}</span>
-            <span class="muted small tabular">{{ project['updated_at'][:10] }}</span>
-            <details class="row-menu">
-              <summary class="icon-btn" aria-label="More actions for {{ project['title'] }}" title="More actions">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-              </summary>
-              <div class="row-menu-popover">
-                <a class="row-menu-item" href="/projects/{{ project['id'] }}">Open workspace</a>
-                <form method="post" action="/projects/{{ project['id'] }}/backup">
-                  <button class="row-menu-item" type="submit">Export backup ZIP</button>
-                </form>
-                <div class="row-menu-divider" aria-hidden="true"></div>
-                <form method="post" action="/projects/{{ project['id'] }}/delete" data-confirm-delete="{{ project['title'] }}">
-                  <button class="row-menu-item is-danger" type="submit" aria-label="Delete {{ project['title'] }}">Delete book…</button>
-                </form>
-              </div>
-            </details>
-          </div>
-        </div>
+          <details class="row-menu book-card-menu">
+            <summary class="icon-btn" aria-label="More actions for {{ project['title'] }}" title="More actions">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+            </summary>
+            <div class="row-menu-popover">
+              <a class="row-menu-item" href="/projects/{{ project['id'] }}">Open workspace</a>
+              <form method="post" action="/projects/{{ project['id'] }}/backup">
+                <button class="row-menu-item" type="submit">Export backup ZIP</button>
+              </form>
+              <div class="row-menu-divider" aria-hidden="true"></div>
+              <form method="post" action="/projects/{{ project['id'] }}/delete" data-confirm-delete="{{ project['title'] }}">
+                <button class="row-menu-item is-danger" type="submit" aria-label="Delete {{ project['title'] }}">Delete book…</button>
+              </form>
+            </div>
+          </details>
+        </article>
       {% endfor %}
     </div>
   {% else %}

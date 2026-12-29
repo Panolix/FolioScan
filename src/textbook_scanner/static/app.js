@@ -18,6 +18,7 @@
   const settingsForm = document.querySelector('.settings-form');
   const dirtyBadge = document.getElementById('settings-dirty-badge');
   const approveAllBtn = document.getElementById('approve-all-btn');
+  const reduceGlareFlaggedBtn = document.getElementById('reduce-glare-flagged-btn');
   const cards = () => [...document.querySelectorAll('.page-card')];
   function syncModalScrollLock() {
     document.documentElement.classList.toggle('modal-open', Boolean(document.querySelector('dialog[open]')));
@@ -413,9 +414,14 @@
   function fillInspector(data) {
     currentData = data;
     document.getElementById('preview-title').textContent = `Page ${data.page_no} · ${data.name}`;
+    const glareReduced = data.flags.includes('glare_reduced');
     const descriptions = {
-      glare_detected: 'Possible overhead glare detected; check the page or retake with the lamp angled away.',
-      glare_clipped: 'Clipped glare detected; detail is lost in bright highlights — retake with the lamp or book angled away.',
+      glare_detected: glareReduced
+        ? 'Overhead glare detected and de-veiled. Inspect the result; retake only if highlights still look washed out.'
+        : 'Possible overhead glare detected. Click “Reduce glare on this page” below (or change Glare reduction in Adjust) to de-veil it.',
+      glare_clipped: glareReduced
+        ? 'Clipped glare detected and partially de-veiled. Retake with the lamp or book angled away if detail is missing.'
+        : 'Clipped glare detected; detail may be lost in bright highlights. Try “Reduce glare on this page” below or retake with the lamp angled away.',
       low_edge_confidence: 'Paper edges were uncertain; check the margins or save a manual crop.',
       low_resolution: 'The source has limited detail for its physical page size.',
       orientation_review: 'Orientation was uncertain. Check the image and rotate manually if needed.',
@@ -457,6 +463,13 @@
     document.getElementById('quad-unavailable')?.classList.toggle('hidden', quadAvailable);
     document.getElementById('expected-phrases').value = data.expected_phrases.join('\n');
     document.getElementById('page-curl').value = data.curl;
+    const glareSelect = document.getElementById('page-glare');
+    if (glareSelect) glareSelect.value = data.glare || 'inherit';
+    const quickGlare = document.getElementById('quick-glare-actions');
+    if (quickGlare) {
+      const hasGlareFlag = data.flags.includes('glare_detected') || data.flags.includes('glare_clipped');
+      quickGlare.classList.toggle('hidden', !hasGlareFlag || glareReduced);
+    }
     const ocrTextBox = document.getElementById('preview-ocr-text');
     const ocrPanel = document.getElementById('ocr-text-panel');
     const ocrMeta = document.getElementById('page-ocr-meta');
@@ -747,13 +760,15 @@
     if (action === 'split') payload = {split: Number(document.getElementById('split-position').value) / 100};
     if (action === 'phrases') payload = {expected_phrases: document.getElementById('expected-phrases').value.split('\n').filter(text => text.trim())};
     if (action === 'curl') payload = {curl: document.getElementById('page-curl').value};
+    if (action === 'glare') payload = {glare: document.getElementById('page-glare').value};
+    if (action === 'quick-glare') payload = {glare: 'on'};
     const token = viewToken;
     changing = true;
     reviewButtons();
     const pendingMessages = {
       rotate: 'Saving rotation…', 'rotate-ccw': 'Saving rotation…', 'rotate-180': 'Saving rotation…',
       crop: 'Saving crop…', quad: 'Saving corners…', 'quad-reset': 'Resetting corners…',
-      split: 'Saving split position…', curl: 'Saving curl setting…', reset: 'Resetting page edits…',
+      split: 'Saving split position…', curl: 'Saving curl setting…', glare: 'Saving glare setting…', 'quick-glare': 'Enabling glare reduction…', reset: 'Resetting page edits…',
       phrases: 'Saving phrases…', approve: 'Saving approval…', exclude: 'Saving…',
     };
     if (pendingMessages[action] && feedback) feedback.textContent = pendingMessages[action];
@@ -773,7 +788,7 @@
       if (token === viewToken && modal.open) {
         fillInspector(data);
         const isRotate = action === 'rotate' || action === 'rotate-ccw' || action === 'rotate-180';
-        const isReprocess = ['crop', 'quad', 'quad-reset', 'curl', 'reset'].includes(action);
+        const isReprocess = ['crop', 'quad', 'quad-reset', 'curl', 'glare', 'quick-glare', 'reset'].includes(action);
         if (isRotate) {
           if (sourceSelect) sourceSelect.value = 'work';
           setSource();
@@ -942,6 +957,28 @@
     }
   }
 
+  async function reduceGlareOnFlagged(projectId) {
+    if (busy || changing) return;
+    changing = true;
+    if (reduceGlareFlaggedBtn) reduceGlareFlaggedBtn.disabled = true;
+    try {
+      const result = await responseJSON(await fetch(`/api/projects/${projectId}/pages/reduce-glare-flagged`, {method: 'POST'}));
+      if (result.updated_count > 0) {
+        if (reduceGlareFlaggedBtn) reduceGlareFlaggedBtn.classList.add('hidden');
+        showStaleOutput();
+        changing = false;
+        await startJob('preprocess', projectId, false);
+        return;
+      }
+      if (reduceGlareFlaggedBtn) reduceGlareFlaggedBtn.classList.add('hidden');
+    } catch (error) {
+      if (message) message.textContent = error.message;
+    } finally {
+      changing = false;
+      if (reduceGlareFlaggedBtn) reduceGlareFlaggedBtn.disabled = false;
+    }
+  }
+
   async function approveAllFlagged(projectId) {
     if (busy || changing) return;
     changing = true;
@@ -1018,6 +1055,8 @@
     const navigation = event.target.closest('[data-review-nav]');
     if (navigation) { navigate(navigation.dataset.reviewNav); return; }
     if (event.target.closest('[data-close-modal]')) closePreview();
+    const reduceGlareFlagged = event.target.closest('[data-reduce-glare-flagged]');
+    if (reduceGlareFlagged) { reduceGlareOnFlagged(reduceGlareFlagged.dataset.reduceGlareFlagged); return; }
     const approveAll = event.target.closest('[data-approve-all]');
     if (approveAll) { approveAllFlagged(approveAll.dataset.approveAll); return; }
     const pageFilter = event.target.closest('[data-page-filter]');

@@ -118,85 +118,105 @@
       </span>
     </summary>
 
-    <div class="card-head">
-      <div>
-        <h2>Book layout &amp; camera photos</h2>
-        <p class="card-sub">All options for this book live here. Starting a run saves your changes automatically.</p>
-      </div>
-    </div>
+    <p class="card-sub setup-intro">Starting a run saves your changes automatically.</p>
 
     <form method="post" action="/projects/{{ project['id'] }}/settings" class="settings-form">
-      <div class="field-grid field-grid-2">
-        <label class="field">
-          <span class="field-label">Book title (PDF name)</span>
-          <input name="title" value="{{ project['title'] }}" required>
-        </label>
-        <label class="field">
-          <span class="field-label">Author / publisher</span>
-          <input name="author" value="{{ project['author'] }}" placeholder="Optional">
-        </label>
-      </div>
-
-      <div class="field">
-        <label class="field-label" for="book-source-dir">Camera photo folder</label>
-        <div class="folder-field">
-          <input id="book-source-dir" name="source_dir" value="{{ project['source_dir'] }}" placeholder="Enter folder path…">
-          <button type="button" class="btn hidden" data-folder-picker="book-source-dir">Choose folder…</button>
+      <div class="setup-section">
+        <div class="section-title">Book &amp; source</div>
+        <div class="field-grid field-grid-2">
+          <label class="field">
+            <span class="field-label">Book title (PDF name)</span>
+            <input name="title" value="{{ project['title'] }}" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Author / publisher</span>
+            <input name="author" value="{{ project['author'] }}" placeholder="Optional">
+          </label>
         </div>
-        <span class="hint">Your original photos stay untouched; previous finished PDFs remain safe until replaced.</span>
+
+        <div class="field">
+          <label class="field-label" for="book-source-dir">Camera photo folder</label>
+          <div class="folder-field">
+            <input id="book-source-dir" name="source_dir" value="{{ project['source_dir'] }}" placeholder="Enter folder path…">
+            <button type="button" class="btn hidden" data-folder-picker="book-source-dir">Choose folder…</button>
+          </div>
+          <span class="hint">Your original photos stay untouched; previous finished PDFs remain safe until replaced.</span>
+        </div>
       </div>
 
-      <div class="check-grid">
-        <label class="check">
-          <input type="checkbox" name="split_spreads" {% if project['split_spreads'] %}checked{% endif %}>
-          <span>Split double-page spreads (two pages per photo)</span>
-        </label>
-        <label class="check">
-          <input type="checkbox" name="auto_rotate" {% if project['auto_rotate'] %}checked{% endif %}>
-          <span>Auto-rotate pages right-side up</span>
-        </label>
+      <div class="setup-section">
+        <div class="section-title">Layout &amp; geometry</div>
+        <div class="field-grid field-grid-2">
+          <label class="field">
+            <span class="field-label">Page shape</span>
+            <select name="page_size" id="page-size">
+              <option value="auto" {% if project['page_size'] == 'auto' %}selected{% endif %}>Match the book (auto)</option>
+              {% for key, size in page_sizes.items() %}
+                <option value="{{ key }}" {% if project['page_size'] == key %}selected{% endif %}>{{ key|upper }} ({{ size[0]|int }}×{{ size[1]|int }} mm)</option>
+              {% endfor %}
+              <option value="custom" {% if project['page_size'] == 'custom' %}selected{% endif %}>Custom size…</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Resolution (DPI)</span>
+            <input type="number" name="dpi" min="150" max="600" step="50" value="{{ project['dpi'] }}">
+            <span class="hint">300 DPI standard · 400 DPI fine maps</span>
+          </label>
+        </div>
+
+        <div id="custom-size" class="field-grid field-grid-2{% if project['page_size'] != 'custom' %} hidden{% endif %}">
+          <label class="field">
+            <span class="field-label">Page width (mm)</span>
+            <input type="number" name="page_width_mm" min="100" max="500" step="1" value="{{ project['page_width_mm']|int if project['page_width_mm'] else '' }}">
+          </label>
+          <label class="field">
+            <span class="field-label">Page height (mm)</span>
+            <input type="number" name="page_height_mm" min="100" max="500" step="1" value="{{ project['page_height_mm']|int if project['page_height_mm'] else '' }}">
+          </label>
+        </div>
+
+        <div class="check-grid">
+          <label class="check">
+            <input type="checkbox" name="split_spreads" {% if project['split_spreads'] %}checked{% endif %}>
+            <span>Split double-page spreads (two pages per photo)</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="auto_rotate" {% if project['auto_rotate'] %}checked{% endif %}>
+            <span>Auto-rotate pages right-side up</span>
+          </label>
+        </div>
       </div>
 
-      <div class="field-grid field-grid-3">
-        <label class="field">
-          <span class="field-label">OCR language</span>
-          <select name="ocr_language">
-            <option value="deu" {% if project['ocr_language'] == 'deu' %}selected{% endif %}>German</option>
-            <option value="deu+eng" {% if project['ocr_language'] == 'deu+eng' %}selected{% endif %}>German + English</option>
-            <option value="eng" {% if project['ocr_language'] == 'eng' %}selected{% endif %}>English</option>
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">Page shape</span>
-          <select name="page_size" id="page-size">
-            <option value="auto" {% if project['page_size'] == 'auto' %}selected{% endif %}>Match the book (auto)</option>
-            {% for key, size in page_sizes.items() %}
-              <option value="{{ key }}" {% if project['page_size'] == key %}selected{% endif %}>{{ key|upper }} ({{ size[0]|int }}×{{ size[1]|int }} mm)</option>
-            {% endfor %}
-            <option value="custom" {% if project['page_size'] == 'custom' %}selected{% endif %}>Custom size…</option>
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">Resolution (DPI)</span>
-          <input type="number" name="dpi" min="150" max="600" step="50" value="{{ project['dpi'] }}">
-          <span class="hint">300 DPI standard · 400 DPI fine maps</span>
-        </label>
+      <div class="setup-section">
+        <div class="section-title">OCR &amp; numbering</div>
+        <div class="field-grid field-grid-3">
+          <label class="field">
+            <span class="field-label">OCR language</span>
+            <select name="ocr_language">
+              <option value="deu" {% if project['ocr_language'] == 'deu' %}selected{% endif %}>German</option>
+              <option value="deu+eng" {% if project['ocr_language'] == 'deu+eng' %}selected{% endif %}>German + English</option>
+              <option value="eng" {% if project['ocr_language'] == 'eng' %}selected{% endif %}>English</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">OCR engine</span>
+            <select name="ocr_engine">
+              <option value="auto" {% if project['ocr_engine'] == 'auto' %}selected{% endif %}>Auto (recommended)</option>
+              <option value="rapidocr" {% if project['ocr_engine'] == 'rapidocr' %}selected{% endif %}>Neural OCR (best for layouts)</option>
+              <option value="tesseract" {% if project['ocr_engine'] == 'tesseract' %}selected{% endif %}>Classic Tesseract OCR</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">First printed page #</span>
+            <input type="number" name="first_printed_page" min="1" max="999999" step="1" value="{{ project['first_printed_page'] or '' }}" placeholder="Optional" aria-describedby="printed-page-hint">
+            <span class="hint" id="printed-page-hint">PDF viewer page label for page 1.</span>
+          </label>
+        </div>
       </div>
 
-      <div id="custom-size" class="field-grid field-grid-2{% if project['page_size'] != 'custom' %} hidden{% endif %}">
-        <label class="field">
-          <span class="field-label">Page width (mm)</span>
-          <input type="number" name="page_width_mm" min="100" max="500" step="1" value="{{ project['page_width_mm']|int if project['page_width_mm'] else '' }}">
-        </label>
-        <label class="field">
-          <span class="field-label">Page height (mm)</span>
-          <input type="number" name="page_height_mm" min="100" max="500" step="1" value="{{ project['page_height_mm']|int if project['page_height_mm'] else '' }}">
-        </label>
-      </div>
-
-      <details class="advanced">
-        <summary>Image cleanup, OCR engine &amp; export</summary>
-        <div class="advanced-body">
+      <details class="setup-drawer">
+        <summary>Image cleanup &amp; export options</summary>
+        <div class="setup-drawer-body">
           <div class="check-grid">
             <label class="check">
               <input type="checkbox" name="smart_crop" {% if project['smart_crop'] %}checked{% endif %}>
@@ -227,7 +247,7 @@
               <span>Deep neural unwarp (for heavily warped sheets)</span>
             </label>
           </div>
-          <div class="field-grid field-grid-3">
+          <div class="field-grid field-grid-2">
             <label class="field">
               <span class="field-label">Lighting &amp; gutter whitening</span>
               <div class="range-field">
@@ -236,25 +256,15 @@
               </div>
               <span class="hint">Higher strengthens subtle inner-spine whitening.</span>
             </label>
-            <label class="field">
-              <span class="field-label">OCR engine</span>
-              <select name="ocr_engine">
-                <option value="auto" {% if project['ocr_engine'] == 'auto' %}selected{% endif %}>Auto (recommended)</option>
-                <option value="rapidocr" {% if project['ocr_engine'] == 'rapidocr' %}selected{% endif %}>Neural OCR (best for layouts &amp; columns)</option>
-                <option value="tesseract" {% if project['ocr_engine'] == 'tesseract' %}selected{% endif %}>Classic Tesseract OCR</option>
-              </select>
-            </label>
-            <label class="field">
-              <span class="field-label">Printed number on imported page 1</span>
-              <input type="number" name="first_printed_page" min="1" max="999999" step="1" value="{{ project['first_printed_page'] or '' }}" aria-describedby="printed-page-hint">
-              <span class="hint" id="printed-page-hint">Optional PDF viewer page numbering.</span>
-            </label>
+            <div class="field" style="justify-content:center;">
+              <label class="check">
+                <input type="checkbox" name="export_markdown" {% if project['export_markdown'] %}checked{% endif %}>
+                <span>Export structured Markdown (.md)</span>
+              </label>
+              <span class="hint">Saves a searchable Markdown copy next to your PDF.</span>
+            </div>
           </div>
           <div class="form-actions advanced-footer">
-            <label class="check">
-              <input type="checkbox" name="export_markdown" {% if project['export_markdown'] %}checked{% endif %}>
-              <span>Export structured Markdown (.md)</span>
-            </label>
             <label class="check">
               <input type="checkbox" name="replace_source" value="1">
               <span>Replace active pages from the source folder (removes pages whose files are no longer there; archived originals are kept)</span>
@@ -272,8 +282,9 @@
       </div>
     </form>
 
-    <details class="calibration-panel" {% if project['flatfield_path'] or project['flatfield_page'] %}open{% endif %}>
+    <details class="setup-drawer calibration-panel" {% if project['flatfield_path'] or project['flatfield_page'] %}open{% endif %}>
       <summary>White-sheet light reference (optional)</summary>
+      <div class="setup-drawer-body">
       <p class="card-sub">Separate blank-sheet photo for white balance and shading correction; never added to the book or PDF.</p>
       {% if project['flatfield_path'] %}
         <div class="calibration-current">
@@ -312,6 +323,7 @@
       {% if project['flatfield_path'] and project['status'] != 'calibration_changed' and reference_wb_only_count %}
         <p class="hint calibration-hint">Reference used for white balance only on {{ reference_wb_only_count }} page{{ 's' if reference_wb_only_count != 1 else '' }}.</p>
       {% endif %}
+      </div>
     </details>
 
     <div class="danger-zone">
@@ -501,6 +513,9 @@
       <div class="page-filter" role="group" aria-label="Page filter">
         <button class="chip is-selected" data-page-filter="all" aria-pressed="true" type="button">All pages</button>
         <button class="chip" data-page-filter="flagged" aria-pressed="false" type="button"><span class="count-stack"><span class="count-ghost" aria-hidden="true">Flagged ({{ pages|length }})</span><span class="count-live">Flagged (<span class="tabular" data-count-flagged>{{ flagged_count }}</span>)</span></span></button>
+        {% if glare_unreduced_count %}
+          <button id="reduce-glare-flagged-btn" class="btn btn-sm" type="button" data-reduce-glare-flagged="{{ project['id'] }}">Reduce glare on flagged ({{ glare_unreduced_count }})</button>
+        {% endif %}
         <button id="approve-all-btn" class="btn btn-sm btn-accent-soft page-filter-end{% if not flagged_count %} hidden{% endif %}" type="button" data-approve-all="{{ project['id'] }}">Approve all flagged</button>
       </div>
       <p id="filter-empty" class="hint hidden" role="status">No unresolved flagged pages.</p>

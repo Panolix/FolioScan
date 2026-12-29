@@ -1814,7 +1814,13 @@ def _fit_gutter_line(
             p20 = np.percentile(values, 20, axis=1)
             mean = values.mean(axis=1)
             band = values[:, margin_mask].mean(axis=1) if margin_mask.any() else mean
-            score = p20 * 2.0 + mean * 0.8 + band * 1.0
+            persistence = (values > 4.0).mean(axis=1)
+            # Mildly penalise far offsets from the silhouette midpoint so a
+            # crisp vertical border or box line deep inside one page cannot
+            # steal the cut from a continuous binding crease near the centre.
+            dist_frac = np.abs(mids - prior) / max(1.0, book_width)
+            dist_penalty = np.maximum(0.0, dist_frac - 0.025) * 140.0
+            score = p20 * 2.0 + mean * 0.8 + band * 1.0 + persistence * 6.0 - dist_penalty
             idx = int(np.argmax(score))
             if float(score[idx]) > best_score:
                 best_score = float(score[idx])
@@ -1830,15 +1836,22 @@ def _fit_gutter_line(
     global_result = search(max(24.0, book_width * 0.09))
     if global_result is None:
         return None
-    # A dark edge of a spiral pad, sticky note or content block lying on one
-    # page can produce a stronger valley than the true binding crease. Prefer
-    # the best crease near the silhouette midpoint when it has substantial
-    # evidence (>=45% of the global optimum); otherwise keep a genuinely
-    # off-centre binding (e.g. thick page stacks near the end of a book).
-    near_result = search(max(8.0, book_width * 0.015))
+    # A dark edge of a spiral pad, sticky note, drawing box or content column
+    # on one page can produce a stronger valley than the true binding crease.
+    # Prefer the best crease near the silhouette midpoint when it has solid
+    # support: check both the tight centre window (±1.5% at >=45%) and a
+    # slightly wider spine-stack window (±3.2% at >=65% with real persistence).
+    near_tight = search(max(8.0, book_width * 0.015))
+    near_mid = search(max(12.0, book_width * 0.032))
     chosen = global_result
-    if near_result is not None and near_result[0] >= global_result[0] * 0.45:
-        chosen = near_result
+    if near_tight is not None and near_tight[0] >= global_result[0] * 0.45:
+        chosen = near_tight
+    elif (
+        near_mid is not None
+        and near_mid[0] >= global_result[0] * 0.65
+        and near_mid[1][2] >= 4.0
+    ):
+        chosen = near_mid
     best_score, best = chosen
     slope, x_mid, p20, mean, band = best
     if p20 < 4.5:
@@ -2058,7 +2071,7 @@ def _detect_spread_boundaries_legacy(
     )
     if min(lw, rw) < sw * 0.22 or min(lh, rh) < sh * 0.35:
         return None
-    if min(lw, rw) / max(lw, rw) < 0.72 or min(lh, rh) / max(lh, rh) < 0.80:
+    if min(lw, rw) / max(lw, rw) < 0.76 or min(lh, rh) / max(lh, rh) < 0.80:
         return None
     if not (0.65 <= lh / max(lw, 1.0) <= 2.35 and 0.65 <= rh / max(rw, 1.0) <= 2.35):
         return None
@@ -2258,7 +2271,7 @@ def _detect_spread_boundaries_scan(
     )
     if min(lw, rw) < sw * 0.22 or min(lh, rh) < sh * 0.35:
         return None
-    if min(lw, rw) / max(lw, rw) < 0.72 or min(lh, rh) / max(lh, rh) < 0.80:
+    if min(lw, rw) / max(lw, rw) < 0.76 or min(lh, rh) / max(lh, rh) < 0.80:
         return None
     if not (0.65 <= lh / max(lw, 1.0) <= 2.35 and 0.65 <= rh / max(rw, 1.0) <= 2.35):
         return None

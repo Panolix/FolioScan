@@ -142,6 +142,7 @@ _V1_PAGE_COLUMNS = {
     "work_hash": "TEXT NOT NULL DEFAULT ''",
     "expected_phrases": "TEXT NOT NULL DEFAULT '[]'",
     "curl_override": "TEXT NOT NULL DEFAULT 'inherit'",
+    "glare_override": "TEXT NOT NULL DEFAULT 'inherit'",
     "quad_override": "TEXT NOT NULL DEFAULT ''",
 }
 
@@ -174,6 +175,7 @@ ALLOWED_PAGE_COLUMNS = {
     "work_hash",
     "expected_phrases",
     "curl_override",
+    "glare_override",
     "quad_override",
     "manual_ocr_json",
     "ocr_confidence",
@@ -257,6 +259,14 @@ def _migrate_v7(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_v8(conn: sqlite3.Connection) -> None:
+    _ensure_columns(
+        conn,
+        "pages",
+        {"glare_override": "TEXT NOT NULL DEFAULT 'inherit'"},
+    )
+
+
 MIGRATIONS = {
     1: _migrate_v1,
     2: _migrate_v2,
@@ -265,6 +275,7 @@ MIGRATIONS = {
     5: _migrate_v5,
     6: _migrate_v6,
     7: _migrate_v7,
+    8: _migrate_v8,
 }
 
 

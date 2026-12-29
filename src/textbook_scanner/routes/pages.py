@@ -232,6 +232,14 @@ def page_metadata(project_id: int, page_no: int):
         "split": float(split_pos) if split_pos is not None else None,
         "expected_phrases": phrases,
         "curl": page["curl_override"],
+        "glare": page["glare_override"]
+        if "glare_override" in page.keys()
+        else "inherit",
+        "book_glare_reduction": bool(
+            project["glare_reduction"]
+            if "glare_reduction" in project.keys()
+            else False
+        ),
         "work_hash": work_hash,
         "ocr_engine": project["ocr_engine"],
         "ocr_check": published_ocr_checks(project).get(page_no, {}),
@@ -278,6 +286,57 @@ def approve_all_pages(project_id: int):
     return result
 
 
+@router.post("/api/projects/{project_id}/pages/reduce-glare-flagged")
+def reduce_glare_flagged_pages(project_id: int):
+    warning = None
+    updated = 0
+    try:
+        with manager.edit(project_id):
+            project = db.get_project(project_id)
+            if project is None:
+                raise HTTPException(status_code=404, detail="Project not found")
+            for page in db.list_pages(project_id):
+                if page["excluded"] or is_reference_page(project, page):
+                    continue
+                flags = [f for f in (page["flags"] or "").split(",") if f]
+                has_glare = "glare_detected" in flags or "glare_clipped" in flags
+                if not has_glare or "glare_reduced" in flags:
+                    continue
+                current = (
+                    page["glare_override"]
+                    if "glare_override" in page.keys()
+                    else "inherit"
+                )
+                if current == "on":
+                    continue
+                if "manual_pending" not in flags:
+                    flags.append("manual_pending")
+                db.update_page(
+                    page["id"],
+                    glare_override="on",
+                    status="needs_preprocess",
+                    prep_revision="",
+                    approved=0,
+                    flags=",".join(flags),
+                )
+                updated += 1
+            if updated:
+                db.update_project(project_id, status="needs_preprocess")
+                try:
+                    _save_manifest(project_id)
+                except Exception as exc:  # noqa: BLE001 - edits already committed
+                    warning = (
+                        "Glare settings saved, but project metadata could not be updated: "
+                        + str(exc)[:300]
+                    )
+    except ProjectBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    result = {"updated_count": updated}
+    if warning:
+        result["warning"] = warning
+    return result
+
+
 @router.post("/api/projects/{project_id}/pages/{page_no}")
 def edit_page(project_id: int, page_no: int, edit: PageEdit):
     warning = None
@@ -293,6 +352,17 @@ def edit_page(project_id: int, page_no: int, edit: PageEdit):
                 status = "needs_preprocess"
             if edit.curl is not None and edit.curl != page["curl_override"]:
                 updates["curl_override"] = edit.curl
+                status = "needs_preprocess"
+            current_glare = (
+                page["glare_override"]
+                if "glare_override" in page.keys()
+                else "inherit"
+            )
+            if edit.reset and current_glare != "inherit":
+                updates["glare_override"] = "inherit"
+                status = "needs_preprocess"
+            elif edit.glare is not None and edit.glare != current_glare:
+                updates["glare_override"] = edit.glare
                 status = "needs_preprocess"
             if "crop" in edit.model_fields_set or edit.reset:
                 crop = edit.crop

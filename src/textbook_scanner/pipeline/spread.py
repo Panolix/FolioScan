@@ -807,6 +807,143 @@ def _contour_to_quad(
     return out if _quad_angles_ok(out) else None
 
 
+def _refine_cover_quad_edges(
+    small: np.ndarray, quad: np.ndarray
+) -> np.ndarray:
+    """Tighten a rough single-cover quad against a uniform outer desk background.
+
+    Colored covers on light wooden desks often make luminance/GrabCut masks
+    include cast shadows or pale desk strips beside the spine and fore-edge.
+    When the outer left/right strips share a consistent desk colour and the
+    cover interior separates cleanly in LAB chroma, snap left/right edges to
+    the strongest vertical boundary around the chroma transition.
+    """
+    sh, sw = small.shape[:2]
+    if min(sh, sw) < 80:
+        return quad
+    q = quad.astype(np.float32).copy()
+    strip = max(8, int(sw * 0.08))
+    lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32)
+    left_strip = lab[:, :strip].reshape(-1, 3)
+    right_strip = lab[:, sw - strip :].reshape(-1, 3)
+    bg_l = np.median(left_strip, axis=0)
+    bg_r = np.median(right_strip, axis=0)
+    # Require the left and right outer desk strips to have similar chroma
+    # (wood/mat background), and each strip to be reasonably uniform.
+    if float(np.linalg.norm(bg_l[1:] - bg_r[1:])) > 14.0:
+        return quad
+    if (
+        float(np.median(np.linalg.norm(left_strip[:, 1:] - bg_l[1:], axis=1))) > 12.0
+        or float(np.median(np.linalg.norm(right_strip[:, 1:] - bg_r[1:], axis=1))) > 12.0
+    ):
+        return quad
+
+    t = np.linspace(0.0, 1.0, sw, dtype=np.float32)[None, :, None]
+    bg_ab = bg_l[1:].reshape(1, 1, 2) * (1.0 - t) + bg_r[1:].reshape(1, 1, 2) * t
+    chroma_d = np.linalg.norm(lab[..., 1:] - bg_ab, axis=2)
+    y0 = max(0, int(round(max(0.0, float(min(q[0, 1], q[1, 1]))) + sh * 0.06)))
+    y1 = min(sh, int(round(min(float(sh), float(max(q[2, 1], q[3, 1]))) - sh * 0.06)))
+    if y1 - y0 < sh * 0.35:
+        return quad
+    # Require clear chroma separation between cover and desk across most rows.
+    col_chroma = np.percentile(chroma_d[y0:y1], 60, axis=0)
+    sep_xs = np.where(col_chroma >= 14.0)[0]
+    if sep_xs.size < int(sw * 0.22):
+        return quad
+    cx_lo, cx_hi = int(sep_xs[0]), int(sep_xs[-1])
+    if (cx_hi - cx_lo) < sw * 0.24 or (cx_hi - cx_lo) > sw * 0.85:
+        return quad
+    # Check that chroma separation is actually tighter than the rough quad.
+    q_left = float(min(q[0, 0], q[3, 0]))
+    q_right = float(max(q[1, 0], q[2, 0]))
+    q_width = max(1.0, q_right - q_left)
+    if (cx_hi - cx_lo) > q_width * 0.96:
+        return quad
+    if cx_lo < q_left - sw * 0.03 or cx_hi > q_right + sw * 0.03:
+        return quad
+
+    # Snap each vertical side to the strongest full-height edge near the chroma
+    # transition, fitting a straight line across row strips to preserve tilt.
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    gx = np.abs(cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3))
+    band_h = max(12, (y1 - y0) // 16)
+    search_r = max(10, int(sw * 0.025))
+
+    def _fit_side(anchor_x: int) -> np.ndarray | None:
+        xa = max(0, anchor_x - search_r)
+        xb = min(sw, anchor_x + search_r + 1)
+        if xb - xa < 6:
+            return None
+        pts = []
+        for by in range(y0, y1 - band_h + 1, band_h):
+            prof = gx[by : by + band_h, xa:xb].mean(axis=0)
+            peak_i = int(np.argmax(prof))
+            peak_v = float(prof[peak_i])
+            if peak_v >= max(8.0, float(np.median(prof)) * 1.8):
+                pts.append((float(xa + peak_i), float(by + band_h * 0.5)))
+        if len(pts) < 6:
+            return None
+        arr = np.asarray(pts, dtype=np.float32)
+        coeffs = np.polyfit(arr[:, 1], arr[:, 0], 1)
+        res = np.abs(arr[:, 0] - np.polyval(coeffs, arr[:, 1]))
+        med = float(np.median(res))
+        keep = res <= max(3.5, med * 2.5)
+        if int(keep.sum()) < 5:
+            return None
+        return np.polyfit(arr[keep, 1], arr[keep, 0], 1)
+
+    left_line = _fit_side(cx_lo)
+    right_line = _fit_side(cx_hi)
+    if left_line is None or right_line is None:
+        return quad
+    top_y = max(0.0, float(min(q[0, 1], q[1, 1])))
+    bot_y = min(float(sh - 1), float(max(q[2, 1], q[3, 1])))
+    tl_x = float(np.polyval(left_line, top_y))
+    bl_x = float(np.polyval(left_line, bot_y))
+    tr_x = float(np.polyval(right_line, top_y))
+    br_x = float(np.polyval(right_line, bot_y))
+    # Also tighten top/bottom gently if desk strip is visible there.
+    ix0 = max(0, min(sw - 1, int(min(tl_x, bl_x))))
+    ix1 = max(ix0 + 1, min(sw, int(max(tr_x, br_x))))
+    top_strip = lab[: max(6, int(sh * 0.03)), ix0:ix1]
+    bot_strip = lab[sh - max(6, int(sh * 0.03)) :, ix0:ix1]
+    if top_strip.size and bot_strip.size:
+        gy = np.abs(cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3))
+        mid_x0 = max(0, int(ix0 + (ix1 - ix0) * 0.1))
+        mid_x1 = min(sw, int(ix1 - (ix1 - ix0) * 0.1))
+        if mid_x1 - mid_x0 > sw * 0.18:
+            gy_top_band = gy[: int(sh * 0.10), mid_x0:mid_x1].mean(axis=1)
+            gy_bot_band = gy[int(sh * 0.90) :, mid_x0:mid_x1].mean(axis=1)
+            if float(gy_top_band.max()) >= 16.0 and float(
+                np.linalg.norm(
+                    np.median(top_strip.reshape(-1, 3), axis=0)[1:] - bg_l[1:]
+                )
+            ) < 14.0:
+                top_y = float(np.argmax(gy_top_band))
+                tl_x = float(np.polyval(left_line, top_y))
+                tr_x = float(np.polyval(right_line, top_y))
+            if float(gy_bot_band.max()) >= 16.0 and float(
+                np.linalg.norm(
+                    np.median(bot_strip.reshape(-1, 3), axis=0)[1:] - bg_l[1:]
+                )
+            ) < 14.0:
+                bot_y = float(int(sh * 0.90) + int(np.argmax(gy_bot_band)))
+                bl_x = float(np.polyval(left_line, bot_y))
+                br_x = float(np.polyval(right_line, bot_y))
+
+    refined = np.array(
+        [[tl_x, top_y], [tr_x, top_y], [br_x, bot_y], [bl_x, bot_y]],
+        dtype=np.float32,
+    )
+    rw = 0.5 * (float(tr_x - tl_x) + float(br_x - bl_x))
+    rh = max(1.0, bot_y - top_y)
+    if not (0.50 <= rw / rh <= 0.98 and rw >= sw * 0.24):
+        return quad
+    if not _quad_angles_ok(refined):
+        return quad
+    return refined
+
+
 def detect_single_cover_quad(image: np.ndarray) -> tuple[bool, np.ndarray | None]:
     """Return (True, quad_or_None) when a frame shows one centered portrait book/cover rather than an open spread."""
     small, scale = _scaled_view(image, 1200)
@@ -823,9 +960,14 @@ def detect_single_cover_quad(image: np.ndarray) -> tuple[bool, np.ndarray | None
             and (fw / max(1, fh)) <= 0.94
         ):
             candidates.append(fg)
-    # Also test GrabCut when paper detection hits wide/full-frame or a large side margin
-    # (common on dark covers or white back covers next to a bright lit desk strip).
-    if not candidates and (
+    # Also test GrabCut when paper detection hits wide/full-frame, a large side margin,
+    # or when the foreground contour has dark artwork holes that prevent a clean quad fit.
+    fg_quad = (
+        _contour_to_quad(candidates[0][2], candidates[0][0], candidates[0][1])
+        if candidates
+        else None
+    )
+    if fg_quad is None and (
         fg is None
         or fg[1][0] >= sw * 0.12
         or (sw - (fg[1][0] + fg[1][2])) >= sw * 0.12
@@ -841,7 +983,7 @@ def detect_single_cover_quad(image: np.ndarray) -> tuple[bool, np.ndarray | None
             right_m = (sw - (gx + gw)) / max(1, sw)
             if (
                 gfold is None
-                and (gw / max(1, gh)) <= 0.94
+                and (gw / max(1, gh)) <= 0.98
                 and (
                     (min(left_m, right_m) >= 0.08 and gw <= sw * 0.78) or sw < sh * 0.95
                 )
@@ -852,8 +994,11 @@ def detect_single_cover_quad(image: np.ndarray) -> tuple[bool, np.ndarray | None
     # Prefer GrabCut contour if both exist so dark artwork on a cover stays included.
     best_mask, best_box, best_cnt = candidates[-1]
     quad_s = _contour_to_quad(best_cnt, best_mask, best_box)
+    if quad_s is None and fg_quad is not None:
+        quad_s = fg_quad
     if quad_s is None:
         return True, None
+    quad_s = _refine_cover_quad_edges(small, quad_s)
     return True, (quad_s / scale).astype(np.float32)
 
 

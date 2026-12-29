@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book Cards &amp; Rows Comparison Library — Charcoal Studio</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../src/textbook_scanner/static/fonts/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  :root {
+    color-scheme: dark;
+    --bg: #141414;
+    --well: #101010;
+    --surface: #1a1a1a;
+    --surface-2: #212121;
+    --surface-3: #262626;
+    --hover: #2c2c2c;
+    --b-1: #282828;
+    --b-2: #353535;
+    --b-3: #474747;
+    --t-1: #f5f5f5;
+    --t-2: #d4d4d4;
+    --t-3: #a6a6a6;
+    --t-4: #949494;
+    --accent: #38aee6;
+    --accent-hover: #56beee;
+    --accent-soft: rgba(56, 174, 230, .14);
+    --on-accent: #06131c;
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, .13);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, .13);
+    --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, .13);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, .13);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { font-size: 14px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--t-1);
+    font: 400 14px/1.45 var(--font-sans);
+    font-optical-sizing: auto;
+    font-feature-settings: "cv02", "cv03", "cv04";
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: rgba(26, 26, 26, .92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--b-1);
+    padding: 12px 22px;
+  }
+  .topbar-inner {
+    max-width: 1340px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+
+  .wrap {
+    max-width: 1340px; margin: 0 auto;
+    padding: 24px 22px 72px;
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--b-1);
+    border-top-color: #303030;
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .section-title {
+    font-size: 12px; font-weight: 700; color: var(--t-3);
+    text-transform: uppercase; letter-spacing: 0.08em;
+    margin-bottom: 4px;
+  }
+  .sub { font-size: 12.5px; color: var(--t-4); margin: 0 0 14px; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 21px; padding: 0 8px; border-radius: 999px;
+    font: 550 11.5px/1 var(--font-sans); white-space: nowrap;
+    border: 1px solid color-mix(in srgb, var(--c) 34%, transparent);
+    background: color-mix(in srgb, var(--c) 12%, transparent);
+    color: var(--c);
+  }
+  .pill::before { content: ""; width: 5.5px; height: 5.5px; border-radius: 50%; background: currentColor; }
+  .tag {
+    display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+    border-radius: 5px; border: 1px solid var(--b-2); background: var(--surface-3);
+    color: var(--t-2); font: 500 11.5px/1 var(--font-sans); white-space: nowrap;
+  }
+  .c-good { --c: #34d399; } .c-warn { --c: #fbbf24; } .c-accent { --c: #38aee6; }
+
+  .btn {
+    appearance: none; display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 12px; border-radius: 6px;
+    border: 1px solid var(--b-2); background: var(--surface-3); color: var(--t-1);
+    font: 500 12.5px/1 var(--font-sans); cursor: pointer;
+    transition: background-color 180ms var(--ease), border-color 180ms var(--ease), transform 110ms var(--ease);
+  }
+  .btn:hover { background: var(--hover); border-color: var(--b-3); }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; }
+  .btn-primary:hover { background: var(--accent-hover); border-color: transparent; }
+
+  /* Cover thumb */
+  .cover {
+    width: 40px; height: 54px; border-radius: 5px; flex: none;
+    display: grid; place-items: center; text-align: center;
+    font: 700 8.5px/1.15 var(--font-sans); color: #fff;
+    border: 1px solid rgba(255,255,255,.10);
+    box-shadow: 0 2px 6px rgba(0,0,0,.35);
+    background: linear-gradient(155deg, #e63946, #9e1118);
+  }
+  .cover.blue { background: linear-gradient(155deg, #3b82f6, #1e3a8a); }
+  .cover.amber { background: linear-gradient(155deg, #d97706, #78350f); }
+  .cover.lg { width: 48px; height: 64px; font-size: 9.5px; }
+
+  /* Overflow dots button + popover (always visible, crisp border on hover) */
+  .more-wrap { position: relative; }
+  .icon-btn {
+    appearance: none; width: 28px; height: 28px; border-radius: 6px;
+    border: 1px solid var(--b-1); background: var(--surface-2); color: var(--t-3);
+    display: grid; place-items: center; cursor: pointer;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 110ms var(--ease);
+  }
+  .icon-btn:hover { background: var(--hover); border-color: var(--b-3); color: var(--t-1); }
+  .icon-btn:active { transform: scale(0.96); }
+  .popover {
+    position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
+    min-width: 170px; padding: 4px; border-radius: 8px;
+    background: var(--surface-3); border: 1px solid var(--b-2);
+    box-shadow: 0 14px 32px rgba(0,0,0,.55);
+    display: none;
+  }
+  .more-wrap.open .popover { display: block; }
+  .menu-item {
+    display: flex; width: 100%; border: 0; border-radius: 5px;
+    background: transparent; color: var(--t-1); padding: 7px 9px;
+    font: 500 12.5px/1.2 var(--font-sans); text-align: left; cursor: pointer;
+  }
+  .menu-item:hover { background: var(--hover); }
+  .menu-item.danger { color: var(--bad); }
+  .menu-item.danger:hover { background: var(--bad-soft); }
+
+  /* ========== 1. CURRENT TEXTBOOK SCANNER ROW ========== */
+  .tb-cur-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 12px 2px; border-top: 1px solid var(--b-1); cursor: pointer;
+  }
+  .tb-cur-row:first-child { border-top: none; }
+  .tb-cur-row:hover strong { color: var(--accent); }
+  .row-main { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+  .row-info strong { display: block; font-size: 14px; font-weight: 600; color: var(--t-1); }
+  .row-info span { display: block; font-size: 12.5px; color: var(--t-3); margin-top: 2px; }
+
+  /* ========== 2. RECOMMENDED TEXTBOOK SCANNER ROW ========== */
+  .tb-rec-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 10px 10px; margin: 0 -10px;
+    border-radius: 8px; cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
+    user-select: none;
+  }
+  .tb-rec-row + .tb-rec-row { margin-top: 2px; }
+  .tb-rec-row:hover { background: var(--surface-2); }
+  .tb-rec-row:active { background: var(--surface-3); border-color: var(--b-2); transform: scale(0.992); transition-duration: 90ms; }
+  .tb-rec-row .row-main .row-info strong { color: var(--t-1); }
+
+  /* ========== 3. CURRENT LORE CARD (post-fix: no blue outline, no jelly) ========== */
+  .lore-cur-card {
+    background: var(--surface); border: 1px solid var(--b-1);
+    border-radius: 10px; padding: 14px 16px; min-height: 152px;
+    display: flex; flex-direction: column; gap: 10px; cursor: pointer; user-select: none;
+    transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
+  }
+  .lore-cur-card:hover { background: var(--surface-2); border-color: var(--b-3); }
+  .lore-cur-card:active { background: var(--surface-3); border-color: var(--b-3); }
+
+  /* ========== 4. RECOMMENDED LORE CARD A (Cover + hover quick menu) ========== */
+  .lore-rec-card {
+    position: relative;
+    background: var(--surface); border: 1px solid var(--b-1);
+    border-radius: 10px; padding: 14px 15px; min-height: 152px;
+    display: flex; flex-direction: column; gap: 10px; cursor: pointer; user-select: none;
+    transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
+  }
+  .lore-rec-card:hover { background: var(--surface-2); border-color: var(--b-3); }
+  .lore-rec-card:active { background: var(--surface-3); border-color: var(--b-3); transform: scale(0.992); transition-duration: 90ms; }
+  .lore-rec-card .more-wrap { opacity: 1; }
+
+  /* Segmented view toggle for Option B */
+  .seg {
+    display: inline-flex; padding: 2px; gap: 2px;
+    border-radius: 6px; background: var(--well); border: 1px solid var(--b-1);
+  }
+  .seg button {
+    appearance: none; border: none; background: transparent; color: var(--t-3);
+    height: 24px; padding: 0 9px; border-radius: 4px; font: 500 12px/1 var(--font-sans); cursor: pointer;
+    transition: background-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .seg button.active { background: var(--surface-3); color: var(--accent); }
+
+  /* Click-in preview screen */
+  .preview-overlay {
+    position: fixed; inset: 0; z-index: 90;
+    background: rgba(10, 10, 10, .72); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .preview-overlay.open { display: flex; }
+  .preview-box {
+    width: min(560px, 100%); background: var(--surface); border: 1px solid var(--b-2);
+    border-radius: 12px; padding: 20px 22px; box-shadow: 0 24px 70px rgba(0,0,0,.68);
+    display: flex; flex-direction: column; gap: 14px;
+  }
+
+  .verdict {
+    width: 100%; border-collapse: collapse; font-size: 13px;
+  }
+  .verdict th, .verdict td { padding: 9px 12px; border-bottom: 1px solid var(--b-1); text-align: left; }
+  .verdict th { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--t-3); background: var(--surface-2); }
+  .verdict tr:last-child td { border-bottom: none; }
+
+  @media (max-width: 980px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="dot"></span>
+        <div>
+          <strong style="font-size:14px;">Book Click, Card &amp; Row Comparison</strong>
+          <span style="color:var(--t-3);font-size:12.5px;"> · Hover, hold-click, and click any book to test &ldquo;← Back&rdquo;</span>
+        </div>
+      </div>
+      <span class="pill c-good">Zero blue click outline · Zero jelly</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- ======== ROW COMPARISON: TEXTBOOK SCANNER ======== -->
+    <div class="grid-2">
+      <section class="card">
+        <div class="section-title">1 · Current Textbook Scanner Row</div>
+        <p class="sub">Flat background on hover — only the title snaps blue (<code>#38aee6</code>). No pressed state.</p>
+        <div>
+          <div class="tb-cur-row" data-open="Expedition Geschichte 1" data-from="Current Textbook Scanner">
+            <div class="row-main">
+              <div class="cover">EG 1</div>
+              <div class="row-info"><strong>Expedition Geschichte 1</strong><span class="tabular">No publisher · Auto size · 300 DPI</span></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="pill c-warn">35 to review</span>
+              <span class="pill c-good">Ready</span>
+            </div>
+          </div>
+          <div class="tb-cur-row" data-open="Entdecken und Verstehen 9–10" data-from="Current Textbook Scanner">
+            <div class="row-main">
+              <div class="cover blue">EuV</div>
+              <div class="row-info"><strong>Entdecken und Verstehen 9–10</strong><span class="tabular">Cornelsen · Auto size · 300 DPI</span></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="pill c-accent">Needs PDF</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title" style="color:var(--accent);">2 · Updated Textbook Scanner Grid ★ (Live Match)</div>
+        <p class="sub">Responsive card grid with <code>48×64</code> cover, always-visible <code>⋯</code> button, neutral hover/press, and subtle <code>scale(0.992)</code> Silk Press.</p>
+        <div class="grid-2" style="gap:12px;">
+          <div class="lore-rec-card" data-open="Expedition Geschichte 1" data-from="Updated Textbook Scanner Grid" style="background:var(--surface-2);">
+            <div style="display:flex;gap:12px;align-items:flex-start;">
+              <div class="cover lg">EG 1</div>
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;"><span class="pill c-good">Ready</span><span class="pill c-warn">35 to review</span></div>
+                  <div class="more-wrap">
+                    <button class="icon-btn" type="button" data-more aria-label="More">⋯</button>
+                    <div class="popover">
+                      <button class="menu-item" type="button">Open workspace</button>
+                      <button class="menu-item" type="button">Export backup ZIP</button>
+                      <button class="menu-item danger" type="button">Delete book…</button>
+                    </div>
+                  </div>
+                </div>
+                <strong style="display:block;font-size:14.5px;margin-top:6px;">Expedition Geschichte 1</strong>
+                <div style="font-size:12px;color:var(--t-3);margin-top:2px;" class="tabular">No publisher · Auto · 300 DPI</div>
+              </div>
+            </div>
+            <div style="margin-top:auto;padding-top:8px;border-top:1px solid var(--b-1);font-size:11.5px;color:var(--t-4);" class="tabular">Updated 2026-12-29</div>
+          </div>
+
+          <div class="lore-rec-card" data-open="Entdecken und Verstehen 9–10" data-from="Updated Textbook Scanner Grid" style="background:var(--surface-2);">
+            <div style="display:flex;gap:12px;align-items:flex-start;">
+              <div class="cover lg blue">EuV</div>
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span class="pill c-accent">Needs PDF</span>
+                  <div class="more-wrap">
+                    <button class="icon-btn" type="button" data-more aria-label="More">⋯</button>
+                    <div class="popover">
+                      <button class="menu-item" type="button">Open workspace</button>
+                      <button class="menu-item" type="button">Export backup ZIP</button>
+                      <button class="menu-item danger" type="button">Delete book…</button>
+                    </div>
+                  </div>
+                </div>
+                <strong style="display:block;font-size:14.5px;margin-top:6px;">Entdecken und Verstehen 9–10</strong>
+                <div style="font-size:12px;color:var(--t-3);margin-top:2px;" class="tabular">Cornelsen · Auto · 300 DPI</div>
+              </div>
+            </div>
+            <div style="margin-top:auto;padding-top:8px;border-top:1px solid var(--b-1);font-size:11.5px;color:var(--t-4);" class="tabular">Updated 2026-12-29</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ======== CARD COMPARISON: LORE ======== -->
+    <section class="card">
+      <div class="section-title">3 · Current Lore Cards (Post-Fix)</div>
+      <p class="sub">Neutral <code>#212121</code> hover, <code>#262626</code> press, <code>#474747</code> border, zero blue outline, zero jelly. Missing cover thumbnail &amp; quick actions menu.</p>
+      <div class="grid-3">
+        <div class="lore-cur-card" data-open="Expedition Geschichte 1" data-from="Current Lore Card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="tag">PDF</span>
+            <span class="pill c-good">Indexed</span>
+          </div>
+          <strong style="font-size:15px;">Expedition Geschichte 1</strong>
+          <div style="font-size:12.5px;color:var(--t-3);" class="tabular">50 pages · 1.2k chunks · deu</div>
+          <div style="margin-top:auto;display:flex;gap:6px;"><span class="tag">bge-m3</span><span class="tag">deu</span></div>
+        </div>
+        <div class="lore-cur-card" data-open="Entdecken und Verstehen 9–10" data-from="Current Lore Card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="tag">PDF</span>
+            <span class="pill c-good">Indexed</span>
+          </div>
+          <strong style="font-size:15px;">Entdecken und Verstehen 9–10</strong>
+          <div style="font-size:12.5px;color:var(--t-3);" class="tabular">260 pages · 24.3k chunks · deu</div>
+          <div style="margin-top:auto;display:flex;gap:6px;"><span class="tag">bge-m3</span><span class="tag">Cornelsen</span></div>
+        </div>
+        <div class="lore-cur-card" data-open="Algebra Workbook" data-from="Current Lore Card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="tag">PDF</span>
+            <span class="pill c-accent">Indexing</span>
+          </div>
+          <strong style="font-size:15px;">Algebra Workbook</strong>
+          <div style="font-size:12.5px;color:var(--t-3);" class="tabular">128 pages · pending · eng</div>
+          <div style="margin-top:auto;display:flex;gap:6px;"><span class="tag">OCR ready</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <div class="section-title" style="color:var(--accent);">4 · Recommended Lore Library ★ (Cover + Quick Menu + Grid/List Toggle)</div>
+          <p class="sub" style="margin:0;">Same crisp neutral hover/press with <strong>cover thumbnails</strong>, hover-only <code>⋯</code> quick menu, and a <strong>Grid / List</strong> toggle matching Textbook Scanner.</p>
+        </div>
+        <div class="seg" role="tablist">
+          <button class="active" data-lore-view="grid" type="button">Grid</button>
+          <button data-lore-view="list" type="button">List (TB parity)</button>
+        </div>
+      </div>
+
+      <div class="grid-3" id="lore-rec-grid">
+        <div class="lore-rec-card" data-open="Expedition Geschichte 1" data-from="Recommended Lore Grid">
+          <div style="display:flex;gap:12px;align-items:flex-start;">
+            <div class="cover lg">EG 1</div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span class="pill c-good">Indexed</span>
+                <div class="more-wrap">
+                  <button class="icon-btn" type="button" data-more aria-label="More">⋯</button>
+                  <div class="popover">
+                    <button class="menu-item" type="button">Open reader</button>
+                    <button class="menu-item" type="button">Re-index book</button>
+                    <button class="menu-item" type="button">Reveal PDF</button>
+                    <button class="menu-item danger" type="button">Remove…</button>
+                  </div>
+                </div>
+              </div>
+              <strong style="display:block;font-size:14.5px;margin-top:6px;">Expedition Geschichte 1</strong>
+              <div style="font-size:12px;color:var(--t-3);margin-top:2px;" class="tabular">50 p. · 1.2k chunks</div>
+            </div>
+          </div>
+          <div style="margin-top:auto;display:flex;gap:6px;"><span class="tag">PDF</span><span class="tag">deu</span><span class="tag">bge-m3</span></div>
+        </div>
+
+        <div class="lore-rec-card" data-open="Entdecken und Verstehen 9–10" data-from="Recommended Lore Grid">
+          <div style="display:flex;gap:12px;align-items:flex-start;">
+            <div class="cover lg blue">EuV</div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span class="pill c-good">Indexed</span>
+                <div class="more-wrap">
+                  <button class="icon-btn" type="button" data-more aria-label="More">⋯</button>
+                  <div class="popover">
+                    <button class="menu-item" type="button">Open reader</button>
+                    <button class="menu-item" type="button">Re-index book</button>
+                    <button class="menu-item" type="button">Reveal PDF</button>
+                    <button class="menu-item danger" type="button">Remove…</button>
+                  </div>
+                </div>
+              </div>
+              <strong style="display:block;font-size:14.5px;margin-top:6px;">Entdecken und Verstehen 9–10</strong>
+              <div style="font-size:12px;color:var(--t-3);margin-top:2px;" class="tabular">260 p. · 24.3k chunks</div>
+            </div>
+          </div>
+          <div style="margin-top:auto;display:flex;gap:6px;"><span class="tag">PDF</span><span class="tag">deu</span><span class="tag">Cornelsen</span></div>
+        </div>
+
+        <div class="lore-rec-card" data-open="Algebra Workbook" data-from="Recommended Lore Grid">
+          <div style="display:flex;gap:12px;align-items:flex-start;">
+            <div class="cover lg amber">ALG</div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span class="pill c-accent">Indexing</span>
+                <div class="more-wrap">
+                  <button class="icon-btn" type="button" data-more aria-label="More">⋯</button>
+                  <div class="popover">
+                    <button class="menu-item" type="button">Open reader</button>
+                    <button class="menu-item" type="button">Pause indexing</button>
+                    <button class="menu-item danger" type="button">Remove…</button>
+                  </div>
+                </div>
+              </div>
+              <strong style="display:block;font-size:14.5px;margin-top:6px;">Algebra Workbook</strong>
+              <div style="font-size:12px;color:var(--t-3);margin-top:2px;" class="tabular">128 p. · pending</div>
+            </div>
+          </div>
+          <div style="margin-top:auto;display:flex;gap:6px;"><span class="tag">PDF</span><span class="tag">eng</span><span class="tag">OCR ready</span></div>
+        </div>
+      </div>
+
+      <div id="lore-rec-list" style="display:none;">
+        <div class="tb-rec-row" data-open="Expedition Geschichte 1" data-from="Recommended Lore List">
+          <div class="row-main">
+            <div class="cover">EG 1</div>
+            <div class="row-info"><strong>Expedition Geschichte 1</strong><span class="tabular">50 pages · 1.2k chunks · deu · bge-m3</span></div>
+          </div>
+          <span class="pill c-good">Indexed</span>
+        </div>
+        <div class="tb-rec-row" data-open="Entdecken und Verstehen 9–10" data-from="Recommended Lore List">
+          <div class="row-main">
+            <div class="cover blue">EuV</div>
+            <div class="row-info"><strong>Entdecken und Verstehen 9–10</strong><span class="tabular">260 pages · 24.3k chunks · deu · Cornelsen</span></div>
+          </div>
+          <span class="pill c-good">Indexed</span>
+        </div>
+        <div class="tb-rec-row" data-open="Algebra Workbook" data-from="Recommended Lore List">
+          <div class="row-main">
+            <div class="cover amber">ALG</div>
+            <div class="row-info"><strong>Algebra Workbook</strong><span class="tabular">128 pages · pending · eng</span></div>
+          </div>
+          <span class="pill c-accent">Indexing</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======== QUICK VERDICT TABLE ======== -->
+    <section class="card" style="padding:0;overflow:auto;">
+      <table class="verdict">
+        <thead>
+          <tr><th>Interaction</th><th>Old TB Row</th><th>Updated TB Grid ★</th><th>Current Lore Card</th><th>Rec Lore Card ★</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Layout</td><td>Horizontal row</td><td><strong>Grid cards</strong> (live!)</td><td>Grid cards</td><td>Grid + List toggle</td></tr>
+          <tr><td>Hover surface</td><td>Flat (title turns blue)</td><td><code>#262626</code> + <code>#474747</code></td><td><code>#212121</code> + <code>#474747</code></td><td><code>#212121</code> + <code>#474747</code></td></tr>
+          <tr><td>Click / Press</td><td>No fill feedback</td><td><code>#2c2c2c</code> + <code>scale(.992)</code></td><td><code>#262626</code> + <code>scale(.993)</code></td><td><code>#262626</code> + <code>scale(.992)</code></td></tr>
+          <tr><td>Blue outline on click</td><td>No</td><td>No</td><td>No (removed)</td><td>No</td></tr>
+          <tr><td>Cover thumbnail</td><td>Yes (<code>40×54</code>)</td><td>Yes (<code>48×64</code>)</td><td>No</td><td>Yes (<code>48×64</code>)</td></tr>
+          <tr><td>Quick <code>⋯</code> menu</td><td>Always visible</td><td>Always visible (bordered)</td><td>None</td><td>Always visible (bordered)</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+  </main>
+
+  <div class="preview-overlay" id="overlay">
+    <div class="preview-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="pill c-good" id="ov-from">Opened</span>
+        <button class="btn" id="ov-back" type="button">← Back to library</button>
+      </div>
+      <h2 style="margin:0;font-size:19px;" id="ov-title">Expedition Geschichte 1</h2>
+      <p style="margin:0;color:var(--t-3);font-size:13px;">Now click <strong>← Back to library</strong> — notice there is zero lingering press animation and zero blue focus outline left on the item you clicked.</p>
+    </div>
+  </div>
+
+<script>
+  // Overflow menus
+  document.querySelectorAll('[data-more]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wrap = btn.closest('.more-wrap');
+      const wasOpen = wrap.classList.contains('open');
+      document.querySelectorAll('.more-wrap.open').forEach(w => w.classList.remove('open'));
+      if (!wasOpen) wrap.classList.add('open');
+    });
+  });
+  document.querySelectorAll('.popover .menu-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      item.closest('.more-wrap').classList.remove('open');
+    });
+  });
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.more-wrap.open').forEach(w => w.classList.remove('open'));
+  });
+
+  // Grid / List toggle on Recommended Lore
+  document.querySelectorAll('[data-lore-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.loreView;
+      document.querySelectorAll('[data-lore-view]').forEach(b => b.classList.toggle('active', b === btn));
+      document.getElementById('lore-rec-grid').style.display = mode === 'grid' ? 'grid' : 'none';
+      document.getElementById('lore-rec-list').style.display = mode === 'list' ? 'block' : 'none';
+    });
+  });
+
+  // Click-in / Back simulator
+  const overlay = document.getElementById('overlay');
+  document.querySelectorAll('[data-open]').forEach(el => {
+    el.addEventListener('click', () => {
+      document.getElementById('ov-title').textContent = el.dataset.open;
+      document.getElementById('ov-from').textContent = el.dataset.from;
+      overlay.classList.add('open');
+    });
+  });
+  document.getElementById('ov-back').addEventListener('click', () => overlay.classList.remove('open'));
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.classList.remove('open'); });
+</script>
+</body>
+</html>

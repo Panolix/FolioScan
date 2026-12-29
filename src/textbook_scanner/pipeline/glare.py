@@ -422,14 +422,14 @@ def detect_glare_plan(image: np.ndarray) -> dict[str, object] | None:
     ).astype(bool)
     clipped_inside = clip_px & mask_cells_preview
     clipped_total = float(clipped_inside.mean())
-    has_clipped = clipped_total > 0.0025
+    has_clipped = clipped_total > 0.008
     if not has_clipped and clipped_inside.any():
         count, _, stats, _ = cv2.connectedComponentsWithStats(
             clipped_inside.astype(np.uint8), 8
         )
         if count > 1:
             largest = int(stats[1:, cv2.CC_STAT_AREA].max())
-            has_clipped = largest / float(ph * pw) > 0.0012
+            has_clipped = largest / float(ph * pw) > 0.004
 
     # Smooth cell maps and upscale to preview size.
     weight = merged.astype(np.float32)

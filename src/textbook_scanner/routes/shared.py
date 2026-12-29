@@ -145,6 +145,7 @@ class PageEdit(BaseModel):
     split: float | None = None
     expected_phrases: list[str] | None = None
     curl: Literal["inherit", "on", "off", "neural"] | None = None
+    glare: Literal["inherit", "on", "off"] | None = None
     quad: list[list[float]] | None = None
     reset: StrictBool = False
 

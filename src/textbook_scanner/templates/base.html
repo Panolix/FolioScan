@@ -130,6 +130,9 @@
 
         <div class="inspector-pane" data-inspector-pane="inspect">
           <p id="review-reason" class="review-reason"></p>
+          <div id="quick-glare-actions" class="review-actions hidden">
+            <button class="btn btn-accent-soft" type="button" data-review-edit="quick-glare">Reduce glare on this page</button>
+          </div>
           <div class="review-actions">
             <button class="btn btn-primary" type="button" data-review-edit="approve">Approve</button>
             <button class="btn" type="button" data-review-edit="exclude">Exclude from PDF</button>
@@ -178,6 +181,18 @@
             <label class="field">Fold position (%)<input id="split-position" type="number" min="5" max="95" step="0.5" value="50"></label>
             <p class="hint">Drag the line on the preview or enter a percentage. Re-splits both left and right pages of this spread right away from the camera photo (clears manual crops/corners on those two pages).</p>
             <button class="btn" type="button" data-review-edit="split">Save &amp; re-split spread</button>
+          </details>
+          <details class="advanced">
+            <summary>Overhead glare reduction for this page</summary>
+            <label class="field">Glare reduction
+              <select id="page-glare">
+                <option value="inherit">Use book setting</option>
+                <option value="on">Reduce glare on this page</option>
+                <option value="off">Do not alter glare</option>
+              </select>
+            </label>
+            <p class="hint">Linear-light de-veiling reduces bright lamp sheen while leaving clean areas untouched.</p>
+            <button class="btn" type="button" data-review-edit="glare">Save &amp; update page</button>
           </details>
           <details class="advanced">
             <summary>Curl correction for this page</summary>

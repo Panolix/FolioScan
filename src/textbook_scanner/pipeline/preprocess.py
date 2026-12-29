@@ -932,9 +932,18 @@ def _preprocess_one_page(
             project["lighting_strength"] if "lighting_strength" in proj_keys else 75
         )
         light_strength = max(0.25, min(1.0, float(raw_strength) / 100.0))
-        glare_enabled = bool(
+        glare_override = (
+            page["glare_override"] if "glare_override" in page.keys() else "inherit"
+        )
+        book_glare = bool(
             project["glare_reduction"] if "glare_reduction" in proj_keys else False
         )
+        if glare_override == "on":
+            glare_enabled = True
+        elif glare_override == "off":
+            glare_enabled = False
+        else:
+            glare_enabled = book_glare
         enhance_enabled = bool(
             project["enhance_text_contrast"]
             if "enhance_text_contrast" in proj_keys
@@ -948,14 +957,6 @@ def _preprocess_one_page(
             glare_plan.get("glare_bbox_norm") if glare_plan is not None else None
         )
         if glare_plan is not None:
-            if glare_plan.get("has_clipped"):
-                flags.append("glare_clipped")
-                logs.append(
-                    f"Page {page_no}: clipped glare detected; retake with the lamp or book angled away"
-                )
-            else:
-                flags.append("glare_detected")
-                logs.append(f"Page {page_no}: overhead glare detected")
             if glare_enabled:
                 corrected = deveil_linear_rgb(image, glare_plan)
                 if corrected is not image:
@@ -964,6 +965,14 @@ def _preprocess_one_page(
                     logs.append(
                         f"Page {page_no}: reduced overhead glare in detected region"
                     )
+            if glare_plan.get("has_clipped"):
+                flags.append("glare_clipped")
+                logs.append(
+                    f"Page {page_no}: clipped glare detected; retake with the lamp or book angled away"
+                )
+            else:
+                flags.append("glare_detected")
+                logs.append(f"Page {page_no}: overhead glare detected")
         contrast_gate = image if enhance_enabled else None
         if project["level_lighting"] and "flatfield" not in flags:
             image = level_page_lighting(image, side=side, strength=light_strength)

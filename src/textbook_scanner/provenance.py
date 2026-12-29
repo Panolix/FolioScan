@@ -316,6 +316,9 @@ def prep_key(project, page, *, calibration_hash=...) -> str:
             "curl_override": page["curl_override"]
             if "curl_override" in page.keys()
             else "inherit",
+            "glare_override": page["glare_override"]
+            if "glare_override" in page.keys()
+            else "inherit",
         }
     )
 

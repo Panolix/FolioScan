@@ -61,6 +61,66 @@ def natural_key(path: Path) -> list[object]:
     ]
 
 
+def _boundary_fits_single_cover(
+    boundary_quad: np.ndarray,
+    cover_quad: np.ndarray | None,
+    image_shape: tuple[int, ...],
+) -> bool:
+    """Return True when a generic single-page boundary matches a detected cover.
+
+    Generic bright-page boundary fitting can latch onto a wide, light-colored
+    wooden desk surrounding a smaller colored cover. Never let that desk
+    boundary discard or expand past a detected portrait cover quad.
+    """
+    fh, fw = image_shape[:2]
+    if fw <= 0 or fh <= 0:
+        return False
+    bq = np.asarray(boundary_quad, dtype=np.float32)
+    bw = 0.5 * (
+        float(np.linalg.norm(bq[1] - bq[0])) + float(np.linalg.norm(bq[2] - bq[3]))
+    )
+    bh = 0.5 * (
+        float(np.linalg.norm(bq[3] - bq[0])) + float(np.linalg.norm(bq[2] - bq[1]))
+    )
+    b_area = max(0.0, float(cv2.contourArea(bq.reshape(-1, 1, 2))))
+    if bw <= 1.0 or bh <= 1.0 or b_area <= 1.0:
+        return False
+    # A detected single cover in a landscape frame should never be replaced by
+    # a landscape full-frame desk slab.
+    if fw > fh * 1.1 and bw > fw * 0.84 and (bw / bh) > 1.08:
+        return False
+    if cover_quad is None:
+        return True
+    cq = np.asarray(cover_quad, dtype=np.float32)
+    cw = 0.5 * (
+        float(np.linalg.norm(cq[1] - cq[0])) + float(np.linalg.norm(cq[2] - cq[3]))
+    )
+    ch = 0.5 * (
+        float(np.linalg.norm(cq[3] - cq[0])) + float(np.linalg.norm(cq[2] - cq[1]))
+    )
+    c_area = max(1.0, float(cv2.contourArea(cq.reshape(-1, 1, 2))))
+    if cw <= 1.0 or ch <= 1.0:
+        return True
+    # Reject boundaries that dramatically expand beyond the cover quad (desk grab)
+    # or flip orientation from portrait cover to landscape desk.
+    if bw > cw * 1.18 or b_area > c_area * 1.24:
+        return False
+    if (cw / ch) < 0.98 and (bw / bh) > 1.05:
+        return False
+    # Require meaningful width/height overlap with the detected cover.
+    bx0, bx1 = float(bq[:, 0].min()), float(bq[:, 0].max())
+    by0, by1 = float(bq[:, 1].min()), float(bq[:, 1].max())
+    cx0, cx1 = float(cq[:, 0].min()), float(cq[:, 0].max())
+    cy0, cy1 = float(cq[:, 1].min()), float(cq[:, 1].max())
+    iw = max(0.0, min(bx1, cx1) - max(bx0, cx0))
+    ih = max(0.0, min(by1, cy1) - max(by0, cy0))
+    inter = iw * ih
+    union = max(1.0, (bx1 - bx0) * (by1 - by0) + (cx1 - cx0) * (cy1 - cy0) - inter)
+    if (inter / union) < 0.72:
+        return False
+    return True
+
+
 def _page_identity(page: dict | object) -> tuple[str, str, str]:
     return (
         page["original_hash"] or "",
@@ -675,6 +735,7 @@ def import_images(
                     "excluded",
                     "expected_phrases",
                     "curl_override",
+                    "glare_override",
                     "quad_override",
                 ):
                     record[key] = old[key]
@@ -886,6 +947,10 @@ def _generate_one_image(
                 ]
                 geometry = _geometry_base(frame_size, rotation, frame_index)
                 boundary = find_page_boundary(bgr)
+                if boundary is not None and not _boundary_fits_single_cover(
+                    boundary.quad, cover_quad, bgr.shape
+                ):
+                    boundary = None
                 if boundary is not None:
                     cover_quad = boundary.quad
                     aspect = single_page_aspect(

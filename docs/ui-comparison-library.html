@@ -1,0 +1,1765 @@
+<!doctype html>
+<html lang="en" data-variant="current">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Textbook Scanner — UI Comparison Library &amp; Suite Parity Lab</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../src/textbook_scanner/static/fonts/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  /* =====================================================================
+     SHARED SUITE BUTTON & SEMANTIC TOKENS (Lore + TeacherPro + Scanner)
+     Locked #38aee6 accent + #06131c ink across every single alternative!
+     ===================================================================== */
+  :root {
+    --suite-accent: #38aee6;
+    --suite-accent-hover: #4cbbf0;
+    --suite-accent-active: #0e74a4;
+    --suite-on-accent: #06131c;
+    --suite-good: #34d399;
+    --suite-warn: #fbbf24;
+    --suite-bad: #f87171;
+    --suite-purple: #a78bfa;
+
+    --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+    --t-press: 110ms var(--ease-calm);
+    --t-fast: 140ms var(--ease-calm);
+    --t-control: 200ms var(--ease-calm);
+    --t-overlay: 180ms var(--ease-calm);
+    --t-panel: 240ms var(--ease-calm);
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Code", monospace;
+  }
+
+  /* ---------- VARIANT 0: Current Textbook Scanner (Baseline) ---------- */
+  html[data-variant="current"] {
+    color-scheme: dark;
+    --bg: #0b0d12;
+    --bg-well: #0f1117;
+    --surface: #14171f;
+    --surface-2: #181c26;
+    --surface-3: #1c202b;
+    --btn-hover: #262c3a;
+    --border: #252a36;
+    --border-strong: #32394a;
+    --border-hover: #3f485c;
+    --text: #f1f5f9;
+    --text-2: #cbd5e1;
+    --muted: #94a3b8;
+    --text-soft: #78869a;
+    --accent: #38aee6;
+    --accent-hover: #4cbbf0;
+    --accent-soft: rgba(56, 174, 230, .15);
+    --accent-border: rgba(56, 174, 230, .50);
+    --on-accent: #06131c;
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, .12);
+    --warn: #fbbf24;
+    --warn-soft: rgba(245, 158, 11, .12);
+    --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, .12);
+    --radius-card: 10px;
+    --radius-sm: 6px;
+    --radius-modal: 14px;
+    --control-h: 32px;
+    --control-h-sm: 28px;
+    --card-pad: 20px;
+    --card-shadow: none;
+    --control-shadow: none;
+    --popover-shadow: 0 12px 32px rgba(0, 0, 0, .55);
+    --modal-shadow: 0 24px 70px rgba(0, 0, 0, .65);
+    --topbar-bg: #14171f;
+    --density-gap: 16px;
+    --label-case: none;
+    --label-track: 0;
+    --tile-radius: 9px;
+    --pill-radius: 5px;
+    --card-border-top: var(--border);
+  }
+
+  /* ---------- VARIANT A: Refined Charcoal Studio (TeacherPro v4 Parity) ---------- */
+  html[data-variant="charcoal"] {
+    color-scheme: dark;
+    --bg: #141414;
+    --bg-well: #101010;
+    --surface: #1a1a1a;
+    --surface-2: #212121;
+    --surface-3: #262626;
+    --btn-hover: #2c2c2c;
+    --border: #282828;
+    --border-strong: #353535;
+    --border-hover: #474747;
+    --text: #f5f5f5;
+    --text-2: #d4d4d4;
+    --muted: #a6a6a6;
+    --text-soft: #949494;
+    --accent: #38aee6;
+    --accent-hover: #56beee;
+    --accent-soft: rgba(56, 174, 230, .14);
+    --accent-border: rgba(56, 174, 230, .48);
+    --on-accent: #06131c;
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, .13);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, .13);
+    --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, .13);
+    --radius-card: 10px;
+    --radius-sm: 6px;
+    --radius-modal: 14px;
+    --control-h: 32px;
+    --control-h-sm: 28px;
+    --card-pad: 18px;
+    --card-shadow: 0 1px 0 rgba(255,255,255,.025) inset;
+    --control-shadow: 0 1px 2px rgba(0,0,0,.22);
+    --popover-shadow: 0 16px 40px rgba(0, 0, 0, .60);
+    --modal-shadow: 0 28px 80px rgba(0, 0, 0, .70);
+    --topbar-bg: #181818;
+    --density-gap: 14px;
+    --label-case: none;
+    --label-track: 0;
+    --tile-radius: 8px;
+    --pill-radius: 6px;
+    --card-border-top: #303030;
+  }
+
+  /* ---------- VARIANT B: Obsidian Precision Pro (Darkroom / Capture One) ---------- */
+  html[data-variant="obsidian"] {
+    color-scheme: dark;
+    --bg: #0c0d0f;
+    --bg-well: #070809;
+    --surface: #121417;
+    --surface-2: #171a1e;
+    --surface-3: #1d2126;
+    --btn-hover: #252a31;
+    --border: rgba(255, 255, 255, .07);
+    --border-strong: rgba(255, 255, 255, .12);
+    --border-hover: rgba(255, 255, 255, .20);
+    --text: #f3f5f8;
+    --text-2: #c9d1dc;
+    --muted: #8b94a3;
+    --text-soft: #667080;
+    --accent: #38aee6;
+    --accent-hover: #4cbbf0;
+    --accent-soft: rgba(56, 174, 230, .14);
+    --accent-border: rgba(56, 174, 230, .55);
+    --on-accent: #06131c;
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, .11);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, .11);
+    --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, .11);
+    --radius-card: 8px;
+    --radius-sm: 5px;
+    --radius-modal: 12px;
+    --control-h: 28px;
+    --control-h-sm: 24px;
+    --card-pad: 14px;
+    --card-shadow: inset 0 1px 0 rgba(255,255,255,.045);
+    --control-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+    --popover-shadow: 0 20px 50px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255,255,255,.06);
+    --modal-shadow: 0 32px 90px rgba(0, 0, 0, .82), inset 0 1px 0 rgba(255,255,255,.06);
+    --topbar-bg: #101215;
+    --density-gap: 10px;
+    --label-case: uppercase;
+    --label-track: .06em;
+    --tile-radius: 6px;
+    --pill-radius: 4px;
+    --card-border-top: rgba(255,255,255,.11);
+  }
+
+  /* ---------- VARIANT C: Warm Graphite Desk (Eye-Friendly Proofing) ---------- */
+  html[data-variant="graphite"] {
+    color-scheme: dark;
+    --bg: #171614;
+    --bg-well: #12110f;
+    --surface: #1f1e1b;
+    --surface-2: #262521;
+    --surface-3: #2e2c27;
+    --btn-hover: #383630;
+    --border: #32302b;
+    --border-strong: #413e37;
+    --border-hover: #534f46;
+    --text: #f4f2ee;
+    --text-2: #d6d2c9;
+    --muted: #a6a197;
+    --text-soft: #858077;
+    --accent: #38aee6;
+    --accent-hover: #4cbbf0;
+    --accent-soft: rgba(56, 174, 230, .15);
+    --accent-border: rgba(56, 174, 230, .50);
+    --on-accent: #06131c;
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, .13);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, .14);
+    --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, .14);
+    --radius-card: 12px;
+    --radius-sm: 8px;
+    --radius-modal: 16px;
+    --control-h: 34px;
+    --control-h-sm: 30px;
+    --card-pad: 22px;
+    --card-shadow: 0 2px 10px rgba(0, 0, 0, .20);
+    --control-shadow: 0 1px 2px rgba(0, 0, 0, .18);
+    --popover-shadow: 0 16px 40px rgba(0, 0, 0, .55);
+    --modal-shadow: 0 28px 80px rgba(0, 0, 0, .65);
+    --topbar-bg: #1c1b18;
+    --density-gap: 18px;
+    --label-case: none;
+    --label-track: 0;
+    --tile-radius: 10px;
+    --pill-radius: 999px;
+    --card-border-top: #3a3731;
+  }
+
+  /* ---------- VARIANT D: Daylight Studio (TeacherPro Light Parity) ---------- */
+  html[data-variant="daylight"] {
+    color-scheme: light;
+    --bg: #eef2f7;
+    --bg-well: #e6ebf2;
+    --surface: #ffffff;
+    --surface-2: #f8fafd;
+    --surface-3: #edf2f8;
+    --btn-hover: #e2e8f0;
+    --border: #d8e1ec;
+    --border-strong: #c5d1e0;
+    --border-hover: #9fb2c9;
+    --text: #172033;
+    --text-2: #334155;
+    --muted: #52637a;
+    --text-soft: #6e7f96;
+    --accent: #38aee6;
+    --accent-hover: #4cbbf0;
+    --accent-soft: rgba(56, 174, 230, .14);
+    --accent-border: rgba(14, 116, 164, .45);
+    --on-accent: #06131c;
+    --good: #059669;
+    --good-soft: rgba(16, 185, 129, .12);
+    --warn: #b45309;
+    --warn-soft: rgba(245, 158, 11, .14);
+    --bad: #dc2626;
+    --bad-soft: rgba(239, 68, 68, .11);
+    --radius-card: 10px;
+    --radius-sm: 6px;
+    --radius-modal: 14px;
+    --control-h: 32px;
+    --control-h-sm: 28px;
+    --card-pad: 20px;
+    --card-shadow: 0 1px 3px rgba(15, 23, 42, .06);
+    --control-shadow: 0 1px 1px rgba(15, 23, 42, .04);
+    --popover-shadow: 0 14px 36px rgba(15, 23, 42, .14);
+    --modal-shadow: 0 28px 80px rgba(15, 23, 42, .22);
+    --topbar-bg: #f8fafd;
+    --density-gap: 16px;
+    --label-case: none;
+    --label-track: 0;
+    --tile-radius: 8px;
+    --pill-radius: 6px;
+    --card-border-top: #dce4ef;
+  }
+
+  * { box-sizing: border-box; }
+  html { font-size: 14px; scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 400 14px/1.5 var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04";
+    -webkit-font-smoothing: antialiased;
+    transition: background-color var(--t-panel), color var(--t-panel);
+    min-height: 100vh;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 2px; }
+  code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--surface-3);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--text-2);
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .micro {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-soft);
+  }
+  .hidden { display: none !important; }
+
+  /* ---------- STICKY LAB CONTROL BAR (Theme Switcher) ---------- */
+  .lab-bar {
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    background: color-mix(in srgb, var(--topbar-bg) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+  }
+  .lab-bar-inner {
+    max-width: 1340px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .lab-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .lab-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  .lab-title strong { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+  .lab-title span { color: var(--muted); font-size: 12.5px; }
+  .variant-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--bg-well);
+    border: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .variant-btn {
+    appearance: none;
+    height: 28px;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: 500 12.5px/1 var(--font-sans);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: color var(--t-control), background-color var(--t-control), transform 180ms var(--ease-calm), box-shadow var(--t-control);
+    white-space: nowrap;
+  }
+  .variant-btn:hover:not(.is-active) { color: var(--text); background: var(--surface-2); }
+  .variant-btn:active { transform: scale(0.98); transition-duration: var(--t-press); }
+  .variant-btn.is-active {
+    background: var(--surface-3);
+    color: var(--accent);
+    border-color: var(--border-strong);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .28);
+  }
+  .variant-swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.22);
+    flex: none;
+  }
+  .lab-quick-nav {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+  }
+  .lab-quick-nav a {
+    color: var(--muted);
+    padding: 4px 8px;
+    border-radius: 5px;
+    transition: background-color var(--t-control), color var(--t-control);
+  }
+  .lab-quick-nav a:hover { color: var(--text); background: var(--surface-3); text-decoration: none; }
+
+  /* ---------- MAIN WRAPPER ---------- */
+  .wrap {
+    max-width: 1340px;
+    margin: 0 auto;
+    padding: 24px 20px 80px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .section-head h2 {
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -.015em;
+    margin: 0;
+  }
+  .section-head p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* ---------- VARIANT BRIEFING BANNER ---------- */
+  .variant-banner {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top-color: var(--card-border-top);
+    border-radius: var(--radius-card);
+    padding: 18px 22px;
+    box-shadow: var(--card-shadow);
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+    gap: 20px;
+    align-items: center;
+    transition: background-color var(--t-panel), border-color var(--t-panel), border-radius var(--t-panel);
+  }
+  .variant-banner h1 { font-size: 20px; letter-spacing: -.02em; margin: 4px 0 6px; }
+  .variant-banner p { margin: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.5; max-width: 68ch; }
+  .variant-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .metric-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 9px 11px;
+  }
+  .metric-box .k { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-soft); font-weight: 600; }
+  .metric-box .v { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* ---------- CARDS ---------- */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top-color: var(--card-border-top);
+    border-radius: var(--radius-card);
+    padding: var(--card-pad);
+    box-shadow: var(--card-shadow);
+    transition: background-color var(--t-panel), border-color var(--t-panel), border-radius var(--t-panel), padding var(--t-panel);
+  }
+  .sub-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--density-gap); }
+  .sub-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--density-gap); }
+  .sub-panel {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius-card) - 2px);
+    padding: 14px 16px;
+  }
+  .panel-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 10px;
+    text-transform: var(--label-case);
+    letter-spacing: var(--label-track);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* ---------- REAL APP TOPBAR PREVIEW ---------- */
+  .mock-shell {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: var(--popover-shadow);
+  }
+  .topbar {
+    background: var(--topbar-bg);
+    border-bottom: 1px solid var(--border);
+    height: 50px;
+    padding: 0 18px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; color: var(--text); justify-self: start; }
+  .brand-badge {
+    width: 26px; height: 26px; border-radius: 6px;
+    background: linear-gradient(135deg, var(--accent), #0e74a4);
+    display: grid; place-items: center; color: var(--on-accent);
+  }
+  .topbar-pill {
+    display: inline-flex; gap: 2px; padding: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-well);
+    border: 1px solid var(--border);
+  }
+  .pillar-tab {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    height: 28px; padding: 0 12px; border-radius: 5px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font: 500 13px/1 var(--font-sans); cursor: pointer;
+    transition: color var(--t-control), background-color var(--t-control), box-shadow var(--t-control), transform 180ms var(--ease-calm);
+  }
+  .pillar-tab:hover:not(.is-active) { color: var(--text); }
+  .pillar-tab:active { transform: scale(0.98); transition-duration: var(--t-press); }
+  .pillar-tab.is-active {
+    color: var(--accent); background: var(--surface-3);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  }
+  .topbar-actions { display: inline-flex; align-items: center; gap: 8px; justify-self: end; }
+
+  /* ---------- BUTTONS (EXACT LORE + TEACHERPRO + SCANNER PARITY) ---------- */
+  .btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--control-h);
+    padding: 0 13px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-3);
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--control-shadow);
+    font: 500 13px/1 var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--t-control), border-color var(--t-control), color var(--t-control), transform 180ms var(--ease-calm), box-shadow var(--t-control);
+  }
+  .btn:hover:not(:disabled), .btn.is-hover-demo { background: var(--btn-hover); border-color: var(--border-hover); }
+  .btn:active:not(:disabled), .btn.is-press-demo { transform: scale(0.98); transition-duration: var(--t-press); }
+  .btn:focus-visible, .btn.is-focus-demo { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px rgba(56, 174, 230, .65); }
+  .btn:disabled { opacity: .48; cursor: not-allowed; }
+  .btn-sm { height: var(--control-h-sm); padding: 0 10px; font-size: 12.5px; }
+  .btn-primary {
+    background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600;
+  }
+  .btn-primary:hover:not(:disabled), .btn-primary.is-hover-demo {
+    background: var(--accent-hover); border-color: transparent; color: var(--on-accent);
+  }
+  .btn-primary:active:not(:disabled), .btn-primary.is-press-demo {
+    background: #2b9ad0; transform: scale(0.98);
+  }
+  .btn-primary:focus-visible, .btn-primary.is-focus-demo {
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  }
+  .btn-accent-soft {
+    background: rgba(56, 174, 230, .11);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+  .btn-accent-soft:hover:not(:disabled) {
+    background: rgba(56, 174, 230, .20);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); box-shadow: none; }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+  .btn-danger {
+    background: var(--bad-soft); border-color: rgba(248, 113, 113, .42); color: var(--bad);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: rgba(248, 113, 113, .22); border-color: var(--bad);
+  }
+  .btn-success {
+    background: var(--good-soft); border-color: rgba(52, 211, 153, .40); color: var(--good);
+  }
+  .btn-success:hover:not(:disabled) {
+    background: rgba(52, 211, 153, .20); border-color: var(--good);
+  }
+  .icon-btn {
+    appearance: none; display: inline-grid; place-items: center;
+    width: var(--control-h-sm); height: var(--control-h-sm); padding: 0;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
+    background: transparent; color: var(--muted); cursor: pointer;
+    transition: color var(--t-control), background-color var(--t-control), transform 180ms var(--ease-calm);
+  }
+  .icon-btn:hover { color: var(--text); background: var(--btn-hover); }
+  .icon-btn:active { transform: scale(0.96); }
+  .icon-btn.is-active { background: var(--accent-soft); color: var(--accent); }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  /* Segmented button group */
+  .seg-group {
+    display: inline-flex; padding: 3px; gap: 2px;
+    border-radius: var(--radius-sm); background: var(--bg-well); border: 1px solid var(--border);
+  }
+  .seg-btn {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    height: calc(var(--control-h-sm) - 2px); padding: 0 11px; border-radius: calc(var(--radius-sm) - 2px);
+    font: 500 12.5px/1 var(--font-sans); cursor: pointer;
+    transition: color var(--t-control), background-color var(--t-control), box-shadow var(--t-control), transform var(--t-press);
+  }
+  .seg-btn:hover:not(.is-active) { color: var(--text); }
+  .seg-btn.is-active { background: var(--surface-3); color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,.32); }
+
+  /* Chips, badges, kbd */
+  .chip {
+    appearance: none; display: inline-flex; align-items: center; gap: 5px;
+    height: var(--control-h-sm); padding: 0 11px;
+    border-radius: var(--pill-radius);
+    border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+    font: 500 12.5px/1 var(--font-sans); cursor: pointer;
+    transition: background-color var(--t-control), border-color var(--t-control), color var(--t-control), transform 180ms var(--ease-calm);
+  }
+  .chip:hover { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
+  .chip:active { transform: scale(0.98); }
+  .chip.is-selected { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .chip.is-warn { background: var(--warn-soft); border-color: rgba(251,191,36,.35); color: var(--warn); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 22px; padding: 0 9px; border-radius: 999px;
+    font-size: 12px; font-weight: 550; white-space: nowrap;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+  }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge-done { background: var(--good-soft); color: var(--good); border-color: rgba(52,211,153,.32); }
+  .badge-warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(251,191,36,.32); }
+  .badge-bad { background: var(--bad-soft); color: var(--bad); border-color: rgba(248,113,113,.32); }
+  .badge-running { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+  .badge-running::before { animation: pulse-dot 1.4s ease-in-out infinite; }
+  .badge-purple { background: rgba(167,139,250,.13); color: #a78bfa; border-color: rgba(167,139,250,.35); }
+  .kbd {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 20px; padding: 0 5px; border-radius: 4px;
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    box-shadow: 0 1px 0 var(--bg); color: var(--text);
+    font: 600 11px/1 var(--font-mono);
+  }
+
+  /* ---------- FORM CONTROLS, SLIDERS & SWITCHES ---------- */
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .field .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
+  input[type="text"], input[type="number"], select, textarea {
+    width: 100%; height: var(--control-h);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    padding: 0 10px; background: var(--bg-well); color: var(--text);
+    font: 400 13px/1 var(--font-sans);
+    transition: border-color var(--t-control), box-shadow var(--t-control), background-color var(--t-control);
+  }
+  select {
+    appearance: none; padding-right: 30px; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' fill='none' stroke='%2394a3b8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 10px center; background-size: 10px 7px;
+  }
+  input:hover, select:hover { border-color: var(--border-hover); }
+  input:focus-visible, select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  /* Sleek custom range slider with live fill track */
+  .slider-row { display: flex; align-items: center; gap: 10px; }
+  input[type="range"].styled-range {
+    -webkit-appearance: none; appearance: none;
+    flex: 1; height: 5px; border-radius: 999px; border: none; padding: 0;
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--pct, 75%), var(--surface-3) var(--pct, 75%), var(--surface-3) 100%);
+    cursor: pointer; outline: none;
+  }
+  input[type="range"].styled-range::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 15px; height: 15px; border-radius: 50%;
+    background: var(--text); border: 2px solid var(--accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+    transition: transform var(--t-press), box-shadow var(--t-control);
+  }
+  input[type="range"].styled-range:hover::-webkit-slider-thumb { transform: scale(1.14); box-shadow: 0 0 0 5px var(--accent-soft); }
+  input[type="range"].styled-range:active::-webkit-slider-thumb { transform: scale(1.06); }
+  .pill-val {
+    min-width: 46px; height: 24px; padding: 0 7px; border-radius: 5px;
+    background: var(--surface-3); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 600 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text);
+  }
+
+  /* Toggle switch (modern replacement for raw checkboxes) */
+  .switch-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 10px; border-radius: var(--radius-sm);
+    background: var(--surface); border: 1px solid var(--border);
+    cursor: pointer; transition: border-color var(--t-control), background-color var(--t-control);
+  }
+  .switch-row:hover { border-color: var(--border-strong); }
+  .switch-row strong { display: block; font-size: 13px; font-weight: 550; }
+  .switch-row span { display: block; font-size: 12px; color: var(--muted); }
+  .switch {
+    position: relative; flex: none; width: 36px; height: 20px; border-radius: 999px;
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    transition: background-color var(--t-control), border-color var(--t-control);
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--muted);
+    transition: transform 220ms var(--ease-calm), background-color var(--t-control);
+  }
+  .switch-input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch-input:checked + .switch { background: var(--accent); border-color: var(--accent); }
+  .switch-input:checked + .switch::after { transform: translateX(16px); background: var(--on-accent); }
+  .switch-input:focus-visible + .switch { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+
+  /* Raw checkbox parity */
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  .check input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+  /* ---------- NESTED MENUS, POPOVERS & ACCORDIONS ---------- */
+  .menu-host { position: relative; display: inline-block; }
+  .popover {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 40;
+    min-width: 215px; padding: 5px;
+    border-radius: 9px;
+    background: var(--surface-3);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--popover-shadow);
+    opacity: 0; pointer-events: none; transform: translateY(-4px) scale(.97);
+    transform-origin: top left;
+    transition: opacity var(--t-overlay), transform var(--t-overlay);
+  }
+  .menu-host.is-open > .popover { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+  .menu-item {
+    position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    width: 100%; padding: 7px 10px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--text); font: 500 13px/1.2 var(--font-sans);
+    text-align: left; cursor: pointer;
+    transition: background-color var(--t-fast), color var(--t-fast);
+  }
+  .menu-item:hover { background: var(--btn-hover); }
+  .menu-item.is-danger { color: var(--bad); }
+  .menu-item.is-danger:hover { background: var(--bad-soft); }
+  .menu-divider { height: 1px; background: var(--border); margin: 4px 2px; }
+  /* Nested submenu */
+  .submenu-wrap { position: relative; }
+  .submenu {
+    position: absolute; left: calc(100% + 4px); top: -5px;
+    min-width: 190px; padding: 5px; border-radius: 9px;
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    box-shadow: var(--popover-shadow);
+    opacity: 0; pointer-events: none; transform: translateX(-4px) scale(.97);
+    transition: opacity var(--t-overlay), transform var(--t-overlay);
+  }
+  .submenu-wrap:hover > .submenu, .submenu-wrap:focus-within > .submenu {
+    opacity: 1; pointer-events: auto; transform: translateX(0) scale(1);
+  }
+
+  /* Animated nested <details> */
+  details.acc {
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--surface); overflow: hidden;
+    transition: border-color var(--t-control);
+  }
+  details.acc[open] { border-color: var(--border-strong); }
+  details.acc > summary {
+    list-style: none; cursor: pointer; padding: 10px 13px;
+    font-size: 13px; font-weight: 600; color: var(--text);
+    display: flex; align-items: center; justify-content: space-between;
+    user-select: none; transition: background-color var(--t-control);
+  }
+  details.acc > summary::-webkit-details-marker { display: none; }
+  details.acc > summary:hover { background: var(--surface-2); }
+  details.acc > summary::after {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid var(--muted); border-bottom: 1.8px solid var(--muted);
+    transform: rotate(-45deg); transition: transform var(--t-panel);
+  }
+  details.acc[open] > summary::after { transform: rotate(45deg); }
+  .acc-body { padding: 12px 13px 14px; border-top: 1px solid var(--border); animation: fade-slide 200ms var(--ease-calm); display: flex; flex-direction: column; gap: 10px; }
+
+  /* ---------- PROGRESS & TOASTS ---------- */
+  .job-card {
+    padding: 14px 16px; border-radius: var(--radius-card);
+    background: var(--surface-2); border: 1px solid var(--accent-border);
+  }
+  .progress-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin-top: 10px; }
+  .progress-fill {
+    position: relative; height: 100%; background: var(--accent); border-radius: inherit;
+    transition: width 360ms var(--ease-calm);
+  }
+  .progress-fill::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent);
+    animation: progress-shimmer 1.5s linear infinite;
+  }
+  .toast-stack {
+    position: fixed; right: 20px; bottom: 20px; z-index: 120;
+    display: flex; flex-direction: column; gap: 8px; max-width: 380px;
+  }
+  .toast {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-radius: 8px;
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    box-shadow: var(--popover-shadow); font-size: 13px; color: var(--text);
+    animation: toast-in 220ms var(--ease-calm);
+  }
+  .toast.ok { border-color: rgba(52,211,153,.45); }
+  .toast.warn { border-color: rgba(251,191,36,.45); }
+  .toast.bad { border-color: rgba(248,113,113,.45); }
+
+  /* ---------- MINI BOOK WORKSPACE & PAGE GRID ---------- */
+  .workspace-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .output-hero {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 14px 18px; border-radius: var(--radius-card);
+    border: 1px solid rgba(52,211,153,.35);
+    background: linear-gradient(135deg, rgba(52,211,153,.08), var(--surface-2));
+  }
+  .page-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 12px;
+  }
+  .tile {
+    cursor: pointer; border-radius: var(--tile-radius);
+    transition: transform var(--t-control);
+  }
+  .tile:hover { transform: translateY(-2px); }
+  .tile-thumb {
+    position: relative; aspect-ratio: 3 / 4; border-radius: var(--tile-radius);
+    background: var(--bg-well); border: 1px solid var(--border);
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+    padding: 8px;
+    transition: border-color var(--t-control), box-shadow var(--t-control);
+  }
+  .tile:hover .tile-thumb { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  /* Realistic mini scanned workbook page graphic */
+  .mini-sheet {
+    width: 100%; height: 100%; border-radius: 2px; background: #f3f2ef;
+    padding: 10px 8px; display: flex; flex-direction: column; gap: 5px;
+    position: relative; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.35);
+  }
+  .mini-sheet.cover { background: linear-gradient(155deg, #e63946 0%, #c1121f 100%); color: #fff; justify-content: center; align-items: center; font-weight: 800; font-size: 10px; letter-spacing: .04em; }
+  .mini-bar { height: 7px; border-radius: 1px; background: #3f3d39; width: 78%; }
+  .mini-line { height: 3px; border-radius: 1px; background: #c5c1ba; width: 92%; }
+  .mini-line.s { width: 65%; }
+  .mini-line.m { width: 82%; }
+  .mini-glare {
+    position: absolute; top: -8px; right: -12px; width: 68%; height: 55%;
+    background: radial-gradient(circle, rgba(255,255,255,.92) 0%, rgba(255,255,255,.45) 45%, transparent 72%);
+    transition: opacity 280ms var(--ease-calm);
+  }
+  .tile.is-fixed .mini-glare { opacity: .08; }
+  .tile-no {
+    position: absolute; left: 6px; bottom: 6px;
+    background: rgba(0,0,0,.78); color: #f8fafc;
+    border-radius: 4px; padding: 1px 6px; font: 600 11px/1.3 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .tile-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; min-height: 20px; }
+  .flag-chip {
+    font-size: 11px; font-weight: 550; padding: 1px 6px; border-radius: 4px;
+    border: 1px solid rgba(251,191,36,.38); background: var(--warn-soft); color: var(--warn);
+  }
+  .flag-chip.ok { border-color: rgba(52,211,153,.38); background: var(--good-soft); color: var(--good); }
+  .flag-chip.glare-done { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); }
+
+  /* ---------- REAL MODAL PREVIEW ---------- */
+  dialog.review-dialog {
+    width: min(1080px, calc(100vw - 36px));
+    height: min(84vh, 720px);
+    padding: 0; border: 1px solid var(--border-strong);
+    border-radius: var(--radius-modal);
+    background: var(--surface); color: var(--text);
+    box-shadow: var(--modal-shadow); overflow: hidden;
+  }
+  dialog.review-dialog[open] { display: flex; flex-direction: column; animation: dialog-in 210ms var(--ease-calm) both; }
+  dialog.review-dialog::backdrop { background: rgba(4, 5, 6, .66); backdrop-filter: blur(3px); animation: fade-in 180ms var(--ease-calm); }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 13px 18px; border-bottom: 1px solid var(--border);
+  }
+  .modal-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; }
+  .modal-stage {
+    background: var(--bg); padding: 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .modal-canvas {
+    flex: 1; border-radius: var(--radius-card); background: var(--bg-well);
+    border: 1px solid var(--border); display: grid; place-items: center; overflow: hidden; padding: 18px;
+  }
+  .modal-page {
+    height: 100%; aspect-ratio: 3 / 4; max-height: 440px; border-radius: 3px;
+    background: #f5f4f0; color: #232220; padding: 20px 18px; position: relative;
+    box-shadow: 0 12px 38px rgba(0,0,0,.45);
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    transition: transform var(--t-control), filter var(--t-panel);
+  }
+  .modal-page .sheen {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at 20% 18%, rgba(255,255,255,.88), rgba(255,255,255,.35) 38%, transparent 65%);
+    pointer-events: none; transition: opacity 280ms var(--ease-calm);
+  }
+  .modal-page.deveiled .sheen { opacity: .05; }
+  .modal-page.deveiled { filter: contrast(1.06); }
+  .modal-inspector {
+    border-left: 1px solid var(--border); padding: 14px 16px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px; background: var(--surface);
+  }
+  .tab-bar {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px;
+    border-radius: var(--radius-sm); background: var(--bg-well); border: 1px solid var(--border);
+  }
+
+  /* ---------- SWATCHES & MOTION LAB ---------- */
+  .swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 10px; }
+  .swatch {
+    border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;
+    background: var(--surface-2); cursor: pointer; text-align: left; padding: 0;
+    transition: border-color var(--t-control), transform var(--t-control);
+  }
+  .swatch:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .swatch-color { height: 40px; border-bottom: 1px solid var(--border); }
+  .swatch-info { padding: 7px 9px; }
+  .swatch-info strong { display: block; font-size: 12px; color: var(--text); }
+  .swatch-info span { display: block; font: 500 11px/1.3 var(--font-mono); color: var(--muted); margin-top: 2px; }
+
+  .motion-track {
+    height: 36px; border-radius: var(--radius-sm); background: var(--bg-well);
+    border: 1px solid var(--border); padding: 6px; display: flex; align-items: center;
+  }
+  .motion-puck {
+    width: 24px; height: 24px; border-radius: 5px; background: var(--accent);
+    transform: translateX(0);
+    transition: transform 240ms var(--ease-calm);
+  }
+  .motion-track.is-go .motion-puck { transform: translateX(220px); }
+
+  /* ---------- ALTERNATIVES COMPARISON MATRIX ---------- */
+  .alt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .alt-table th, .alt-table td {
+    padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top;
+  }
+  .alt-table th { color: var(--muted); font-weight: 600; font-size: 12px; background: var(--surface-2); }
+  .alt-table tr:last-child td { border-bottom: none; }
+
+  @keyframes pulse-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.82); } }
+  @keyframes progress-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes dialog-in { from { opacity: 0; transform: scale(.97) translateY(4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fade-slide { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 900px) {
+    .variant-banner, .sub-grid-2, .sub-grid-3, .modal-body { grid-template-columns: 1fr; }
+    .modal-inspector { border-left: none; border-top: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ================= STICKY VARIANT SWITCHER ================= -->
+  <header class="lab-bar">
+    <div class="lab-bar-inner">
+      <div class="lab-title">
+        <span class="lab-dot" aria-hidden="true"></span>
+        <div>
+          <strong>Textbook Scanner UI Lab</strong>
+          <span>· Lore &amp; TeacherPro Congruency (<code>#38aee6</code> / <code>#06131c</code>)</span>
+        </div>
+      </div>
+
+      <nav class="variant-switcher" role="tablist" aria-label="UI Alternatives">
+        <button class="variant-btn is-active" data-set-variant="current" type="button">
+          <span class="variant-swatch" style="background:#0b0d12"></span>Current
+        </button>
+        <button class="variant-btn" data-set-variant="charcoal" type="button">
+          <span class="variant-swatch" style="background:#141414"></span>A · Charcoal Studio ★
+        </button>
+        <button class="variant-btn" data-set-variant="obsidian" type="button">
+          <span class="variant-swatch" style="background:#0c0d0f; border-color:#38aee6"></span>B · Obsidian Pro
+        </button>
+        <button class="variant-btn" data-set-variant="graphite" type="button">
+          <span class="variant-swatch" style="background:#262521"></span>C · Warm Graphite
+        </button>
+        <button class="variant-btn" data-set-variant="daylight" type="button">
+          <span class="variant-swatch" style="background:#eef2f7; border-color:#94a3b8"></span>D · Daylight
+        </button>
+      </nav>
+
+      <div class="lab-quick-nav">
+        <a href="#sec-shell">Shell</a>
+        <a href="#sec-buttons">Buttons</a>
+        <a href="#sec-forms">Controls</a>
+        <a href="#sec-menus">Menus</a>
+        <a href="#sec-workspace">Workspace</a>
+        <a href="#sec-tokens">Tokens</a>
+        <a href="#sec-matrix">Compare</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- ================= ACTIVE VARIANT BRIEFING ================= -->
+    <section class="variant-banner" aria-live="polite">
+      <div>
+        <span class="micro" id="v-kicker">Baseline · Current App</span>
+        <h1 id="v-title">Textbook Scanner v1.4.6 (Cool Slate-Navy)</h1>
+        <p id="v-desc">Exact current colors, 32px controls, InterVariable font, and nested disclosures. Solid foundation, slightly blue-tinted next to TeacherPro's neutral charcoal and hides glare/cleanup tools inside collapsed accordions.</p>
+      </div>
+      <div class="variant-metrics">
+        <div class="metric-box"><div class="k">Canvas / Surface</div><div class="v" id="v-surfaces">#0b0d12 / #14171f</div></div>
+        <div class="metric-box"><div class="k">Accent (Locked)</div><div class="v">#38aee6 · #06131c</div></div>
+        <div class="metric-box"><div class="k">Control Density</div><div class="v" id="v-density">32px · 20px pad</div></div>
+        <div class="metric-box"><div class="k">Suite Parity</div><div class="v" id="v-parity">Lore exact · TP drifted</div></div>
+      </div>
+    </section>
+
+    <!-- ================= 1. APP SHELL & NAVIGATION ================= -->
+    <section id="sec-shell">
+      <div class="section-head">
+        <div>
+          <h2>1. App Shell &amp; Navigation</h2>
+          <p>Real top bar with Lore-parity segmented pill nav, live hover/press states, and project actions.</p>
+        </div>
+      </div>
+      <div class="mock-shell">
+        <div class="topbar">
+          <div class="brand">
+            <span class="brand-badge">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            </span>
+            <span>Textbook Scanner</span>
+          </div>
+          <div class="topbar-pill" role="tablist">
+            <button class="pillar-tab is-active" type="button">Books</button>
+            <button class="pillar-tab" type="button">Camera</button>
+            <button class="pillar-tab" type="button">Queue</button>
+          </div>
+          <div class="topbar-actions">
+            <button class="btn btn-primary btn-sm" type="button">+ New book</button>
+            <button class="icon-btn" type="button" title="Settings" aria-label="Settings">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="workspace-body" style="padding:14px 18px;">
+          <div class="btn-row" style="justify-content:space-between;">
+            <div class="btn-row">
+              <button class="btn btn-ghost btn-sm" type="button">← All books</button>
+              <strong style="font-size:16px; letter-spacing:-.015em;">Expedition Geschichte 1 Arbeitsheft Schüler</strong>
+              <span class="badge badge-done">Ready</span>
+            </div>
+            <div class="btn-row">
+              <span class="badge badge-warn">35 glare flags</span>
+              <button class="btn btn-sm" type="button" id="open-modal-top">Open Review Modal</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 2. ALL BUTTONS & STATES ================= -->
+    <section id="sec-buttons">
+      <div class="section-head">
+        <div>
+          <h2>2. Buttons, States, Chips &amp; Badges</h2>
+          <p>Exact <strong>Lore + TeacherPro</strong> button colors (<code>#38aee6</code>, hover <code>#4cbbf0</code>, ink <code>#06131c</code>) with Calm Studio press animation (<code>scale 0.98</code>, <code>110ms</code>).</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sub-grid-2">
+          <div class="sub-panel">
+            <div class="panel-label"><span>Live Interactive Variants</span><span>hover / click</span></div>
+            <div class="btn-row" style="margin-bottom:12px;">
+              <button class="btn btn-primary" type="button">Process book →</button>
+              <button class="btn" type="button">Save options</button>
+              <button class="btn btn-accent-soft" type="button">Reduce glare</button>
+              <button class="btn btn-ghost" type="button">Cancel</button>
+              <button class="btn btn-danger" type="button">Delete book</button>
+              <button class="btn btn-success" type="button">Approved</button>
+            </div>
+            <div class="panel-label"><span>Primary State Matrix</span><span>default · hover · press · focus · disabled</span></div>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" type="button">Default</button>
+              <button class="btn btn-primary btn-sm is-hover-demo" type="button">Hover</button>
+              <button class="btn btn-primary btn-sm is-press-demo" type="button">Pressed</button>
+              <button class="btn btn-primary btn-sm is-focus-demo" type="button">Focus</button>
+              <button class="btn btn-primary btn-sm" type="button" disabled>Disabled</button>
+            </div>
+          </div>
+          <div class="sub-panel">
+            <div class="panel-label"><span>Segmented Controls, Chips &amp; Shortcuts</span></div>
+            <div class="btn-row" style="margin-bottom:12px;">
+              <div class="seg-group">
+                <button class="seg-btn is-active" type="button">Inspect</button>
+                <button class="seg-btn" type="button">Adjust</button>
+                <button class="seg-btn" type="button">OCR</button>
+              </div>
+              <button class="btn btn-sm" type="button">↺ 90°</button>
+              <button class="btn btn-sm" type="button">180°</button>
+              <button class="btn btn-sm" type="button">↻ 90°</button>
+            </div>
+            <div class="btn-row" style="margin-bottom:12px;">
+              <button class="chip is-selected" type="button">All pages (50)</button>
+              <button class="chip is-warn" type="button">Flagged (35)</button>
+              <button class="chip" type="button">Approved (15)</button>
+            </div>
+            <div class="btn-row">
+              <span class="badge badge-done">Ready</span>
+              <span class="badge badge-running">Processing 28/50</span>
+              <span class="badge badge-warn">Check glare</span>
+              <span class="badge badge-bad">Failed</span>
+              <span class="badge badge-purple">PP-OCRv6</span>
+              <kbd class="kbd">R</kbd><kbd class="kbd">A</kbd><kbd class="kbd">F</kbd>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 3. SLIDERS, SWITCHES & FORM CONTROLS ================= -->
+    <section id="sec-forms">
+      <div class="section-head">
+        <div>
+          <h2>3. Sliders, Toggle Switches &amp; Form Inputs</h2>
+          <p>Drag the sliders and toggle switches — shows live filled-track ranges vs current bare inputs.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sub-grid-2">
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <label class="field">
+              <span>Lighting &amp; gutter whitening</span>
+              <div class="slider-row">
+                <input class="styled-range" id="s-light" type="range" min="25" max="100" step="5" value="75" style="--pct:66.7%">
+                <span class="pill-val" id="o-light">75%</span>
+              </div>
+              <span class="hint">Higher strengthens inner-spine whitening on open spreads.</span>
+            </label>
+            <label class="field">
+              <span>Glare de-veil strength preview</span>
+              <div class="slider-row">
+                <input class="styled-range" id="s-glare" type="range" min="0" max="100" step="5" value="60" style="--pct:60%">
+                <span class="pill-val" id="o-glare">60%</span>
+              </div>
+            </label>
+            <div class="sub-grid-2">
+              <label class="field">
+                <span>Page size</span>
+                <select><option>Auto (measured)</option><option>A4 (210 × 297 mm)</option><option>A5 (148 × 210 mm)</option><option>Custom…</option></select>
+              </label>
+              <label class="field">
+                <span>Resolution (DPI)</span>
+                <input type="number" value="300" min="150" max="600" step="50">
+              </label>
+            </div>
+            <label class="field">
+              <span>Source folder</span>
+              <div style="display:flex; gap:8px;">
+                <input type="text" value="/Users/pano/Downloads/Expedition Geschichte 1" readonly>
+                <button class="btn" type="button">Browse…</button>
+              </div>
+            </label>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <label class="switch-row">
+              <div><strong>Auto-crop to paper edges</strong><span>Tightens colored covers &amp; strips wood/desk margins</span></div>
+              <input class="switch-input" type="checkbox" checked><span class="switch"></span>
+            </label>
+            <label class="switch-row">
+              <div><strong>Reduce overhead glare</strong><span>Linear-light de-veiling on lamp sheen before leveling</span></div>
+              <input class="switch-input" type="checkbox" checked><span class="switch"></span>
+            </label>
+            <label class="switch-row">
+              <div><strong>Flatten curved page lines</strong><span>SyntheticDoc high-res unwarp with edge-clip guard</span></div>
+              <input class="switch-input" type="checkbox" checked><span class="switch"></span>
+            </label>
+            <label class="switch-row">
+              <div><strong>Crisp text contrast</strong><span>Guarded black-point pull for lifted gray camera ink</span></div>
+              <input class="switch-input" type="checkbox"><span class="switch"></span>
+            </label>
+            <div class="btn-row" style="margin-top:6px;">
+              <label class="check"><input type="checkbox" checked> Classic checkbox style</label>
+              <label class="check"><input type="checkbox"> Neutralize paper tint</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 4. NESTED MENUS, PROGRESS & TOASTS ================= -->
+    <section id="sec-menus">
+      <div class="section-head">
+        <div>
+          <h2>4. Nested Menus, Disclosures, Progress &amp; Toasts</h2>
+          <p>Click the menu button, hover <strong>Glare &amp; cleanup ▸</strong> to open the nested submenu, expand accordions, and trigger toasts.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sub-grid-3">
+          <div class="sub-panel">
+            <div class="panel-label"><span>Popover + Nested Submenu</span></div>
+            <div class="menu-host" id="demo-menu">
+              <button class="btn" type="button" id="demo-menu-btn">Page actions ▾</button>
+              <div class="popover" role="menu">
+                <button class="menu-item" type="button">Open in Review Modal</button>
+                <div class="submenu-wrap">
+                  <button class="menu-item" type="button"><span>Glare &amp; cleanup</span><span>▸</span></button>
+                  <div class="submenu">
+                    <button class="menu-item" type="button">Reduce glare on page</button>
+                    <button class="menu-item" type="button">Skip glare alteration</button>
+                    <div class="menu-divider"></div>
+                    <button class="menu-item" type="button">Force neural unwarp</button>
+                    <button class="menu-item" type="button">Re-level lighting</button>
+                  </div>
+                </div>
+                <div class="submenu-wrap">
+                  <button class="menu-item" type="button"><span>Rotate</span><span>▸</span></button>
+                  <div class="submenu">
+                    <button class="menu-item" type="button">90° Clockwise (R)</button>
+                    <button class="menu-item" type="button">90° Counter-clockwise</button>
+                    <button class="menu-item" type="button">180° Flip</button>
+                  </div>
+                </div>
+                <div class="menu-divider"></div>
+                <button class="menu-item" type="button">Re-run OCR (PP-OCRv6)</button>
+                <button class="menu-item is-danger" type="button">Exclude from PDF</button>
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:16px;">
+              <button class="btn btn-sm btn-success" type="button" data-toast="ok">Toast: OK</button>
+              <button class="btn btn-sm" type="button" data-toast="warn">Toast: Warn</button>
+              <button class="btn btn-sm btn-danger" type="button" data-toast="bad">Toast: Err</button>
+            </div>
+          </div>
+
+          <div class="sub-panel">
+            <div class="panel-label"><span>Nested Disclosures</span></div>
+            <details class="acc" open>
+              <summary>Image cleanup &amp; OCR engine</summary>
+              <div class="acc-body">
+                <div class="small muted">Single-level clean grouping replaces deeply stacked forms.</div>
+                <details class="acc">
+                  <summary>Advanced geometry overrides</summary>
+                  <div class="acc-body">
+                    <div class="small muted">Inner-spine trim: <code>2.0%</code> · Asymmetry guard: <code>0.76</code></div>
+                    <button class="btn btn-sm" type="button">Reset geometry</button>
+                  </div>
+                </details>
+              </div>
+            </details>
+          </div>
+
+          <div class="sub-panel">
+            <div class="panel-label"><span>Live Job Progress</span><span class="tabular" id="prog-pct">62%</span></div>
+            <div class="job-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span class="badge badge-running">Running</span>
+                <span class="small muted tabular">31 / 50 pages</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="prog-bar" style="width:62%"></div></div>
+              <div class="btn-row" style="margin-top:10px;">
+                <button class="btn btn-sm" type="button" id="prog-step">Simulate +12%</button>
+                <button class="btn btn-sm btn-ghost" type="button" id="prog-reset">Reset</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 5. MINI BOOK WORKSPACE & MODAL ================= -->
+    <section id="sec-workspace">
+      <div class="section-head">
+        <div>
+          <h2>5. Real Workbook Workspace &amp; Live Review Modal</h2>
+          <p>Click <strong>Reduce glare on flagged</strong> to watch glare sheen clear live across tiles, or click any tile to open the interactive <strong>Page Review Modal</strong>.</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-accent-soft" type="button" id="batch-glare-btn">Reduce glare on flagged (3)</button>
+          <button class="btn btn-sm btn-ghost" type="button" id="batch-reset-btn">Reset tiles</button>
+        </div>
+      </div>
+      <div class="mock-shell">
+        <div class="workspace-body">
+          <div class="output-hero">
+            <div>
+              <div class="micro" style="color:var(--good);">PDF Ready</div>
+              <strong style="font-size:15px;">Expedition Geschichte 1 Arbeitsheft Schüler.pdf</strong>
+              <div class="small muted tabular">50 pages · 300 DPI · 73.2 MB · Searchable (PP-OCRv6 deu)</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" type="button">Open PDF</button>
+              <button class="btn btn-sm" type="button">Reveal folder</button>
+              <button class="btn btn-sm" type="button">Reprocess</button>
+            </div>
+          </div>
+          <div class="page-grid" id="mini-grid">
+            <div class="tile" data-page="1" data-glare="0">
+              <div class="tile-thumb"><div class="mini-sheet cover">EXPEDITION<br>GESCHICHTE 1</div><span class="tile-no">01</span></div>
+              <div class="tile-meta"><span class="flag-chip ok">Cover cropped</span></div>
+            </div>
+            <div class="tile" data-page="5" data-glare="1">
+              <div class="tile-thumb"><div class="mini-sheet"><div class="mini-glare"></div><div class="mini-bar"></div><div class="mini-line"></div><div class="mini-line m"></div><div class="mini-line s"></div><div class="mini-line"></div><div class="mini-line m"></div></div><span class="tile-no">05</span></div>
+              <div class="tile-meta"><span class="flag-chip" data-chip>Check glare</span></div>
+            </div>
+            <div class="tile" data-page="20" data-glare="0">
+              <div class="tile-thumb"><div class="mini-sheet"><div class="mini-bar"></div><div class="mini-line"></div><div class="mini-line"></div><div class="mini-line s"></div><div class="mini-line m"></div></div><span class="tile-no">20</span></div>
+              <div class="tile-meta"><span class="flag-chip ok">Spine fixed</span></div>
+            </div>
+            <div class="tile" data-page="21" data-glare="1">
+              <div class="tile-thumb"><div class="mini-sheet"><div class="mini-glare"></div><div class="mini-bar"></div><div class="mini-line m"></div><div class="mini-line"></div><div class="mini-line s"></div><div class="mini-line m"></div></div><span class="tile-no">21</span></div>
+              <div class="tile-meta"><span class="flag-chip" data-chip>Check glare</span></div>
+            </div>
+            <div class="tile" data-page="29" data-glare="1">
+              <div class="tile-thumb"><div class="mini-sheet"><div class="mini-glare"></div><div class="mini-bar"></div><div class="mini-line"></div><div class="mini-line s"></div><div class="mini-line m"></div><div class="mini-line"></div></div><span class="tile-no">29</span></div>
+              <div class="tile-meta"><span class="flag-chip" data-chip>Check glare</span></div>
+            </div>
+            <div class="tile" data-page="50" data-glare="0">
+              <div class="tile-thumb"><div class="mini-sheet cover">BACK<br>COVER</div><span class="tile-no">50</span></div>
+              <div class="tile-meta"><span class="flag-chip ok">Cover cropped</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 6. TOKENS & MOTION ================= -->
+    <section id="sec-tokens">
+      <div class="section-head">
+        <div>
+          <h2>6. Live Color Tokens &amp; Calm Studio Motion</h2>
+          <p>Click any swatch to copy its hex value. Click <strong>Play easing</strong> to compare suite timing (<code>cubic-bezier(0.22, 1, 0.36, 1)</code>).</p>
+        </div>
+        <button class="btn btn-sm" type="button" id="play-motion">Play easing</button>
+      </div>
+      <div class="card" style="display:flex; flex-direction:column; gap:16px;">
+        <div class="swatch-grid" id="swatch-grid"></div>
+        <div class="motion-track" id="motion-track"><div class="motion-puck"></div></div>
+      </div>
+    </section>
+
+    <!-- ================= 7. COMPARISON MATRIX ================= -->
+    <section id="sec-matrix">
+      <div class="section-head">
+        <div>
+          <h2>7. Detailed Recommendation Matrix</h2>
+          <p>All four alternatives keep exact <strong>Lore + TeacherPro</strong> button colors (<code>#38aee6</code> / <code>#4cbbf0</code> / <code>#06131c</code>) so the whole suite feels like one product family.</p>
+        </div>
+      </div>
+      <div class="card" style="padding:0; overflow:auto;">
+        <table class="alt-table">
+          <thead>
+            <tr>
+              <th>Variant</th>
+              <th>Surface Palette</th>
+              <th>Best For</th>
+              <th>Signature Upgrade</th>
+              <th>Trade-off</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Current</strong> (Baseline)</td>
+              <td>Cool navy-slate<br><code>#0b0d12 / #14171f</code></td>
+              <td>Lore parity today</td>
+              <td>Already built &amp; familiar</td>
+              <td>Cool blue tint clashes slightly with TeacherPro charcoal; nested disclosures hide key tools.</td>
+            </tr>
+            <tr>
+              <td><strong>A · Charcoal Studio</strong> ★ Recommended</td>
+              <td>Pure neutral charcoal<br><code>#141414 / #1a1a1a / #212121</code></td>
+              <td>Daily use &amp; full suite parity with TeacherPro v4</td>
+              <td>Toggle switches, zero color cast when judging paper white/glare, flat 1-level inspector tabs</td>
+              <td>Slightly lighter black level than Obsidian Pro on OLED panels.</td>
+            </tr>
+            <tr>
+              <td><strong>B · Obsidian Pro</strong></td>
+              <td>Matte darkroom<br><code>#0c0d0f / #121417</code></td>
+              <td>Power users reviewing 200+ page scans fast</td>
+              <td>Compact 28px controls, hairline translucent borders, crisp uppercase telemetry labels</td>
+              <td>Denser layout — less forgiving for occasional casual users.</td>
+            </tr>
+            <tr>
+              <td><strong>C · Warm Graphite</strong></td>
+              <td>Warm neutral stone<br><code>#171614 / #1f1e1b</code></td>
+              <td>Long proofing sessions on white textbook scans</td>
+              <td>Lower eye strain against bright paper, rounded 12px cards, calmer breathing room</td>
+              <td>Subtly warmer than Lore/TeacherPro neutral grey.</td>
+            </tr>
+            <tr>
+              <td><strong>D · Daylight Studio</strong></td>
+              <td>Soft cool paper-light<br><code>#eef2f7 / #ffffff</code></td>
+              <td>Bright classrooms / TeacherPro light-mode users</td>
+              <td>Matches TeacherPro <code>data-tp-theme="light"</code>, crisp elevation shadows</td>
+              <td>Makes glare spots slightly harder to judge visually than dark surround.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= INTERACTIVE REVIEW MODAL ================= -->
+  <dialog class="review-dialog" id="review-modal">
+    <div class="modal-head">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <strong id="m-title" style="font-size:15px;">Page 05 · page_0003.JPG</strong>
+        <span class="badge badge-warn" id="m-badge">Check glare</span>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-sm" type="button">← Prev</button>
+        <button class="btn btn-sm" type="button">Next →</button>
+        <button class="icon-btn" type="button" id="close-modal" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="modal-stage">
+        <div class="btn-row" style="justify-content:space-between;">
+          <div class="btn-row">
+            <select style="width:auto; height:28px;"><option>Processed</option><option>Rectified (pre-edit)</option><option>Camera original</option></select>
+            <button class="btn btn-sm" type="button" id="m-compare">Hold to compare</button>
+          </div>
+          <div class="slider-row" style="width:170px;">
+            <input class="styled-range" id="m-zoom" type="range" min="100" max="200" step="10" value="100" style="--pct:0%">
+            <span class="pill-val" id="m-zoom-val">100%</span>
+          </div>
+        </div>
+        <div class="modal-canvas">
+          <div class="modal-page" id="m-page">
+            <div class="sheen"></div>
+            <div style="font-size:10px; font-weight:700; letter-spacing:.08em; color:#6b6862;">DIE „EXPEDITION“ BEGINNT</div>
+            <div style="font-size:18px; font-weight:700; line-height:1.15;">Was aus Quellen sprudelt …</div>
+            <div style="height:6px; border-radius:2px; background:#3f3d39; width:88%;"></div>
+            <div style="height:5px; border-radius:2px; background:#8c887f; width:94%;"></div>
+            <div style="height:5px; border-radius:2px; background:#8c887f; width:76%;"></div>
+            <div style="height:5px; border-radius:2px; background:#8c887f; width:89%;"></div>
+            <div style="margin-top:auto; border:1px solid #bbb6ad; border-radius:4px; height:120px; display:grid; place-items:center; color:#777; font-size:11px;">Source comparison table</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-inspector">
+        <div class="tab-bar" role="tablist">
+          <button class="seg-btn is-active" data-mtab="inspect" type="button">Inspect</button>
+          <button class="seg-btn" data-mtab="adjust" type="button">Adjust</button>
+          <button class="seg-btn" data-mtab="ocr" type="button">OCR</button>
+        </div>
+        <div data-mpane="inspect" style="display:flex; flex-direction:column; gap:10px;">
+          <p class="small muted" id="m-reason">Possible overhead glare detected. Click “Reduce glare on this page” below (or change Glare reduction in Adjust) to de-veil it.</p>
+          <button class="btn btn-accent-soft" type="button" id="m-glare-btn">Reduce glare on this page</button>
+          <div class="btn-row">
+            <button class="btn btn-primary" style="flex:1;" type="button" id="m-approve">Approve</button>
+            <button class="btn" style="flex:1;" type="button">Exclude</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" type="button">↺ 90°</button>
+            <button class="btn btn-sm" type="button">180°</button>
+            <button class="btn btn-sm" type="button">↻ 90°</button>
+          </div>
+        </div>
+        <div data-mpane="adjust" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+          <label class="field"><span>Overhead glare reduction</span>
+            <select id="m-glare-sel"><option value="inherit">Use book setting</option><option value="on">Reduce glare on this page</option><option value="off">Do not alter glare</option></select>
+          </label>
+          <label class="field"><span>Curl correction</span>
+            <select><option>Use book setting</option><option>Check &amp; correct if safe</option><option>Deep neural unwarp</option><option>Skip curl correction</option></select>
+          </label>
+          <label class="field"><span>Spread fold split (%)</span>
+            <div class="slider-row">
+              <input class="styled-range" type="range" min="30" max="70" value="50" style="--pct:50%">
+              <span class="pill-val">50%</span>
+            </div>
+          </label>
+          <button class="btn btn-primary btn-sm" type="button" id="m-apply-adjust">Save &amp; update page</button>
+        </div>
+        <div data-mpane="ocr" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="small muted">Engine: <strong>PP-OCRv6 (deu)</strong> · 95.8% confidence</div>
+          <pre style="margin:0; padding:10px; border-radius:6px; background:var(--bg-well); border:1px solid var(--border); font:12px/1.5 var(--font-sans); white-space:pre-wrap; color:var(--text-2);">Was aus Quellen sprudelt …
+Natürlich weißt du, was eine Quelle ist. Vielleicht hast du sogar schon einmal aus einer Quelle frisches Wasser geschöpft.</pre>
+          <button class="btn btn-accent-soft btn-sm" type="button">Re-run OCR on this page</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+<script>
+  const VARIANTS = {
+    current: {
+      kicker: 'Baseline · Current App',
+      title: 'Textbook Scanner v1.4.6 (Cool Slate-Navy)',
+      desc: 'Exact current colors, 32px controls, InterVariable font, and nested disclosures. Solid foundation, slightly blue-tinted next to TeacherPro’s pure charcoal and buries glare/cleanup tools inside collapsed accordions.',
+      surfaces: '#0b0d12 / #14171f',
+      density: '32px · 20px pad',
+      parity: 'Lore exact · TP drifted'
+    },
+    charcoal: {
+      kicker: 'Recommended ★ · Best Suite Parity',
+      title: 'A · Refined Charcoal Studio (TeacherPro v4)',
+      desc: 'Pure neutral charcoal ramp with zero blue cast — ideal for accurately judging scanned paper white, ink density, and overhead glare. Pairs sleek toggle switches and crisp hairline elevation with the exact Lore/TeacherPro #38aee6 primary buttons.',
+      surfaces: '#141414 / #1a1a1a / #212121',
+      density: '32px · 18px pad',
+      parity: 'TeacherPro v4 exact'
+    },
+    obsidian: {
+      kicker: 'Alternative B · High-Density Power Tool',
+      title: 'B · Obsidian Precision Pro (Darkroom)',
+      desc: 'Matte darkroom surface inspired by Capture One & Linear: ultra-thin translucent borders, subtle top-edge light bevels, 28px compact controls, and uppercase telemetry labels so you can triage 200-page textbooks without scrolling.',
+      surfaces: '#0c0d0f / #121417 / #171a1e',
+      density: '28px · 14px pad',
+      parity: 'Exact button colors'
+    },
+    graphite: {
+      kicker: 'Alternative C · Calm Proofing',
+      title: 'C · Warm Graphite Desk (Paper-Friendly)',
+      desc: 'Slightly warmer stone-graphite ground that softens the contrast jump against bright white textbook scans during hour-long review sessions. Generous 34px controls, rounded 12px cards, and soft ambient depth.',
+      surfaces: '#171614 / #1f1e1b / #262521',
+      density: '34px · 22px pad',
+      parity: 'Exact button colors'
+    },
+    daylight: {
+      kicker: 'Alternative D · Bright Office / Classroom',
+      title: 'D · Daylight Studio (TeacherPro Light)',
+      desc: 'Clean light-mode sibling matching TeacherPro’s data-tp-theme="light" palette with soft layered shadows, high-contrast status pills, and exact #38aee6 / #06131c primary buttons for daylight environments.',
+      surfaces: '#eef2f7 / #ffffff / #f8fafd',
+      density: '32px · 20px pad',
+      parity: 'TP Light exact'
+    }
+  };
+
+  const SWATCH_VARS = [
+    ['--bg', 'Canvas'],
+    ['--surface', 'Surface'],
+    ['--surface-2', 'Surface 2'],
+    ['--surface-3', 'Control'],
+    ['--border-strong', 'Border'],
+    ['--text', 'Text'],
+    ['--muted', 'Muted'],
+    ['--accent', 'Accent (Locked)'],
+    ['--accent-hover', 'Accent Hover'],
+    ['--on-accent', 'Button Ink'],
+    ['--good', 'Ready / Good'],
+    ['--warn', 'Review / Warn'],
+    ['--bad', 'Error / Danger']
+  ];
+
+  function renderSwatches() {
+    const cs = getComputedStyle(document.documentElement);
+    const grid = document.getElementById('swatch-grid');
+    grid.innerHTML = '';
+    SWATCH_VARS.forEach(([v, name]) => {
+      const val = cs.getPropertyValue(v).trim();
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch';
+      btn.innerHTML = `<div class="swatch-color" style="background:${val}"></div><div class="swatch-info"><strong>${name}</strong><span>${val}</span></div>`;
+      btn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(val);
+        pushToast(`Copied ${val} (${name})`, 'ok');
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function applyVariant(key) {
+    document.documentElement.dataset.variant = key;
+    document.querySelectorAll('[data-set-variant]').forEach(b => b.classList.toggle('is-active', b.dataset.setVariant === key));
+    const info = VARIANTS[key];
+    document.getElementById('v-kicker').textContent = info.kicker;
+    document.getElementById('v-title').textContent = info.title;
+    document.getElementById('v-desc').textContent = info.desc;
+    document.getElementById('v-surfaces').textContent = info.surfaces;
+    document.getElementById('v-density').textContent = info.density;
+    document.getElementById('v-parity').textContent = info.parity;
+    requestAnimationFrame(renderSwatches);
+  }
+
+  document.querySelectorAll('[data-set-variant]').forEach(btn => {
+    btn.addEventListener('click', () => applyVariant(btn.dataset.setVariant));
+  });
+
+  // Live slider fill percentage
+  function bindRange(el, outEl, suffix = '%') {
+    const sync = () => {
+      const min = Number(el.min || 0), max = Number(el.max || 100), val = Number(el.value);
+      el.style.setProperty('--pct', `${((val - min) / (max - min)) * 100}%`);
+      if (outEl) outEl.textContent = `${val}${suffix}`;
+    };
+    el.addEventListener('input', sync);
+    sync();
+  }
+  bindRange(document.getElementById('s-light'), document.getElementById('o-light'));
+  bindRange(document.getElementById('s-glare'), document.getElementById('o-glare'));
+  document.querySelectorAll('input[type="range"].styled-range').forEach(r => {
+    if (r.id === 's-light' || r.id === 's-glare' || r.id === 'm-zoom') return;
+    bindRange(r, r.parentElement.querySelector('.pill-val'));
+  });
+
+  // Interactive segmented tabs in button panel
+  document.querySelectorAll('.seg-group .seg-btn, .topbar-pill .pillar-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      btn.parentElement.querySelectorAll('.is-active').forEach(x => x.classList.remove('is-active'));
+      btn.classList.add('is-active');
+    });
+  });
+
+  // Popover + nested menu
+  const demoMenu = document.getElementById('demo-menu');
+  document.getElementById('demo-menu-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    demoMenu.classList.toggle('is-open');
+  });
+  document.addEventListener('click', (e) => {
+    if (!demoMenu.contains(e.target)) demoMenu.classList.remove('is-open');
+  });
+
+  // Toasts
+  function pushToast(text, kind = 'ok') {
+    const stack = document.getElementById('toast-stack');
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.innerHTML = `<span>${text}</span><button class="icon-btn" type="button" style="width:22px;height:22px;">✕</button>`;
+    el.querySelector('button').onclick = () => el.remove();
+    stack.appendChild(el);
+    setTimeout(() => el.remove(), 3200);
+  }
+  document.querySelectorAll('[data-toast]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.toast;
+      const msgs = {
+        ok: 'Glare reduced cleanly on 35 pages — PDF rebuilt.',
+        warn: 'Page 29 has mild specular highlight; review recommended.',
+        bad: 'Could not reach source folder — check permissions.'
+      };
+      pushToast(msgs[k], k);
+    });
+  });
+
+  // Progress bar simulation
+  let pct = 62;
+  document.getElementById('prog-step').addEventListener('click', () => {
+    pct = Math.min(100, pct + 12);
+    document.getElementById('prog-bar').style.width = `${pct}%`;
+    document.getElementById('prog-pct').textContent = `${pct}%`;
+  });
+  document.getElementById('prog-reset').addEventListener('click', () => {
+    pct = 18;
+    document.getElementById('prog-bar').style.width = `${pct}%`;
+    document.getElementById('prog-pct').textContent = `${pct}%`;
+  });
+
+  // Motion demo
+  document.getElementById('play-motion').addEventListener('click', () => {
+    document.getElementById('motion-track').classList.toggle('is-go');
+  });
+
+  // Batch glare fix on mini tiles
+  const batchBtn = document.getElementById('batch-glare-btn');
+  function updateBatchCount() {
+    const left = document.querySelectorAll('#mini-grid .tile[data-glare="1"]:not(.is-fixed)').length;
+    batchBtn.textContent = left ? `Reduce glare on flagged (${left})` : 'All glare flags treated';
+    batchBtn.disabled = left === 0;
+  }
+  batchBtn.addEventListener('click', () => {
+    document.querySelectorAll('#mini-grid .tile[data-glare="1"]').forEach(t => {
+      t.classList.add('is-fixed');
+      const chip = t.querySelector('[data-chip]');
+      if (chip) { chip.textContent = 'Glare reduced'; chip.className = 'flag-chip glare-done'; }
+    });
+    updateBatchCount();
+    pushToast('De-veiled overhead glare on all flagged pages.', 'ok');
+  });
+  document.getElementById('batch-reset-btn').addEventListener('click', () => {
+    document.querySelectorAll('#mini-grid .tile[data-glare="1"]').forEach(t => {
+      t.classList.remove('is-fixed');
+      const chip = t.querySelector('[data-chip]');
+      if (chip) { chip.textContent = 'Check glare'; chip.className = 'flag-chip'; }
+    });
+    updateBatchCount();
+  });
+
+  // Interactive Review Modal
+  const modal = document.getElementById('review-modal');
+  const mPage = document.getElementById('m-page');
+  const mBadge = document.getElementById('m-badge');
+  const mReason = document.getElementById('m-reason');
+  const mGlareBtn = document.getElementById('m-glare-btn');
+  let activeTile = null;
+
+  function openModal(tile) {
+    activeTile = tile;
+    const num = tile?.dataset.page || '05';
+    const hasGlare = tile?.dataset.glare === '1';
+    const isFixed = tile?.classList.contains('is-fixed');
+    document.getElementById('m-title').textContent = `Page ${String(num).padStart(2, '0')} · Expedition Geschichte 1`;
+    mPage.classList.toggle('deveiled', !hasGlare || isFixed);
+    if (!hasGlare) {
+      mBadge.className = 'badge badge-done'; mBadge.textContent = 'Clean';
+      mReason.textContent = 'No warnings detected. Edges, spine cut, and lighting look clean.';
+      mGlareBtn.classList.add('hidden');
+    } else if (isFixed) {
+      mBadge.className = 'badge badge-running'; mBadge.textContent = 'Glare reduced';
+      mReason.textContent = 'Overhead glare detected and de-veiled. Hold “Compare” to inspect before/after.';
+      mGlareBtn.classList.add('hidden');
+    } else {
+      mBadge.className = 'badge badge-warn'; mBadge.textContent = 'Check glare';
+      mReason.textContent = 'Possible overhead glare detected. Click “Reduce glare on this page” below (or change Glare reduction in Adjust) to de-veil it.';
+      mGlareBtn.classList.remove('hidden');
+    }
+    modal.showModal();
+  }
+  document.querySelectorAll('#mini-grid .tile').forEach(t => t.addEventListener('click', () => openModal(t)));
+  document.getElementById('open-modal-top').addEventListener('click', () => openModal(document.querySelector('#mini-grid .tile[data-page="5"]')));
+  document.getElementById('close-modal').addEventListener('click', () => modal.close());
+
+  mGlareBtn.addEventListener('click', () => {
+    mPage.classList.add('deveiled');
+    mBadge.className = 'badge badge-running'; mBadge.textContent = 'Glare reduced';
+    mReason.textContent = 'Overhead glare detected and de-veiled. Hold “Compare” to inspect before/after.';
+    mGlareBtn.classList.add('hidden');
+    document.getElementById('m-glare-sel').value = 'on';
+    if (activeTile) {
+      activeTile.classList.add('is-fixed');
+      const chip = activeTile.querySelector('[data-chip]');
+      if (chip) { chip.textContent = 'Glare reduced'; chip.className = 'flag-chip glare-done'; }
+      updateBatchCount();
+    }
+    pushToast('De-veiled overhead glare on this page.', 'ok');
+  });
+  document.getElementById('m-approve').addEventListener('click', () => {
+    mBadge.className = 'badge badge-done'; mBadge.textContent = 'Approved';
+    pushToast('Page approved.', 'ok');
+  });
+  document.getElementById('m-apply-adjust').addEventListener('click', () => {
+    const val = document.getElementById('m-glare-sel').value;
+    if (val === 'on') mGlareBtn.click();
+    else { mPage.classList.remove('deveiled'); pushToast(`Saved glare setting: ${val}.`, 'warn'); }
+  });
+
+  // Hold to compare inside modal
+  const cmpBtn = document.getElementById('m-compare');
+  let wasDeveiled = false;
+  cmpBtn.addEventListener('pointerdown', () => { wasDeveiled = mPage.classList.contains('deveiled'); mPage.classList.remove('deveiled'); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => cmpBtn.addEventListener(ev, () => { if (wasDeveiled) mPage.classList.add('deveiled'); }));
+
+  // Zoom slider inside modal
+  const mZoom = document.getElementById('m-zoom');
+  bindRange(mZoom, document.getElementById('m-zoom-val'));
+  mZoom.addEventListener('input', () => { mPage.style.transform = `scale(${mZoom.value / 100})`; });
+
+  // Modal tabs
+  document.querySelectorAll('[data-mtab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-mtab]').forEach(b => b.classList.toggle('is-active', b === btn));
+      document.querySelectorAll('[data-mpane]').forEach(p => p.classList.toggle('hidden', p.dataset.mpane !== btn.dataset.mtab));
+    });
+  });
+
+  renderSwatches();
+</script>
+</body>
+</html>

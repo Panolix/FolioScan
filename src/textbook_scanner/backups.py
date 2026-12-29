@@ -176,6 +176,12 @@ def _validate_backup_contract(project, pages, files, referenced) -> None:
             "neural",
         ):
             raise ValueError("Backup page curl setting is invalid")
+        if page.get("glare_override", "inherit") not in (
+            "inherit",
+            "on",
+            "off",
+        ):
+            raise ValueError("Backup page glare setting is invalid")
         if page.get("crop_override"):
             crop = json.loads(page["crop_override"])
             if (

@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suite Windows Showcase — TeacherPro · Lore · Textbook Scanner</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../src/textbook_scanner/static/fonts/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  /* =====================================================================
+     REFINED CHARCOAL STUDIO — SINGLE SOURCE OF TRUTH (TeacherPro v4)
+     Identical across TeacherPro, Lore (theme.rs), and Textbook Scanner (style.css)
+     ===================================================================== */
+  :root {
+    color-scheme: dark;
+    --bg: #141414;
+    --bg-well: #101010;
+    --surface: #1a1a1a;
+    --surface-2: #212121;
+    --surface-3: #262626;
+    --hover: #2c2c2c;
+    --active: #343434;
+    --b-1: #282828;
+    --b-2: #353535;
+    --b-3: #474747;
+    --t-1: #f5f5f5;
+    --t-2: #d4d4d4;
+    --t-3: #a6a6a6;
+    --t-4: #949494;
+
+    --accent: #38aee6;
+    --accent-hover: #56beee;
+    --accent-soft: rgba(56, 174, 230, .15);
+    --on-accent: #06131c;
+
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, .13);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, .13);
+    --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, .13);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, .13);
+
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --t-press: 110ms var(--ease);
+    --t-fast: 140ms var(--ease);
+    --t-med: 200ms var(--ease);
+    --t-panel: 240ms var(--ease);
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--b-2) transparent; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: var(--b-2); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--b-3); }
+
+  html { font-size: 14px; }
+  body {
+    margin: 0;
+    background: #0a0a0a;
+    color: var(--t-1);
+    font: 400 13.5px/1.45 var(--font-sans);
+    font-optical-sizing: auto;
+    font-feature-settings: "cv02", "cv03", "cv04";
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  code {
+    font-family: var(--font-mono); font-size: 11.5px;
+    background: var(--surface-3); border: 1px solid var(--b-1);
+    padding: 1px 5px; border-radius: 4px; color: var(--t-2);
+  }
+  .hidden { display: none !important; }
+
+  /* ---------- Sticky Top Control Bar ---------- */
+  .ctrl-bar {
+    position: sticky; top: 0; z-index: 80;
+    background: rgba(20, 20, 20, .92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--b-1);
+    padding: 10px 22px;
+  }
+  .ctrl-inner {
+    max-width: 1580px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap;
+  }
+  .ctrl-title { display: flex; align-items: center; gap: 10px; }
+  .ctrl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .seg {
+    display: inline-flex; padding: 3px; gap: 2px;
+    border-radius: 8px; background: var(--bg-well); border: 1px solid var(--b-1);
+    flex-wrap: wrap;
+  }
+  .seg button {
+    appearance: none; height: 28px; padding: 0 11px; border: 1px solid transparent;
+    border-radius: 6px; background: transparent; color: var(--t-3);
+    font: 500 12.5px/1 var(--font-sans); cursor: pointer;
+    transition: background-color var(--t-med), color var(--t-med), border-color var(--t-med), transform var(--t-press);
+  }
+  .seg button:hover:not(.is-active) { color: var(--t-1); background: var(--surface-2); }
+  .seg button:active { transform: scale(0.98); }
+  .seg button.is-active { background: var(--surface-3); color: var(--accent); border-color: var(--b-2); box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+
+  /* ---------- Shared Suite Primitives ---------- */
+  .btn {
+    appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 30px; padding: 0 12px; border-radius: 6px;
+    border: 1px solid var(--b-2); background: var(--surface-3); color: var(--t-1);
+    font: 500 12.5px/1 var(--font-sans); white-space: nowrap; cursor: pointer;
+    transition: background-color var(--t-med), border-color var(--t-med), color var(--t-med), transform var(--t-press);
+  }
+  .btn:hover:not(:disabled) { background: var(--hover); border-color: var(--b-3); }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn-sm { height: 26px; padding: 0 9px; font-size: 12px; }
+  .btn-primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: transparent; color: var(--on-accent); }
+  .btn-accent-soft { background: rgba(56, 174, 230, .12); border-color: rgba(56, 174, 230, .48); color: var(--accent-hover); }
+  .btn-accent-soft:hover:not(:disabled) { background: rgba(56, 174, 230, .20); border-color: var(--accent); color: var(--t-1); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--t-3); }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface-3); color: var(--t-1); }
+  .btn-danger { background: var(--bad-soft); border-color: rgba(248,113,113,.38); color: var(--bad); }
+  .btn-danger:hover:not(:disabled) { background: rgba(248,113,113,.22); border-color: var(--bad); }
+
+  .s-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 21px; padding: 0 8px; border-radius: 999px;
+    font: 550 11.5px/1 var(--font-sans); white-space: nowrap;
+    border: 1px solid color-mix(in srgb, var(--c) 34%, transparent);
+    background: color-mix(in srgb, var(--c) 12%, transparent);
+    color: var(--c);
+  }
+  .s-pill::before { content: ""; width: 5.5px; height: 5.5px; border-radius: 50%; background: currentColor; }
+  .s-pill.pulse::before { animation: pulse-dot 1.4s ease-in-out infinite; }
+  .m-tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 20px; padding: 0 7px; border-radius: 5px;
+    font: 500 11.5px/1 var(--font-sans); white-space: nowrap;
+    border: 1px solid var(--b-2); background: var(--surface-3); color: var(--t-2);
+  }
+  .c-good { --c: #34d399; } .c-warn { --c: #fbbf24; } .c-bad { --c: #f87171; } .c-accent { --c: #38aee6; } .c-purple { --c: #a78bfa; }
+
+  input[type="range"].rng {
+    -webkit-appearance: none; appearance: none; height: 5px; border-radius: 999px; width: 100%;
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--pct, 75%), var(--surface-3) var(--pct, 75%), var(--surface-3) 100%);
+    cursor: pointer; outline: none;
+  }
+  input[type="range"].rng::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--t-1); border: 2px solid var(--accent);
+    box-shadow: 0 1px 4px rgba(0,0,0,.5); transition: transform var(--t-press), box-shadow var(--t-med);
+  }
+  input[type="range"].rng:hover::-webkit-slider-thumb { transform: scale(1.14); box-shadow: 0 0 0 5px var(--accent-soft); }
+
+  .sw-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12.5px; color: var(--t-2); }
+  .sw-label input { position: absolute; opacity: 0; pointer-events: none; }
+  .sw-track {
+    position: relative; width: 32px; height: 18px; border-radius: 999px;
+    background: var(--surface-3); border: 1px solid var(--b-2);
+    transition: background-color var(--t-med), border-color var(--t-med);
+  }
+  .sw-track::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--t-3);
+    transition: transform 200ms var(--ease), background-color var(--t-med);
+  }
+  .sw-label input:checked + .sw-track { background: var(--accent); border-color: var(--accent); }
+  .sw-label input:checked + .sw-track::after { transform: translateX(14px); background: var(--on-accent); }
+
+  /* ---------- MAIN CANVAS ---------- */
+  .page { max-width: 1580px; margin: 0 auto; padding: 22px 22px 72px; display: flex; flex-direction: column; gap: 24px; }
+  .windows-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+  .windows-grid.is-single { grid-template-columns: 1fr; }
+  .windows-grid.is-single .app-window { min-height: 600px; }
+
+  /* Realistic macOS App Window Frame */
+  .app-window {
+    background: var(--bg);
+    border: 1px solid #303030;
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    min-height: 560px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .62), inset 0 1px 0 rgba(255, 255, 255, .04);
+    transition: border-color var(--t-med), transform var(--t-med);
+  }
+  .app-window:hover { border-color: #404040; }
+
+  .win-caption {
+    height: 30px; padding: 0 12px;
+    background: #161616; border-bottom: 1px solid var(--b-1);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12px; color: var(--t-3);
+  }
+  .traffic { display: inline-flex; gap: 6px; }
+  .traffic span { width: 10px; height: 10px; border-radius: 50%; }
+  .t-r { background: #ff5f57; } .t-y { background: #febc2e; } .t-g { background: #28c840; }
+
+  .app-topbar {
+    height: 46px; padding: 0 12px;
+    background: var(--surface); border-bottom: 1px solid var(--b-1);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .pill-nav {
+    display: inline-flex; padding: 2px; gap: 2px;
+    border-radius: 6px; background: var(--bg-well); border: 1px solid var(--b-1);
+  }
+  .pill-nav button {
+    appearance: none; border: none; background: transparent; color: var(--t-3);
+    height: 24px; padding: 0 9px; border-radius: 4px;
+    font: 500 12px/1 var(--font-sans); cursor: pointer;
+    transition: background-color var(--t-med), color var(--t-med);
+  }
+  .pill-nav button.is-active { background: var(--surface-3); color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .pill-nav button:hover:not(.is-active) { color: var(--t-1); }
+
+  .app-statusbar {
+    height: 26px; padding: 0 12px;
+    background: var(--surface); border-top: 1px solid var(--b-1);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11.5px; color: var(--t-4); font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- 1. TEACHERPRO WINDOW INTERNALS ---------- */
+  .tp-body { flex: 1; display: grid; grid-template-columns: 50px 152px minmax(0, 1fr); min-height: 0; }
+  .tp-rail {
+    background: var(--surface); border-right: 1px solid var(--b-1);
+    padding: 8px 6px; display: flex; flex-direction: column; gap: 6px; align-items: center;
+  }
+  .tp-rail-btn {
+    width: 36px; height: 36px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--t-3); display: grid; place-items: center; cursor: pointer;
+    transition: background-color var(--t-med), color var(--t-med), transform var(--t-press);
+  }
+  .tp-rail-btn:hover { background: var(--hover); color: var(--t-1); }
+  .tp-rail-btn.is-active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,174,230,.32); }
+  .tp-tree {
+    background: var(--surface); border-right: 1px solid var(--b-1);
+    padding: 10px 8px; display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+  }
+  .tp-row {
+    position: relative; padding: 5px 8px 5px 10px; border-radius: 6px;
+    font-size: 12px; color: var(--t-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: background-color var(--t-fast), color var(--t-fast);
+  }
+  .tp-row:hover { background: var(--surface-3); color: var(--t-1); }
+  .tp-row.is-active { background: var(--accent-soft); color: var(--t-1); font-weight: 500; }
+  .tp-row.is-active::before {
+    content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 2.5px; border-radius: 2px; background: var(--accent);
+  }
+  .tp-canvas {
+    background: var(--bg); padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px; overflow: auto;
+  }
+  .tp-paper {
+    width: 100%; max-width: 390px; aspect-ratio: 297 / 210;
+    background: #fdfcf9; color: #1a1a1a; border-radius: 4px; padding: 14px 16px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.48);
+    display: flex; flex-direction: column; gap: 8px; font-size: 11px;
+  }
+  .tp-paper-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #e2dfd8; padding-bottom: 6px; }
+  .tp-tbl { width: 100%; border-collapse: collapse; font-size: 10px; flex: 1; }
+  .tp-tbl th, .tp-tbl td { border: 1px solid #dedad2; padding: 4px 5px; text-align: left; vertical-align: top; }
+  .tp-tbl th { background: #f3f1ec; font-weight: 600; color: #4a4a4a; }
+
+  /* ---------- 2. LORE WINDOW INTERNALS ---------- */
+  .lore-body { flex: 1; display: grid; grid-template-columns: 165px minmax(0, 1fr); min-height: 0; }
+  .lore-side {
+    background: var(--surface); border-right: 1px solid var(--b-1);
+    padding: 10px 8px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .lore-book {
+    padding: 7px 8px; border-radius: 6px; border: 1px solid transparent;
+    background: transparent; cursor: pointer; display: flex; gap: 8px; align-items: center;
+    transition: background-color var(--t-fast), border-color var(--t-fast);
+  }
+  .lore-book:hover { background: var(--surface-2); }
+  .lore-book.is-active { background: var(--surface-2); border-color: var(--b-2); }
+  .lore-cover {
+    width: 24px; height: 32px; border-radius: 3px; flex: none;
+    background: linear-gradient(155deg, #e63946, #a4161a);
+    display: grid; place-items: center; color: #fff; font: 700 8px/1 var(--font-sans);
+  }
+  .lore-cover.alt { background: linear-gradient(155deg, #3b82f6, #1e3a8a); }
+  .lore-main { background: var(--bg); padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+  .lore-search {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--bg-well); border: 1px solid var(--b-2); border-radius: 6px;
+    padding: 0 10px; height: 32px; color: var(--t-3); font-size: 12.5px;
+  }
+  .lore-search input { flex: 1; background: transparent; border: none; color: var(--t-1); font: inherit; outline: none; }
+  .lore-hit {
+    background: var(--surface); border: 1px solid var(--b-1); border-radius: 8px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    transition: border-color var(--t-med);
+  }
+  .lore-hit:hover { border-color: var(--b-3); }
+  .lore-hit mark { background: var(--accent-soft); color: var(--accent-hover); padding: 0 3px; border-radius: 3px; }
+
+  /* ---------- 3. TEXTBOOK SCANNER WINDOW INTERNALS ---------- */
+  .tb-body { flex: 1; background: var(--bg); padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+  .tb-hero {
+    padding: 10px 12px; border-radius: 8px;
+    border: 1px solid rgba(52, 211, 153, .30);
+    background: linear-gradient(135deg, rgba(52, 211, 153, .08), var(--surface-2));
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .tb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tb-tile {
+    background: var(--surface); border: 1px solid var(--b-1); border-radius: 7px; padding: 6px;
+    cursor: pointer; display: flex; flex-direction: column; gap: 5px;
+    transition: border-color var(--t-med), transform var(--t-med);
+  }
+  .tb-tile:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .tb-paper {
+    aspect-ratio: 3 / 4; border-radius: 3px; background: #f2f1ed; position: relative;
+    padding: 7px 6px; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+  }
+  .tb-paper.cover { background: linear-gradient(155deg, #e63946, #b91c1c); color: #fff; align-items: center; justify-content: center; text-align: center; font: 700 8.5px/1.15 var(--font-sans); }
+  .tb-line { height: 2.5px; background: #bdb9b1; border-radius: 1px; }
+  .tb-sheen {
+    position: absolute; top: -6px; right: -8px; width: 70%; height: 55%;
+    background: radial-gradient(circle, rgba(255,255,255,.94), rgba(255,255,255,.35) 45%, transparent 72%);
+    transition: opacity 280ms var(--ease);
+  }
+  .tb-tile.fixed .tb-sheen { opacity: .05; }
+  .tb-num {
+    position: absolute; left: 4px; bottom: 4px; background: rgba(0,0,0,.78); color: #fff;
+    padding: 1px 4px; border-radius: 3px; font: 600 9.5px/1.2 var(--font-sans); font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- CONGRUENCY STRIP ---------- */
+  .congruency {
+    background: var(--surface); border: 1px solid var(--b-1); border-top-color: #303030;
+    border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .cong-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .cong-box { background: var(--surface-2); border: 1px solid var(--b-1); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .cong-label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--t-4); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+  .swatch-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .sw-chip { border: 1px solid var(--b-1); border-radius: 6px; overflow: hidden; background: var(--bg-well); }
+  .sw-color { height: 24px; }
+  .sw-meta { padding: 4px 6px; font: 500 10.5px/1.25 var(--font-mono); color: var(--t-3); }
+  .sw-meta strong { display: block; color: var(--t-1); font-family: var(--font-sans); font-size: 11px; }
+
+  @keyframes pulse-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.82); } }
+  @media (max-width: 1280px) { .windows-grid { grid-template-columns: 1fr; } .cong-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 720px) { .cong-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+  <header class="ctrl-bar">
+    <div class="ctrl-inner">
+      <div class="ctrl-title">
+        <span class="ctrl-dot"></span>
+        <div>
+          <strong style="font-size:14px;">3-App Suite Windows Showcase</strong>
+          <span style="color:var(--t-3); font-size:12.5px;"> · Refined Charcoal Studio (TeacherPro UNTOUCHED)</span>
+        </div>
+      </div>
+      <div class="seg" role="tablist" aria-label="View layout">
+        <button class="is-active" data-view="all" type="button">All 3 Side-by-Side</button>
+        <button data-view="tp" type="button">TeacherPro</button>
+        <button data-view="lore" type="button">Lore</button>
+        <button data-view="tb" type="button">Textbook Scanner</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <!-- ==================== ALL 3 REALISTIC APP WINDOWS ==================== -->
+    <section class="windows-grid" id="windows-grid">
+
+      <!-- 1. TEACHERPRO (SOURCE OF TRUTH — UNTOUCHED) -->
+      <article class="app-window" data-win="tp">
+        <div class="win-caption">
+          <div class="traffic"><span class="t-r"></span><span class="t-y"></span><span class="t-g"></span></div>
+          <span>TeacherPro · Source of Truth</span>
+          <span class="s-pill c-good" style="height:18px; font-size:10.5px;">Untouched</span>
+        </div>
+        <div class="app-topbar">
+          <div class="row" style="gap:6px;">
+            <strong style="font-size:13px;">TeacherPro</strong>
+            <span class="m-tag"><span style="width:7px;height:7px;border-radius:50%;background:#34d399;display:inline-block;"></span>Geschichte 5</span>
+          </div>
+          <div class="row" style="gap:6px;">
+            <button class="btn btn-sm" type="button">Share</button>
+            <button class="btn btn-primary btn-sm" type="button">Export PDF</button>
+          </div>
+        </div>
+        <div class="tp-body">
+          <aside class="tp-rail">
+            <button class="tp-rail-btn is-active" title="Lessons" type="button">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </button>
+            <button class="tp-rail-btn" title="Mindmaps" type="button">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M6.8 7.3 9.7 10M17.2 7.3 14.3 10M14.3 14l2.9 2.7"/></svg>
+            </button>
+            <button class="tp-rail-btn" title="Calendar" type="button">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            </button>
+            <button class="tp-rail-btn" title="AI Assistant" type="button">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8L4 8.8h6.1z"/></svg>
+            </button>
+          </aside>
+          <aside class="tp-tree">
+            <div style="font-size:10.5px;font-weight:600;color:var(--t-4);text-transform:uppercase;letter-spacing:.06em;padding:0 6px 4px;">Units</div>
+            <div class="tp-row is-active">Quellen verstehen</div>
+            <div class="tp-row">Altsteinzeit</div>
+            <div class="tp-row">Jungsteinzeit</div>
+            <div class="tp-row">Ägypten &amp; Nil</div>
+            <div class="tp-row">Griechische Antike</div>
+            <div style="margin-top:auto; padding-top:8px; border-top:1px solid var(--b-1); display:flex; flex-direction:column; gap:5px;">
+              <span class="s-pill c-good">RAG Ready</span>
+              <span class="s-pill c-warn">1 draft</span>
+            </div>
+          </aside>
+          <div class="tp-canvas">
+            <div class="tp-paper">
+              <div class="tp-paper-head">
+                <div>
+                  <strong style="font-size:12px;">Was aus Quellen sprudelt</strong>
+                  <div style="color:#666; font-size:9.5px;">Klasse 5 · Doppelstunde · 90 min</div>
+                </div>
+                <span style="background:#e6f6fd;color:#0e74a4;border:1px solid #bae6fd;border-radius:999px;padding:1px 7px;font-weight:600;font-size:9px;">Geschichte</span>
+              </div>
+              <table class="tp-tbl">
+                <thead><tr><th>Phase</th><th>Inhalt / Sozialform</th><th>Zeit</th></tr></thead>
+                <tbody>
+                  <tr><td>Einstieg</td><td>Quellensorten sortieren (UG)</td><td>15'</td></tr>
+                  <tr><td>Erarb. I</td><td>Arbeitsheft S. 3 · EA</td><td>25'</td></tr>
+                  <tr><td>Sicherung</td><td>Vergleich an der Tafel</td><td>15'</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="app-statusbar">
+          <span>Saved · A4 Landscape</span>
+          <span>Lore Bridge: Connected</span>
+        </div>
+      </article>
+
+      <!-- 2. LORE (UPDATED theme.rs -> CHARCOAL STUDIO) -->
+      <article class="app-window" data-win="lore">
+        <div class="win-caption">
+          <div class="traffic"><span class="t-r"></span><span class="t-y"></span><span class="t-g"></span></div>
+          <span>Lore · egui Desktop App</span>
+          <span class="s-pill c-accent" style="height:18px; font-size:10.5px;">Synced</span>
+        </div>
+        <div class="app-topbar">
+          <strong style="font-size:13px;">Lore</strong>
+          <div class="pill-nav">
+            <button class="is-active" type="button">Library</button>
+            <button type="button">Search</button>
+            <button type="button">Models</button>
+          </div>
+          <button class="btn btn-primary btn-sm" type="button">+ Import</button>
+        </div>
+        <div class="lore-body">
+          <aside class="lore-side">
+            <div style="font-size:10.5px;font-weight:600;color:var(--t-4);text-transform:uppercase;letter-spacing:.06em;padding:0 4px;">Books</div>
+            <div class="lore-book is-active">
+              <div class="lore-cover">EG 1</div>
+              <div style="min-width:0;">
+                <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Expedition 1</div>
+                <div style="font-size:11px;color:var(--t-4);" class="tabular">50 p. · deu</div>
+              </div>
+            </div>
+            <div class="lore-book">
+              <div class="lore-cover alt">EuV</div>
+              <div style="min-width:0;">
+                <div style="font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Entdecken 9–10</div>
+                <div style="font-size:11px;color:var(--t-4);" class="tabular">260 p. · deu</div>
+              </div>
+            </div>
+            <div style="margin-top:auto; padding-top:8px; border-top:1px solid var(--b-1); display:flex; flex-direction:column; gap:6px;">
+              <div style="font-size:11px;color:var(--t-3);display:flex;justify-content:space-between;"><span>Hybrid weight</span><span class="tabular" id="lore-w-out">65%</span></div>
+              <input class="rng" type="range" id="lore-w" min="0" max="100" value="65" style="--pct:65%">
+            </div>
+          </aside>
+          <div class="lore-main">
+            <div class="lore-search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="text" value="Gegenständliche Quellen Altsteinzeit" aria-label="Search Lore">
+              <span class="m-tag" style="font-family:var(--font-mono);font-size:10.5px;">⌘K</span>
+            </div>
+            <div class="row">
+              <span class="s-pill c-good">Indexed</span>
+              <span class="s-pill c-accent pulse">Embedding</span>
+              <span class="m-tag" style="color:var(--purple);border-color:rgba(167,139,250,.35);background:var(--purple-soft);">bge-m3</span>
+              <span class="m-tag tabular">24.3k chunks</span>
+            </div>
+            <div class="lore-hit">
+              <div class="row" style="justify-content:space-between;">
+                <strong style="font-size:12.5px;">p. 03 · Was aus Quellen sprudelt …</strong>
+                <span class="m-tag tabular">score 0.91</span>
+              </div>
+              <p style="margin:0;font-size:12px;color:var(--t-2);">Unterscheide <mark>gegenständliche Quellen</mark>, Bildquellen, Schriftquellen und mündliche Überlieferungen anhand der Beispiele.</p>
+            </div>
+            <div class="lore-hit">
+              <div class="row" style="justify-content:space-between;">
+                <strong style="font-size:12.5px;">p. 20 · <mark>Altsteinzeit</mark> oder Jungsteinzeit?</strong>
+                <span class="m-tag tabular">score 0.87</span>
+              </div>
+              <p style="margin:0;font-size:12px;color:var(--t-2);">Vergleiche Nahrungsbeschaffung, Unterkunft, Kleidung und Werkzeuge zwischen Alt- und Jungsteinzeit.</p>
+            </div>
+            <div class="row" style="margin-top:auto;">
+              <button class="btn btn-sm" type="button">Copy citation</button>
+              <button class="btn btn-accent-soft btn-sm" type="button">Send to TeacherPro</button>
+            </div>
+          </div>
+        </div>
+        <div class="app-statusbar">
+          <span>theme.rs · #141414 / #1a1a1a / #212121</span>
+          <span>InterVariable · 6px scroll</span>
+        </div>
+      </article>
+
+      <!-- 3. TEXTBOOK SCANNER (UPDATED style.css -> CHARCOAL STUDIO) -->
+      <article class="app-window" data-win="tb">
+        <div class="win-caption">
+          <div class="traffic"><span class="t-r"></span><span class="t-y"></span><span class="t-g"></span></div>
+          <span>Textbook Scanner · Web / Desktop</span>
+          <span class="s-pill c-accent" style="height:18px; font-size:10.5px;">Synced</span>
+        </div>
+        <div class="app-topbar">
+          <strong style="font-size:13px;">Scanner</strong>
+          <div class="pill-nav">
+            <button class="is-active" type="button">Books</button>
+            <button type="button">Camera</button>
+          </div>
+          <button class="btn btn-primary btn-sm" type="button">+ New book</button>
+        </div>
+        <div class="tb-body">
+          <div class="tb-hero">
+            <div>
+              <div style="font-size:10.5px;font-weight:700;color:var(--good);letter-spacing:.05em;text-transform:uppercase;">PDF Ready</div>
+              <strong style="font-size:12.5px;">Expedition Geschichte 1.pdf</strong>
+              <div style="font-size:11px;color:var(--t-3);" class="tabular">50 p. · 300 DPI · 73.2 MB</div>
+            </div>
+            <button class="btn btn-primary btn-sm" type="button">Open PDF</button>
+          </div>
+          <div class="row" style="justify-content:space-between;">
+            <div class="row">
+              <span class="s-pill c-good">All (50)</span>
+              <span class="s-pill c-warn" id="tb-flag-pill">Glare (3)</span>
+            </div>
+            <button class="btn btn-accent-soft btn-sm" type="button" id="tb-fix-all">Reduce glare</button>
+          </div>
+          <div class="tb-grid" id="tb-grid">
+            <div class="tb-tile">
+              <div class="tb-paper cover">EXPEDITION<br>GESCHICHTE 1<span class="tb-num">01</span></div>
+              <span class="s-pill c-good" style="height:18px;font-size:10px;padding:0 6px;">Cover OK</span>
+            </div>
+            <div class="tb-tile" data-tb-glare="1">
+              <div class="tb-paper"><div class="tb-sheen"></div><div class="tb-line" style="width:74%;height:4px;background:#444;"></div><div class="tb-line"></div><div class="tb-line" style="width:82%"></div><div class="tb-line" style="width:65%"></div><span class="tb-num">05</span></div>
+              <span class="s-pill c-warn" data-tb-status style="height:18px;font-size:10px;padding:0 6px;">Check glare</span>
+            </div>
+            <div class="tb-tile">
+              <div class="tb-paper"><div class="tb-line" style="width:68%;height:4px;background:#444;"></div><div class="tb-line"></div><div class="tb-line" style="width:76%"></div><div class="tb-line" style="width:88%"></div><span class="tb-num">20</span></div>
+              <span class="s-pill c-good" style="height:18px;font-size:10px;padding:0 6px;">Spine OK</span>
+            </div>
+            <div class="tb-tile" data-tb-glare="1">
+              <div class="tb-paper"><div class="tb-sheen"></div><div class="tb-line" style="width:78%;height:4px;background:#444;"></div><div class="tb-line" style="width:88%"></div><div class="tb-line"></div><div class="tb-line" style="width:60%"></div><span class="tb-num">21</span></div>
+              <span class="s-pill c-warn" data-tb-status style="height:18px;font-size:10px;padding:0 6px;">Check glare</span>
+            </div>
+            <div class="tb-tile" data-tb-glare="1">
+              <div class="tb-paper"><div class="tb-sheen"></div><div class="tb-line" style="width:70%;height:4px;background:#444;"></div><div class="tb-line"></div><div class="tb-line" style="width:90%"></div><div class="tb-line" style="width:66%"></div><span class="tb-num">29</span></div>
+              <span class="s-pill c-warn" data-tb-status style="height:18px;font-size:10px;padding:0 6px;">Check glare</span>
+            </div>
+            <div class="tb-tile">
+              <div class="tb-paper cover">BACK<br>COVER<span class="tb-num">50</span></div>
+              <span class="s-pill c-good" style="height:18px;font-size:10px;padding:0 6px;">Cover OK</span>
+            </div>
+          </div>
+          <div style="margin-top:auto; padding-top:8px; border-top:1px solid var(--b-1); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+            <label class="sw-label"><input type="checkbox" checked><span class="sw-track"></span>Reduce glare</label>
+            <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:130px;">
+              <input class="rng" type="range" id="tb-light" min="25" max="100" value="75" style="--pct:66.7%">
+              <span class="m-tag tabular" id="tb-light-out">75%</span>
+            </div>
+          </div>
+        </div>
+        <div class="app-statusbar">
+          <span>style.css · #141414 / #1a1a1a / #212121</span>
+          <span>Click glare tiles to clear</span>
+        </div>
+      </article>
+
+    </section>
+
+    <!-- ==================== SHARED CONGRUENCY STRIP ==================== -->
+    <section class="congruency">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
+        <h2 style="margin:0;font-size:15px;">Unified Suite Congruency Check (Identical Across All 3 Apps)</h2>
+        <span style="color:var(--t-3);font-size:12.5px;">TeacherPro untouched · Lore <code>theme.rs</code> synced · Textbook Scanner <code>style.css</code> synced</span>
+      </div>
+      <div class="cong-grid">
+        <div class="cong-box">
+          <div class="cong-label">Buttons (Silk Press 110ms)</div>
+          <div class="row">
+            <button class="btn btn-primary" type="button">Primary</button>
+            <button class="btn" type="button">Secondary</button>
+            <button class="btn btn-accent-soft" type="button">Soft</button>
+            <button class="btn btn-danger" type="button">Danger</button>
+          </div>
+        </div>
+        <div class="cong-box">
+          <div class="cong-label">Status Pills &amp; Metadata Tags</div>
+          <div class="row">
+            <span class="s-pill c-good">Ready</span>
+            <span class="s-pill c-warn">Review</span>
+            <span class="s-pill c-accent pulse">Active</span>
+            <span class="s-pill c-bad">Error</span>
+            <span class="m-tag">300 DPI</span>
+            <span class="m-tag" style="color:var(--purple);border-color:rgba(167,139,250,.35);background:var(--purple-soft);">AI</span>
+          </div>
+        </div>
+        <div class="cong-box">
+          <div class="cong-label">Sliders &amp; Switches</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input class="rng" type="range" id="shared-rng" min="0" max="100" value="75" style="--pct:75%">
+            <span class="m-tag tabular" id="shared-rng-out">75%</span>
+          </div>
+          <div class="row">
+            <label class="sw-label"><input type="checkbox" checked><span class="sw-track"></span>Auto-crop</label>
+            <label class="sw-label"><input type="checkbox"><span class="sw-track"></span>Contrast</label>
+          </div>
+        </div>
+        <div class="cong-box">
+          <div class="cong-label">Typography &amp; Motion</div>
+          <div style="font-size:13px;color:var(--t-1);">InterVariable · <code>cv02/03/04</code></div>
+          <div style="font-size:12px;color:var(--t-3);">Curve: <code>bezier(0.22, 1, 0.36, 1)</code><br>Press: <code>110ms</code> · Hover: <code>200ms</code> · Scroll: <code>6px</code></div>
+        </div>
+      </div>
+      <div class="swatch-strip">
+        <div class="sw-chip"><div class="sw-color" style="background:#101010"></div><div class="sw-meta"><strong>Well</strong>#101010</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#141414"></div><div class="sw-meta"><strong>Canvas</strong>#141414</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#1a1a1a"></div><div class="sw-meta"><strong>Chrome</strong>#1a1a1a</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#212121"></div><div class="sw-meta"><strong>Surface 2</strong>#212121</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#262626"></div><div class="sw-meta"><strong>Button</strong>#262626</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#2c2c2c"></div><div class="sw-meta"><strong>Hover</strong>#2c2c2c</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#353535"></div><div class="sw-meta"><strong>Border</strong>#353535</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#38aee6"></div><div class="sw-meta"><strong>Accent</strong>#38aee6</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#56beee"></div><div class="sw-meta"><strong>Hover</strong>#56beee</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#06131c"></div><div class="sw-meta"><strong>Btn Ink</strong>#06131c</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#34d399"></div><div class="sw-meta"><strong>Good</strong>#34d399</div></div>
+        <div class="sw-chip"><div class="sw-color" style="background:#fbbf24"></div><div class="sw-meta"><strong>Warn</strong>#fbbf24</div></div>
+      </div>
+    </section>
+
+  </main>
+
+<script>
+  // View switcher (All 3 side-by-side or single-app focus)
+  const grid = document.getElementById('windows-grid');
+  document.querySelectorAll('[data-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const v = btn.dataset.view;
+      document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('is-active', b === btn));
+      grid.classList.toggle('is-single', v !== 'all');
+      document.querySelectorAll('[data-win]').forEach(w => {
+        w.classList.toggle('hidden', v !== 'all' && w.dataset.win !== v);
+      });
+    });
+  });
+
+  // Live range slider track fills
+  function bindRange(id, outId) {
+    const el = document.getElementById(id), out = document.getElementById(outId);
+    if (!el) return;
+    const sync = () => {
+      const pct = ((Number(el.value) - Number(el.min || 0)) / (Number(el.max || 100) - Number(el.min || 0))) * 100;
+      el.style.setProperty('--pct', `${pct}%`);
+      if (out) out.textContent = `${el.value}%`;
+    };
+    el.addEventListener('input', sync); sync();
+  }
+  bindRange('lore-w', 'lore-w-out');
+  bindRange('tb-light', 'tb-light-out');
+  bindRange('shared-rng', 'shared-rng-out');
+
+  // Interactive pill-nav / rail tabs inside windows
+  document.querySelectorAll('.pill-nav button').forEach(b => {
+    b.addEventListener('click', () => {
+      b.parentElement.querySelectorAll('button').forEach(x => x.classList.remove('is-active'));
+      b.classList.add('is-active');
+    });
+  });
+  document.querySelectorAll('.tp-rail-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.tp-rail-btn').forEach(x => x.classList.remove('is-active'));
+      b.classList.add('is-active');
+    });
+  });
+  document.querySelectorAll('.tp-row').forEach(r => {
+    r.addEventListener('click', () => {
+      document.querySelectorAll('.tp-row').forEach(x => x.classList.remove('is-active'));
+      r.classList.add('is-active');
+    });
+  });
+
+  // Live glare clearing inside Textbook Scanner window
+  function syncGlareCount() {
+    const left = document.querySelectorAll('#tb-grid .tb-tile[data-tb-glare="1"]:not(.fixed)').length;
+    const pill = document.getElementById('tb-flag-pill');
+    const btn = document.getElementById('tb-fix-all');
+    if (left === 0) {
+      pill.className = 's-pill c-good'; pill.textContent = 'Clean';
+      btn.textContent = 'Glare fixed'; btn.disabled = true;
+    } else {
+      pill.className = 's-pill c-warn'; pill.textContent = `Glare (${left})`;
+      btn.textContent = 'Reduce glare'; btn.disabled = false;
+    }
+  }
+  document.querySelectorAll('#tb-grid .tb-tile[data-tb-glare="1"]').forEach(tile => {
+    tile.addEventListener('click', () => {
+      tile.classList.toggle('fixed');
+      const st = tile.querySelector('[data-tb-status]');
+      if (tile.classList.contains('fixed')) {
+        st.className = 's-pill c-accent'; st.textContent = 'De-veiled';
+      } else {
+        st.className = 's-pill c-warn'; st.textContent = 'Check glare';
+      }
+      syncGlareCount();
+    });
+  });
+  document.getElementById('tb-fix-all').addEventListener('click', () => {
+    document.querySelectorAll('#tb-grid .tb-tile[data-tb-glare="1"]').forEach(tile => {
+      tile.classList.add('fixed');
+      const st = tile.querySelector('[data-tb-status]');
+      st.className = 's-pill c-accent'; st.textContent = 'De-veiled';
+    });
+    syncGlareCount();
+  });
+</script>
+</body>
+</html>

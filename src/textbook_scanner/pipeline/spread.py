@@ -902,41 +902,116 @@ def _refine_cover_quad_edges(
     bl_x = float(np.polyval(left_line, bot_y))
     tr_x = float(np.polyval(right_line, top_y))
     br_x = float(np.polyval(right_line, bot_y))
-    # Also tighten top/bottom gently if desk strip is visible there.
+    # Also tighten top/bottom gently if desk strip is visible there, fitting
+    # tilted lines across column bands so slightly rotated covers don't keep a
+    # triangular corner wedge of wood.
     ix0 = max(0, min(sw - 1, int(min(tl_x, bl_x))))
     ix1 = max(ix0 + 1, min(sw, int(max(tr_x, br_x))))
-    top_strip = lab[: max(6, int(sh * 0.03)), ix0:ix1]
-    bot_strip = lab[sh - max(6, int(sh * 0.03)) :, ix0:ix1]
+    top_strip = lab[: max(4, int(sh * 0.012)), ix0:ix1]
+    bot_strip = lab[sh - max(4, int(sh * 0.012)) :, ix0:ix1]
     if top_strip.size and bot_strip.size:
         gy = np.abs(cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3))
-        mid_x0 = max(0, int(ix0 + (ix1 - ix0) * 0.1))
-        mid_x1 = min(sw, int(ix1 - (ix1 - ix0) * 0.1))
+        mid_x0 = max(0, int(ix0 + (ix1 - ix0) * 0.08))
+        mid_x1 = min(sw, int(ix1 - (ix1 - ix0) * 0.08))
+        band_w = max(12, (mid_x1 - mid_x0) // 14)
+
+        def _fit_horiz(ya: int, yb: int) -> np.ndarray | None:
+            if yb - ya < 6 or mid_x1 - mid_x0 <= sw * 0.18:
+                return None
+            pts = []
+            for bx in range(mid_x0, mid_x1 - band_w + 1, band_w):
+                prof = gy[ya:yb, bx : bx + band_w].mean(axis=1)
+                peak_i = int(np.argmax(prof))
+                peak_v = float(prof[peak_i])
+                if peak_v >= max(8.0, float(np.median(prof)) * 1.8):
+                    pts.append((float(bx + band_w * 0.5), float(ya + peak_i)))
+            if len(pts) < 5:
+                return None
+            arr = np.asarray(pts, dtype=np.float32)
+            coeffs = np.polyfit(arr[:, 0], arr[:, 1], 1)
+            res = np.abs(arr[:, 1] - np.polyval(coeffs, arr[:, 0]))
+            med = float(np.median(res))
+            keep = res <= max(3.0, med * 2.5)
+            if int(keep.sum()) < 4:
+                return None
+            fitted = np.polyfit(arr[keep, 0], arr[keep, 1], 1)
+            if abs(float(fitted[0])) > 0.08:
+                return None
+            return fitted
+
+        def _intersect_xy(v_line: np.ndarray, h_line: np.ndarray) -> tuple[float, float] | None:
+            # x = va * y + vb, y = ha * x + hb
+            va, vb = float(v_line[0]), float(v_line[1])
+            ha, hb = float(h_line[0]), float(h_line[1])
+            denom = 1.0 - va * ha
+            if abs(denom) < 1e-4:
+                return None
+            x = (va * hb + vb) / denom
+            y = ha * x + hb
+            return x, y
+
+        top_line = None
+        bot_line = None
         if mid_x1 - mid_x0 > sw * 0.18:
             gy_top_band = gy[: int(sh * 0.10), mid_x0:mid_x1].mean(axis=1)
             gy_bot_band = gy[int(sh * 0.90) :, mid_x0:mid_x1].mean(axis=1)
-            if float(gy_top_band.max()) >= 16.0 and float(
-                np.linalg.norm(
-                    np.median(top_strip.reshape(-1, 3), axis=0)[1:] - bg_l[1:]
+            if (
+                float(gy_top_band.max()) >= 14.0
+                and float(
+                    np.linalg.norm(
+                        np.median(top_strip.reshape(-1, 3), axis=0)[1:] - bg_l[1:]
+                    )
                 )
-            ) < 14.0:
-                top_y = float(np.argmax(gy_top_band))
-                tl_x = float(np.polyval(left_line, top_y))
-                tr_x = float(np.polyval(right_line, top_y))
-            if float(gy_bot_band.max()) >= 16.0 and float(
-                np.linalg.norm(
-                    np.median(bot_strip.reshape(-1, 3), axis=0)[1:] - bg_l[1:]
+                < 14.0
+            ):
+                top_line = _fit_horiz(0, max(8, int(sh * 0.10)))
+                if top_line is None and float(gy_top_band.max()) >= 16.0:
+                    top_y = float(np.argmax(gy_top_band))
+                    tl_x = float(np.polyval(left_line, top_y))
+                    tr_x = float(np.polyval(right_line, top_y))
+            if (
+                float(gy_bot_band.max()) >= 14.0
+                and float(
+                    np.linalg.norm(
+                        np.median(bot_strip.reshape(-1, 3), axis=0)[1:] - bg_l[1:]
+                    )
                 )
-            ) < 14.0:
-                bot_y = float(int(sh * 0.90) + int(np.argmax(gy_bot_band)))
-                bl_x = float(np.polyval(left_line, bot_y))
-                br_x = float(np.polyval(right_line, bot_y))
+                < 14.0
+            ):
+                bot_line = _fit_horiz(int(sh * 0.90), sh)
+                if bot_line is None and float(gy_bot_band.max()) >= 16.0:
+                    bot_y = float(int(sh * 0.90) + int(np.argmax(gy_bot_band)))
+                    bl_x = float(np.polyval(left_line, bot_y))
+                    br_x = float(np.polyval(right_line, bot_y))
+
+        tl_y = top_y
+        tr_y = top_y
+        bl_y = bot_y
+        br_y = bot_y
+        if top_line is not None:
+            p_tl = _intersect_xy(left_line, top_line)
+            p_tr = _intersect_xy(right_line, top_line)
+            if p_tl is not None and p_tr is not None:
+                tl_x, tl_y = p_tl
+                tr_x, tr_y = p_tr
+        if bot_line is not None:
+            p_bl = _intersect_xy(left_line, bot_line)
+            p_br = _intersect_xy(right_line, bot_line)
+            if p_bl is not None and p_br is not None:
+                bl_x, bl_y = p_bl
+                br_x, br_y = p_br
+    else:
+        tl_y = top_y
+        tr_y = top_y
+        bl_y = bot_y
+        br_y = bot_y
 
     refined = np.array(
-        [[tl_x, top_y], [tr_x, top_y], [br_x, bot_y], [bl_x, bot_y]],
+        [[tl_x, tl_y], [tr_x, tr_y], [br_x, br_y], [bl_x, bl_y]],
         dtype=np.float32,
     )
     rw = 0.5 * (float(tr_x - tl_x) + float(br_x - bl_x))
-    rh = max(1.0, bot_y - top_y)
+    rh = max(1.0, 0.5 * (float(bl_y - tl_y) + float(br_y - tr_y)))
     if not (0.50 <= rw / rh <= 0.98 and rw >= sw * 0.24):
         return quad
     if not _quad_angles_ok(refined):

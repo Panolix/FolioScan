@@ -974,7 +974,10 @@ def _preprocess_one_page(
                 flags.append("glare_detected")
                 logs.append(f"Page {page_no}: overhead glare detected")
         contrast_gate = image if enhance_enabled else None
-        if project["level_lighting"] and "flatfield" not in flags:
+        is_cover = "book_cover" in flags or (
+            bool(project["split_spreads"]) and side == "single"
+        )
+        if project["level_lighting"] and "flatfield" not in flags and not is_cover:
             image = level_page_lighting(image, side=side, strength=light_strength)
             flags.append("leveled_lighting")
             logs.append(
@@ -997,7 +1000,7 @@ def _preprocess_one_page(
         before_dewarp_image = None
         geometry_flags = "page_rectified" in flags or "page_warped" in flags
         syntheticdoc_done = False
-        if use_curl and geometry_flags:
+        if use_curl and geometry_flags and not is_cover:
             try:
                 # SyntheticDoc is the primary dewarp engine (round-1 and round-2
                 # comparison winner). It runs on the pre-tone raster so lighting
@@ -1093,7 +1096,7 @@ def _preprocess_one_page(
                 logs.append(
                     f"Page {page_no}: SyntheticDoc dewarp unavailable ({exc}); using guarded fallback"
                 )
-        if use_curl and geometry_flags and not syntheticdoc_done:
+        if use_curl and geometry_flags and not syntheticdoc_done and not is_cover:
             try:
                 # Fallback: run curl correction before downsampling so remapping samples full camera detail.
                 correction = smart_dewarp_page(

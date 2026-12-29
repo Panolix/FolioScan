@@ -981,6 +981,7 @@ def _generate_one_image(
                     geometry["crop"] = [0, 0, width, height]
                     single_flags.append("low_edge_confidence")
                 logs.append(f"{path.name}: single page or cover detected; kept unsplit")
+                single_flags.append("book_cover")
                 quality = measure_page_quality(
                     bgr,
                     project["page_size"],
@@ -996,11 +997,6 @@ def _generate_one_image(
                     single_flags.append("low_dpi")
                     logs.append(
                         f"{path.name}: low effective DPI ({quality['effective_dpi']:.0f} DPI)"
-                    )
-                if quality["blurry"]:
-                    single_flags.append("blurry")
-                    logs.append(
-                        f"{path.name}: image looks blurry (sharpness {quality['sharpness']:.0f})"
                     )
                 filename = f"{file_stem}_0.jpg"
                 destination = source_out / filename

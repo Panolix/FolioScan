@@ -35,7 +35,7 @@ SLANet-plus table structure model (Apache-2.0): https://huggingface.co/opticsWol
 MediaPipe palm/handpose models via OpenCV Zoo (Apache-2.0): https://github.com/opencv/opencv_zoo
 DocQuadNet-256 EntropIA / MakeACopy (Apache-2.0): https://huggingface.co/agusnieto77/docquadnet-256-entropia
 Tesseract language data (Apache-2.0): https://github.com/tesseract-ocr/tessdata_best
-fuji-tether Camera-tab engine (CC BY-NC-SA 4.0, same author): bundled wheel `packaging/tether/fuji_tether-1.1.8-py3-none-any.whl`
+fuji-tether Camera-tab engine (CC BY-NC-SA 4.0, same author): bundled wheel `packaging/tether/fuji_tether-1.1.9-py3-none-any.whl`
 cv2-enumerate-cameras (MIT): https://github.com/opencv/cv2-enumerate-cameras
 
 The LGPL-3.0 and GPL-3.0 license texts are included at docs/licenses/.

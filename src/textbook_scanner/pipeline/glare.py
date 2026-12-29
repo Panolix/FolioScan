@@ -319,22 +319,27 @@ def detect_glare_plan(image: np.ndarray) -> dict[str, object] | None:
         )
         veiled_global = text_cell & (v_global > 0.13) & (white > WHITE_MIN)
         clean_text = text_cell & (r <= GLOBAL_CLEAN_R)
+        white_med = float(np.median(white[text_cell]))
+        r_p10 = float(np.percentile(r[text_cell], 10))
         global_ok = (
             int(clean_text.sum()) < 6
             and int(veiled_global.sum()) >= max(8, int(round(0.06 * gw * gh)))
-            and float(np.median(white[text_cell])) >= 0.62
+            and white_med >= 0.75
+            and r_p10 >= 0.12
             and float(np.median(r[text_cell])) >= 0.17
         )
         if not global_ok and int(text_cell.sum()) >= 24:
             alt_global_ok = (
                 float(clean_text.sum()) < 0.12 * float(text_cell.sum())
                 and int(veiled_global.sum()) >= max(12, int(0.25 * text_cell.sum()))
-                and float(np.median(white[text_cell])) >= 0.62
+                and white_med >= 0.75
+                and r_p10 >= 0.12
                 and float(np.median(r[text_cell])) >= 0.18
             ) or (
                 float(clean_text.sum()) < 0.22 * float(text_cell.sum())
                 and int(veiled_global.sum()) >= int(0.50 * text_cell.sum())
-                and float(np.median(white[text_cell])) >= 0.70
+                and white_med >= 0.75
+                and r_p10 >= 0.12
                 and float(np.median(r[text_cell])) >= 0.22
             )
         if global_ok:

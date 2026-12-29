@@ -195,6 +195,9 @@ def strip_pdf_artifacts(text: str) -> str:
     return "\n".join(cleaned_lines)
 
 
+_GERMAN_AM_PIPE = re.compile(r"(?<=\w)([ \t]+\|[ \t]+am[ \t]+[A-ZÄÖÜ])")
+
+
 def fix_ocr_pipe_pronoun(text: str) -> str:
     """Repair ``|`` misread for English pronoun ``I`` outside tables and IPA entries."""
     if not text or "|" not in text:
@@ -209,7 +212,17 @@ def fix_ocr_pipe_pronoun(text: str) -> str:
         ) or _IPA_ENTRY.search(line):
             lines.append(line)
         else:
-            lines.append(_OCR_PIPE_PRONOUN.sub("I", line))
+            # Preserve German separator pipes like "Text | am Montag".
+            if _GERMAN_AM_PIPE.search(line):
+                sentinel = "\x00PIPE\x00"
+                protected = _GERMAN_AM_PIPE.sub(
+                    lambda m: m.group(1).replace("|", sentinel, 1), line
+                )
+                lines.append(
+                    _OCR_PIPE_PRONOUN.sub("I", protected).replace(sentinel, "|")
+                )
+            else:
+                lines.append(_OCR_PIPE_PRONOUN.sub("I", line))
     return "\n".join(lines)
 
 

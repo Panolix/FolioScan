@@ -461,6 +461,192 @@ class ReadingOrderFixTests(unittest.TestCase):
         with patch.object(glare.cv2, "GaussianBlur", side_effect=AssertionError("should exit early")):
             self.assertIsNone(glare.detect_glare_plan(white))
 
+    def test_order_independent_visual_heading_dedup_keeps_short_titles(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from ocrmypdf.hocrtransform import BoundingBox, OcrClass, OcrElement
+
+        # doc_title is hoisted BEFORE the image block; "Long Figure Title" must
+        # be deduplicated, while short "Map" must be preserved.
+        dl_blocks = [
+            LayoutBlock("doc_title", 0.95, (120, 120, 420, 170), 0),
+            LayoutBlock("doc_title", 0.95, (120, 200, 220, 250), 1),
+            LayoutBlock("image", 0.99, (100, 100, 500, 400), 2),
+        ]
+        blocks = [b.bbox for b in dl_blocks]
+        bgr = np.full((600, 700, 3), 250, np.uint8)
+        responses = [
+            "Long Figure Title",
+            "Map",
+            "Long Figure Title Map legend text",
+        ]
+
+        def fake_region(pil_image, options, page_number, dpi):
+            txt = responses.pop(0)
+            line = OcrElement(
+                ocr_class=OcrClass.LINE,
+                bbox=BoundingBox(left=10.0, top=10.0, right=150.0, bottom=40.0),
+                text=txt,
+                confidence=0.95,
+            )
+            return (
+                OcrElement(
+                    ocr_class=OcrClass.PAGE,
+                    bbox=BoundingBox(left=0.0, top=0.0, right=200.0, bottom=100.0),
+                    dpi=dpi,
+                    page_number=page_number,
+                    children=[line],
+                ),
+                txt,
+            )
+
+        with (
+            patch.object(ocr_layout, "_read_page_image", return_value=(bgr, 300.0)),
+            patch.object(
+                ocr_layout,
+                "_detect_layout_plan",
+                return_value=(dl_blocks, blocks, [], 16.0),
+            ),
+            patch.object(
+                ocr_layout,
+                "_crop_region_image",
+                return_value=(np.full((100, 200, 3), 250, np.uint8), 0.0, 0.0),
+            ),
+        ):
+            _root, text = ocr_layout._generate_layout_ocr(
+                Path("unused.png"),
+                SimpleNamespace(languages=["deu"]),
+                0,
+                lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected")),
+                run_region=fake_region,
+            )
+        self.assertEqual(text, "Map\n\nLong Figure Title Map legend text")
+
+    def test_table_spanning_header_does_not_merge_columns(self):
+        tokens = [
+            (20, 20, 420, 40, "Wide spanning header"),
+            (20, 70, 90, 90, "1947"),
+            (180, 70, 250, 90, "335,3"),
+            (340, 70, 410, 90, "108,2"),
+            (20, 120, 90, 140, "1948"),
+            (180, 120, 250, 140, "122,7"),
+            (340, 120, 410, 140, "113,0"),
+        ]
+        rows = ocr_layout._table_rows_from_tokens(tokens)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[1], ["1947", "335,3", "108,2"])
+        self.assertEqual(rows[2], ["1948", "122,7", "113,0"])
+
+    def test_german_am_pipe_separator_preserved_and_table_md_dehyphenated(self):
+        from textbook_scanner.pipeline.ocr import _format_table_md
+        from textbook_scanner.qa import fix_ocr_pipe_pronoun
+
+        self.assertEqual(
+            fix_ocr_pipe_pronoun("Termin | am Montag um 8 Uhr"),
+            "Termin | am Montag um 8 Uhr",
+        )
+        self.assertEqual(
+            fix_ocr_pipe_pronoun("| am going home"),
+            "I am going home",
+        )
+        md = _format_table_md([["ﬁle", "Temp−\neratur"], ["oﬃce", "12"]])
+        self.assertIn("file", md)
+        self.assertIn("Temperatur", md)
+        self.assertIn("office", md)
+
+    def test_full_frame_scan_rejects_saturated_tan_desk(self):
+        # Portrait frame with saturated tan/beige background (S ~ 90) around a page.
+        scene = np.full((1600, 1200, 3), (120, 165, 200), np.uint8)
+        cv2.rectangle(scene, (120, 140), (1080, 1460), (248, 248, 248), -1)
+        self.assertFalse(_is_full_frame_page_scan(scene))
+
+    def test_tesseract_title_fallback_rescues_empty_rapidocr_title(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from ocrmypdf.hocrtransform import BoundingBox, OcrClass, OcrElement
+
+        dl_blocks = [
+            LayoutBlock("doc_title", 0.95, (40, 40, 400, 100), 0),
+            LayoutBlock("text", 0.95, (40, 140, 500, 300), 1),
+        ]
+        blocks = [b.bbox for b in dl_blocks]
+        bgr = np.full((400, 600, 3), 250, np.uint8)
+        calls = []
+
+        def fake_region(pil_image, options, page_number, dpi):
+            calls.append(len(calls))
+            if len(calls) == 1:
+                return (
+                    OcrElement(
+                        ocr_class=OcrClass.PAGE,
+                        bbox=BoundingBox(left=0.0, top=0.0, right=400.0, bottom=100.0),
+                        dpi=dpi,
+                        page_number=page_number,
+                        children=[],
+                    ),
+                    "",
+                )
+            line = OcrElement(
+                ocr_class=OcrClass.LINE,
+                bbox=BoundingBox(left=10.0, top=10.0, right=200.0, bottom=40.0),
+                text="Body prose",
+                confidence=0.98,
+            )
+            return (
+                OcrElement(
+                    ocr_class=OcrClass.PAGE,
+                    bbox=BoundingBox(left=0.0, top=0.0, right=460.0, bottom=160.0),
+                    dpi=dpi,
+                    page_number=page_number,
+                    children=[line],
+                ),
+                "Body prose",
+            )
+
+        fb_line = OcrElement(
+            ocr_class=OcrClass.LINE,
+            bbox=BoundingBox(left=10.0, top=10.0, right=220.0, bottom=50.0),
+            text="Blockbildung",
+            confidence=0.95,
+        )
+        fb_tree = OcrElement(
+            ocr_class=OcrClass.PAGE,
+            bbox=BoundingBox(left=0.0, top=0.0, right=400.0, bottom=100.0),
+            children=[fb_line],
+        )
+        with (
+            patch.object(ocr_layout, "_read_page_image", return_value=(bgr, 300.0)),
+            patch.object(
+                ocr_layout,
+                "_detect_layout_plan",
+                return_value=(dl_blocks, blocks, [], 16.0),
+            ),
+            patch.object(
+                ocr_layout,
+                "_crop_region_image",
+                return_value=(np.full((100, 400, 3), 250, np.uint8), 0.0, 0.0),
+            ),
+            patch.object(
+                ocr_layout,
+                "_tesseract_fallback_title",
+                return_value=(fb_tree, "Blockbildung"),
+            ) as fb_mock,
+        ):
+            root, text = ocr_layout._generate_layout_ocr(
+                Path("unused.png"),
+                SimpleNamespace(languages=["deu"]),
+                0,
+                lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected")),
+                run_region=fake_region,
+            )
+        fb_mock.assert_called_once()
+        self.assertEqual(text, "Blockbildung\n\nBody prose")
+        self.assertEqual(len(root.lines), 2)
+
 
 class HeadingAndBookmarkFixTests(unittest.TestCase):
     def test_heading_plausibility_rejects_ocr_gibberish_but_keeps_titles(self):

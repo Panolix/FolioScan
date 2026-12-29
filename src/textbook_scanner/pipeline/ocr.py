@@ -662,7 +662,8 @@ def _format_table_md(rows: list[list[str]]) -> str:
         return ""
 
     def _esc(cell: str) -> str:
-        return re.sub(r"\s+", " ", (cell or "").strip()).replace("|", r"\|")
+        cleaned = dehyphenate_text((cell or "").strip())
+        return re.sub(r"\s+", " ", cleaned).replace("|", r"\|")
 
     norm = [[_esc(r[c] if c < len(r) else "") for c in range(cols)] for r in rows]
     header = "| " + " | ".join(norm[0]) + " |"
@@ -767,8 +768,7 @@ def _build_structured_markdown(
             if fallback:
                 lines.append(fallback)
                 lines.append("")
-    markdown = "\n".join(lines).rstrip() + "\n"
-    return dehyphenate_text(markdown)
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def seal_report(report: dict) -> dict:
@@ -1112,7 +1112,10 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
             candidate = temporary / "validated.pdf"
             with candidate.open("wb") as stream:
                 writer.write(stream)
-            _, texts = _read_ocr_pdf(candidate, len(pages))
+            # Only replacements alter page content streams; bookmarks and page
+            # labels leave extracted text unchanged, so skip a full re-parse.
+            if replacements:
+                _, texts = _read_ocr_pdf(candidate, len(pages))
         if not any(text.strip() for text in texts):
             raise RuntimeError("OCR produced an empty text layer. Previous PDF kept")
         checks = [

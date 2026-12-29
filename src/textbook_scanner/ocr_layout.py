@@ -13,6 +13,7 @@ import copy
 import json
 import os
 import re
+import subprocess
 import tempfile
 import uuid
 from pathlib import Path
@@ -947,19 +948,29 @@ def _table_rows_from_tokens(
 
     if len(cell_rows) < 2:
         return []
-    # Cluster cell left/right edges into column anchors. Matching either edge
-    # keeps right-aligned ending cells in one column while left-aligned cells
-    # still anchor by their start.
+    # Cluster cell left/right edges into column anchors in two passes:
+    # ignore wide spanning header cells during anchor creation so they cannot
+    # drag one column's right anchor across a neighbouring column.
+    all_widths = sorted(max(1.0, cx1 - cx0) for row in cell_rows for cx0, cx1, _ in row)
+    med_cell_w = all_widths[len(all_widths) // 2]
+    table_left = min(cx0 for row in cell_rows for cx0, _, _ in row)
+    table_right = max(cx1 for row in cell_rows for _, cx1, _ in row)
+    table_w = max(1.0, table_right - table_left)
     anchors: list[dict] = []
     col_tol = max(18.0, med_h * 2.2)
     for row_cells in cell_rows:
         for cx0, cx1, _txt in row_cells:
+            cw = max(1.0, cx1 - cx0)
+            if len(row_cells) == 1 and cw > max(med_cell_w * 2.5, table_w * 0.45):
+                continue
             placed = None
             for anchor in anchors:
-                if (
-                    abs(cx0 - anchor["left"]) <= col_tol
-                    or abs(cx1 - anchor["right"]) <= col_tol
-                ):
+                left_match = abs(cx0 - anchor["left"]) <= col_tol
+                right_match = (
+                    abs(cx1 - anchor["right"]) <= col_tol
+                    and cx0 >= anchor["left"] - col_tol
+                )
+                if left_match or right_match:
                     placed = anchor
                     break
             if placed is None:
@@ -1399,6 +1410,70 @@ def _body_ocr_groups(
     return groups
 
 
+def _tesseract_fallback_title(
+    crop_pil: Image.Image, options, page_number: int, dpi: float
+) -> tuple[OcrElement, str] | None:
+    """Retry an empty RapidOCR display-title crop with Tesseract (e.g. cursive headings)."""
+    tess = settings.find_tesseract()
+    if tess is None:
+        return None
+    req_langs = list(getattr(options, "languages", None) or [])
+    available = set(settings.tesseract_languages())
+    langs = [lang for lang in req_langs if not available or lang in available]
+    if not langs:
+        if "deu" in available:
+            langs = ["deu"]
+        elif "eng" in available:
+            langs = ["eng"]
+        else:
+            return None
+    settings.ensure_tessdata()
+    try:
+        with tempfile.TemporaryDirectory(prefix="title-fb-") as td:
+            td_path = Path(td)
+            img_path = td_path / "title.png"
+            out_base = td_path / "out"
+            crop_pil.save(img_path, dpi=(dpi, dpi))
+            proc = subprocess.run(
+                [
+                    str(tess),
+                    str(img_path),
+                    str(out_base),
+                    "--psm",
+                    "6",
+                    "-l",
+                    "+".join(langs),
+                    "hocr",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=15,
+                env=settings.tesseract_env(),
+                check=False,
+            )
+            hocr_p = out_base.with_suffix(".hocr")
+            if proc.returncode != 0 or not hocr_p.is_file():
+                return None
+            tree = HocrParser(hocr_p).parse()
+            lines = list(tree.iter_by_class(OcrClass.LINE))
+            txt = (tree.get_text_recursive() or "").strip()
+            if sum(1 for c in txt if c.isalnum()) < 2:
+                return None
+            # Keep LINE-level children so RapidOCR pages remain consistent.
+            flat = OcrElement(
+                ocr_class=OcrClass.PAGE,
+                bbox=tree.bbox,
+                dpi=dpi,
+                page_number=page_number,
+                children=lines if lines else tree.children,
+            )
+            return flat, txt
+    except (OSError, subprocess.SubprocessError, Exception):  # noqa: BLE001
+        return None
+
+
 def _generate_layout_ocr(
     input_file: Path,
     options,
@@ -1451,6 +1526,9 @@ def _generate_layout_ocr(
         text_parts: list[str] = []
         structured_items: list[dict] = []
         visual_texts: list[tuple[tuple[int, int, int, int], str]] = []
+        title_records: list[
+            tuple[tuple[int, int, int, int], str, list[OcrElement], int | None, int | None]
+        ] = []
         body_blocks = (
             [
                 b
@@ -1651,6 +1729,16 @@ def _generate_layout_ocr(
             crop_pil = Image.fromarray(cv2.cvtColor(padded, cv2.COLOR_BGR2RGB))
             if run_region is not None:
                 region_tree, blk_txt = run_region(crop_pil, options, page_number, dpi)
+                if (
+                    dl_blk is not None
+                    and dl_blk.label in {"doc_title", "paragraph_title"}
+                    and not (blk_txt and blk_txt.strip())
+                ):
+                    fallback = _tesseract_fallback_title(
+                        crop_pil, options, page_number, dpi
+                    )
+                    if fallback is not None:
+                        region_tree, blk_txt = fallback
             else:
                 crop_img = td_path / f"blk_{idx}.png"
                 crop_pil.save(crop_img, dpi=(dpi, dpi))
@@ -1670,30 +1758,19 @@ def _generate_layout_ocr(
                 # body text are page/line numbers, while exercise labels such
                 # as "1.", "a)" or "b)" have punctuation and are preserved.
                 continue
-            if dl_blk is not None:
-                probe = re.sub(r"\s+", " ", blk_txt or "").strip()
-                if probe and dl_blk.label in {"doc_title", "paragraph_title"}:
-                    norm = probe.casefold()
-                    cx = 0.5 * (block[0] + block[2])
-                    cy = 0.5 * (block[1] + block[3])
-                    if any(
-                        vb[0] - 4 <= cx <= vb[2] + 4
-                        and vb[1] - 4 <= cy <= vb[3] + 4
-                        and norm in vnorm
-                        for vb, vnorm in visual_texts
-                    ):
-                        # The image/chart block already carries this heading text
-                        # (e.g. flowchart labels). Keep it once, inside the figure.
-                        continue
-                if probe and dl_blk.label in {"image", "chart", "seal"}:
-                    visual_texts.append(
-                        (block, re.sub(r"\s+", " ", probe).casefold())
-                    )
+            probe = re.sub(r"\s+", " ", blk_txt or "").strip()
+            if dl_blk is not None and probe and dl_blk.label in {"image", "chart", "seal"}:
+                visual_texts.append((block, probe.casefold()))
+            added_children: list[OcrElement] = []
             for child in region_tree.children:
                 _shift_element(child, dx, dy, float(fw), float(fh))
                 page_children.append(child)
+                added_children.append(child)
+            tp_idx: int | None = None
+            si_idx: int | None = None
             if blk_txt and blk_txt.strip():
                 cleaned_blk = blk_txt.strip()
+                tp_idx = len(text_parts)
                 text_parts.append(cleaned_blk)
                 if collect_structure:
                     lbl = dl_blk.label if dl_blk else "text"
@@ -1711,10 +1788,59 @@ def _generate_layout_ocr(
                         if rows:
                             entry["table_rows"] = rows
                     if lbl in {"image", "chart", "seal", "table"} or not is_ocr_garbage_block(entry):
+                        si_idx = len(structured_items)
                         structured_items.append(entry)
+            if (
+                dl_blk is not None
+                and probe
+                and dl_blk.label in {"doc_title", "paragraph_title"}
+            ):
+                title_records.append(
+                    (block, probe.casefold(), added_children, tp_idx, si_idx)
+                )
+
+        # Order-independent visual/heading deduplication: catches doc_title
+        # blocks hoisted before the figure while never dropping short titles
+        # like "1." or "Map" that coincidentally appear in figure OCR.
+        if visual_texts and title_records:
+            drop_children: set[int] = set()
+            drop_tp: set[int] = set()
+            drop_si: set[int] = set()
+            for tbox, tnorm, tchildren, tp_idx, si_idx in title_records:
+                if len(tnorm) < 6:
+                    continue
+                t_area = max(1, (tbox[2] - tbox[0]) * (tbox[3] - tbox[1]))
+                if any(
+                    _intersection_area(tbox, vb) >= t_area * 0.60 and tnorm in vnorm
+                    for vb, vnorm in visual_texts
+                ):
+                    drop_children.update(id(c) for c in tchildren)
+                    if tp_idx is not None:
+                        drop_tp.add(tp_idx)
+                    if si_idx is not None:
+                        drop_si.add(si_idx)
+            if drop_children or drop_tp or drop_si:
+                page_children = [c for c in page_children if id(c) not in drop_children]
+                text_parts = [t for i, t in enumerate(text_parts) if i not in drop_tp]
+                structured_items = [
+                    it for i, it in enumerate(structured_items) if i not in drop_si
+                ]
 
     if collect_structure:
         _record_page_structure(page_number, structured_items)
+
+    if any(
+        c.ocr_class in (OcrClass.PARAGRAPH, OcrClass.CAREA) or c.paragraphs
+        for c in page_children
+    ):
+        # Fpdf2PdfRenderer skips bare page.lines whenever any paragraph exists;
+        # wrap any remaining top-level line elements so nothing is ever dropped.
+        page_children = [
+            OcrElement(ocr_class=OcrClass.PARAGRAPH, bbox=c.bbox, children=[c])
+            if c.ocr_class in OcrClass.LINE_TYPES
+            else c
+            for c in page_children
+        ]
 
     root = OcrElement(
         ocr_class=OcrClass.PAGE,

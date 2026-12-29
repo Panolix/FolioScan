@@ -724,7 +724,7 @@ def _is_full_frame_page_scan(bgr: np.ndarray) -> bool:
     )
     hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-    paper = (gray >= 155) & (hsv[..., 1] <= 120)
+    paper = (gray >= 155) & (hsv[..., 1] <= 48)
     sh, sw = paper.shape
     xs = np.flatnonzero(paper.mean(axis=0) >= 0.15)
     ys = np.flatnonzero(paper.mean(axis=1) >= 0.15)

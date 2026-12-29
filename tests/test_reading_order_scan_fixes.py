@@ -179,6 +179,134 @@ class ReadingOrderFixTests(unittest.TestCase):
         self.assertGreaterEqual(added[0].bbox[1], 1795)
         self.assertGreaterEqual(added[0].bbox[2], 1000)
 
+    def test_uncovered_text_recovers_when_tiny_existing_block_sits_inside(self):
+        # A tiny existing block inside a large missed paragraph covers well
+        # under 30% of the candidate area and must not suppress recovery.
+        body = [
+            LayoutBlock("text", 0.9, (400, 1900, 460, 1940), 0),
+        ]
+        missed = [
+            (300 + col * 150, 1800 + row * 50, 420 + col * 150, 1830 + row * 50, "word")
+            for row in range(10)
+            for col in range(5)
+        ]
+        recovered = ocr_layout._recover_uncovered_text_blocks(
+            body, missed, 2550, 3508, 24.0, []
+        )
+        self.assertEqual(len(recovered), 2)
+
+    def test_body_ocr_groups_compact_cards_and_skips_non_body_blocks(self):
+        dl_blocks = [
+            LayoutBlock("image", 0.99, (100, 100, 600, 280), 0),
+            LayoutBlock("paragraph_title", 0.95, (100, 290, 600, 340), 1),
+            LayoutBlock("text", 0.95, (100, 345, 600, 440), 2),
+            LayoutBlock("paragraph_title", 0.95, (100, 445, 600, 495), 3),
+            LayoutBlock("text", 0.95, (100, 500, 600, 620), 4),
+            LayoutBlock("table", 0.99, (100, 625, 600, 800), 5),
+        ]
+        blocks = [b.bbox for b in dl_blocks]
+        groups = ocr_layout._body_ocr_groups(dl_blocks, blocks, 1200, 2000)
+        self.assertEqual(groups, [[0], [1, 2, 3, 4], [5]])
+
+        # Runs shorter than 4 stay separate blocks.
+        short = dl_blocks[1:4]
+        self.assertEqual(
+            ocr_layout._body_ocr_groups(short, [b.bbox for b in short], 1200, 2000),
+            [[0], [1], [2]],
+        )
+
+    def test_grouped_body_ocr_assigns_lines_back_to_original_blocks(self):
+        import json
+        import os
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from ocrmypdf.hocrtransform import BoundingBox, OcrClass, OcrElement
+
+        dl_blocks = [
+            LayoutBlock("paragraph_title", 0.95, (100, 100, 500, 150), 0),
+            LayoutBlock("text", 0.95, (100, 155, 500, 220), 1),
+            LayoutBlock("paragraph_title", 0.95, (100, 225, 500, 275), 2),
+            LayoutBlock("text", 0.95, (100, 280, 500, 350), 3),
+        ]
+        blocks = [b.bbox for b in dl_blocks]
+        bgr = np.full((600, 700, 3), 250, np.uint8)
+        calls = 0
+
+        def fake_region(pil_image, options, page_number, dpi):
+            nonlocal calls
+            calls += 1
+            specs = [
+                (110, 110, 300, 140, "First heading"),
+                (110, 165, 420, 205, "First paragraph"),
+                (110, 235, 320, 265, "Second heading"),
+                (110, 290, 440, 330, "Second paragraph"),
+            ]
+            children = [
+                OcrElement(
+                    ocr_class=OcrClass.LINE,
+                    bbox=BoundingBox(left=x0, top=y0, right=x1, bottom=y1),
+                    text=txt,
+                    confidence=0.98,
+                )
+                for x0, y0, x1, y1, txt in specs
+            ]
+            tree = OcrElement(
+                ocr_class=OcrClass.PAGE,
+                bbox=BoundingBox(left=0.0, top=0.0, right=500.0, bottom=400.0),
+                dpi=dpi,
+                page_number=page_number,
+                children=children,
+            )
+            return tree, "\n".join(s[4] for s in specs)
+
+        with tempfile.TemporaryDirectory() as td:
+            old_env = os.environ.get("TEXTBOOK_SCANNER_STRUCTURED_DIR")
+            os.environ["TEXTBOOK_SCANNER_STRUCTURED_DIR"] = td
+            try:
+                with (
+                    patch.object(ocr_layout, "_read_page_image", return_value=(bgr, 300.0)),
+                    patch.object(
+                        ocr_layout,
+                        "_detect_layout_plan",
+                        return_value=(dl_blocks, blocks, [], 16.0),
+                    ),
+                    patch.object(
+                        ocr_layout,
+                        "_crop_region_image",
+                        return_value=(np.full((400, 500, 3), 250, np.uint8), 0.0, 0.0),
+                    ),
+                ):
+                    _root, text = ocr_layout._generate_layout_ocr(
+                        Path("unused.png"),
+                        SimpleNamespace(languages=["deu"]),
+                        0,
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected")),
+                        run_region=fake_region,
+                    )
+                self.assertEqual(calls, 1)
+                self.assertEqual(
+                    text,
+                    "First heading\n\nFirst paragraph\n\nSecond heading\n\nSecond paragraph",
+                )
+                saved = json.loads((Path(td) / "page_000000.json").read_text("utf-8"))
+                self.assertEqual(
+                    [(item["label"], item["text"]) for item in saved],
+                    [
+                        ("paragraph_title", "First heading"),
+                        ("text", "First paragraph"),
+                        ("paragraph_title", "Second heading"),
+                        ("text", "Second paragraph"),
+                    ],
+                )
+            finally:
+                if old_env is None:
+                    os.environ.pop("TEXTBOOK_SCANNER_STRUCTURED_DIR", None)
+                else:
+                    os.environ["TEXTBOOK_SCANNER_STRUCTURED_DIR"] = old_env
+
 
 class HeadingAndBookmarkFixTests(unittest.TestCase):
     def test_heading_plausibility_rejects_ocr_gibberish_but_keeps_titles(self):

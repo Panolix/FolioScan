@@ -450,6 +450,14 @@ def _coalesce_blocks(
     return merged
 
 
+def _intersection_area(
+    a: tuple[int, int, int, int], b: tuple[int, int, int, int]
+) -> int:
+    ix = min(a[2], b[2]) - max(a[0], b[0])
+    iy = min(a[3], b[3]) - max(a[1], b[1])
+    return max(0, ix) * max(0, iy)
+
+
 def _recover_uncovered_text_blocks(
     blocks: list[doclayout.LayoutBlock],
     elements_full: list[tuple[int, int, int, int, str]],
@@ -541,10 +549,8 @@ def _recover_uncovered_text_blocks(
             tb_area = max(1, (tb[2] - tb[0]) * (tb[3] - tb[1]))
             if member_area < tb_area * 0.05:
                 continue
-            if any(
-                doclayout.bbox_overlap_metrics(tb, eb)[1] > 0.30
-                for eb in existing_boxes
-            ):
+            covered = sum(_intersection_area(tb, eb) for eb in existing_boxes)
+            if covered > tb_area * 0.30:
                 continue
             added.append(
                 doclayout.LayoutBlock(
@@ -1295,6 +1301,84 @@ def _record_page_structure(page_number: int, items: list[dict]) -> None:
         pass
 
 
+def _body_ocr_groups(
+    dl_blocks: list[doclayout.LayoutBlock] | None,
+    blocks: list[tuple[int, int, int, int]],
+    fw: int,
+    fh: int,
+) -> list[list[int]]:
+    """Group tightly stacked body blocks into compact multi-block OCR regions.
+
+    Slanted or dense callout cards (small headings interleaved with short
+    paragraph lines) often make per-block rectangular crops slice through the
+    slanted lines. Reading the whole card column in one crop keeps every line
+    intact; recognized lines are assigned back to their blocks by geometry.
+    """
+    n = len(blocks)
+    if not dl_blocks or len(dl_blocks) != n:
+        return [[i] for i in range(n)]
+    body_labels = {
+        "text",
+        "content",
+        "abstract",
+        "reference_content",
+        "paragraph_title",
+        "doc_title",
+    }
+    gap_limit = max(10, int(round(fh * 0.012)))
+    max_side = 1900
+
+    def can_join(group: list[int], idx: int) -> bool:
+        label = dl_blocks[idx].label
+        if label not in body_labels:
+            return False
+        gx0 = min(blocks[i][0] for i in group)
+        gy0 = min(blocks[i][1] for i in group)
+        gx1 = max(blocks[i][2] for i in group)
+        gy1 = max(blocks[i][3] for i in group)
+        bx0, by0, bx1, by1 = blocks[idx]
+        bw = max(1, bx1 - bx0)
+        gw = max(1, gx1 - gx0)
+        overlap_x = min(gx1, bx1) - max(gx0, bx0)
+        if overlap_x < 0.45 * min(bw, gw):
+            return False
+        if by0 > gy1 + gap_limit or by1 < gy0 - gap_limit:
+            return False
+        if max(gx1, bx1) - min(gx0, bx0) > max_side:
+            return False
+        if max(gy1, by1) - min(gy0, by0) > max_side:
+            return False
+        return True
+
+    runs: list[list[int]] = []
+    current: list[int] = []
+    for idx in range(n):
+        if dl_blocks[idx].label not in body_labels:
+            if current:
+                runs.append(current)
+                current = []
+            runs.append([idx])
+            continue
+        if current and can_join(current, idx):
+            current.append(idx)
+        else:
+            if current:
+                runs.append(current)
+            current = [idx]
+    if current:
+        runs.append(current)
+
+    groups: list[list[int]] = []
+    for run in runs:
+        # Only compact fragmented columns/cards gain from grouping; normal
+        # heading+paragraph pairs stay separate blocks for structured export.
+        if len(run) >= 4:
+            groups.append(run)
+        else:
+            groups.extend([[i] for i in run])
+    return groups
+
+
 def _generate_layout_ocr(
     input_file: Path,
     options,
@@ -1356,7 +1440,128 @@ def _generate_layout_ocr(
             if dl_blocks
             else []
         )
+        grouping_enabled = bool(dl_blocks and len(dl_blocks) == len(blocks))
+        groups = (
+            _body_ocr_groups(dl_blocks, blocks, fw, fh)
+            if grouping_enabled
+            else [[i] for i in range(len(blocks))]
+        )
+        group_of: dict[int, list[int]] = {}
+        for grp in groups:
+            for gi in grp:
+                group_of[gi] = grp
+        processed_groups: set[tuple[int, ...]] = set()
         for idx, block in enumerate(blocks):
+            grp = group_of.get(idx, [idx])
+            if len(grp) > 1:
+                key = tuple(grp)
+                if key in processed_groups:
+                    continue
+                processed_groups.add(key)
+                gx0 = min(blocks[i][0] for i in grp)
+                gy0 = min(blocks[i][1] for i in grp)
+                gx1 = max(blocks[i][2] for i in grp)
+                gy1 = max(blocks[i][3] for i in grp)
+                group_bbox = (gx0, gy0, gx1, gy1)
+                grp_set = set(grp)
+                siblings = (
+                    [s for j, s in enumerate(all_siblings) if j not in grp_set]
+                    if all_siblings is not None
+                    else None
+                )
+                padded, dx, dy = _crop_region_image(
+                    full_bgr,
+                    group_bbox,
+                    words_full,
+                    med_h_full,
+                    dpi=dpi,
+                    sibling_blocks=siblings,
+                    mask_interior=False,
+                )
+                crop_pil = Image.fromarray(cv2.cvtColor(padded, cv2.COLOR_BGR2RGB))
+                if run_region is not None:
+                    region_tree, _group_txt = run_region(
+                        crop_pil, options, page_number, dpi
+                    )
+                else:
+                    crop_img = td_path / f"grp_{grp[0]}.png"
+                    crop_pil.save(crop_img, dpi=(dpi, dpi))
+                    region_tree, _group_txt = run_single(
+                        crop_img, options, page_number, None, dpi
+                    )
+                line_nodes = list(region_tree.iter_by_class(OcrClass.LINE))
+                if not line_nodes:
+                    line_nodes = list(region_tree.children)
+                for child in line_nodes:
+                    _shift_element(child, dx, dy, float(fw), float(fh))
+                assigned: dict[int, list[OcrElement]] = {i: [] for i in grp}
+                for node in line_nodes:
+                    nb = getattr(node, "bbox", None)
+                    if nb is None:
+                        continue
+                    lcy = 0.5 * (nb.top + nb.bottom)
+                    lcx = 0.5 * (nb.left + nb.right)
+                    best = max(
+                        grp,
+                        key=lambda gi, _nb=nb, _lcx=lcx, _lcy=lcy: (
+                            int(blocks[gi][1] - 2.0 <= _lcy <= blocks[gi][3] + 2.0) * 2
+                            + int(blocks[gi][0] - 2.0 <= _lcx <= blocks[gi][2] + 2.0),
+                            max(0.0, min(blocks[gi][3], _nb.bottom) - max(blocks[gi][1], _nb.top)),
+                            max(0.0, min(blocks[gi][2], _nb.right) - max(blocks[gi][0], _nb.left)),
+                            -abs(_lcy - 0.5 * (blocks[gi][1] + blocks[gi][3])),
+                        ),
+                    )
+                    assigned[best].append(node)
+                for gi in grp:
+                    lines = assigned.get(gi, [])
+                    if not lines:
+                        continue
+                    lines.sort(
+                        key=lambda n: (
+                            getattr(n.bbox, "top", 0.0),
+                            getattr(n.bbox, "left", 0.0),
+                        )
+                    )
+                    bx0, by0, bx1, by1 = blocks[gi]
+                    blk_tree = OcrElement(
+                        ocr_class=OcrClass.PAGE,
+                        bbox=BoundingBox(
+                            left=float(bx0),
+                            top=float(by0),
+                            right=float(bx1),
+                            bottom=float(by1),
+                        ),
+                        dpi=dpi,
+                        page_number=page_number,
+                        children=lines,
+                    )
+                    blk_text = "\n".join(
+                        (
+                            n.get_text_recursive()
+                            or getattr(n, "text", None)
+                            or ""
+                        ).strip()
+                        for n in lines
+                    ).strip()
+                    if not blk_text:
+                        continue
+                    for n in lines:
+                        page_children.append(n)
+                    text_parts.append(blk_text)
+                    if collect_structure:
+                        dl_blk = dl_blocks[gi]
+                        entry = {
+                            "label": dl_blk.label,
+                            "text": blk_text,
+                            "bbox": [int(v) for v in blocks[gi]],
+                            "page_size": [int(fw), int(fh)],
+                        }
+                        conf = _tree_confidence(blk_tree)
+                        if conf is not None:
+                            entry["confidence"] = conf
+                        if not is_ocr_garbage_block(entry):
+                            structured_items.append(entry)
+                continue
             dl_blk = dl_blocks[idx] if dl_blocks else None
             if (
                 skip_image_blocks

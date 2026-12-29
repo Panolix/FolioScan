@@ -172,6 +172,71 @@ def single_page_aspect(
     return aspect
 
 
+ACUTANCE_SIGMAS = (0.8, 1.0, 1.4)
+ACUTANCE_MIN = 0.46
+ACUTANCE_BLANK_VAR = 35.0
+ACUTANCE_TILE = 48
+ACUTANCE_SPARSE_TOP_K = 6
+ACUTANCE_SPARSE_MIN = 0.66
+ACUTANCE_SPARSE_MAX_VALID_FRAC = 0.58
+ACUTANCE_SPARSE_MIN_TILES = 8
+
+
+def _reblur_acutance(gray: np.ndarray) -> tuple[float, float, int, float]:
+    """Contrast-normalized focus score ported from fuji-tether's zoned_focus().
+
+    Measures the fraction of Sobel gradient energy lost when textured tiles are
+    reblurred at ``ACUTANCE_SIGMAS``. Returns ``(p75_acutance, top_k_mean,
+    valid_tiles, valid_frac)`` on a <=1024 px long-edge grayscale ROI.
+    """
+    if gray.size == 0 or min(gray.shape[:2]) < 8:
+        return 0.0, 0.0, 0, 0.0
+    h, w = gray.shape[:2]
+    scale = min(1.0, 1024.0 / max(1, h, w))
+    roi = (
+        cv2.resize(
+            gray,
+            (max(1, round(w * scale)), max(1, round(h * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+        if scale < 0.99
+        else gray
+    ).astype(np.float32)
+    tile = ACUTANCE_TILE
+    nh = roi.shape[0] // tile
+    nw = roi.shape[1] // tile
+    if nh == 0 or nw == 0:
+        return 0.0, 0.0, 0, 0.0
+    hh, ww = nh * tile, nw * tile
+    crop = roi[:hh, :ww]
+    shape = (nh, tile, nw, tile)
+    var_tile = crop.reshape(shape).var(axis=(1, 3))
+    valid = var_tile >= ACUTANCE_BLANK_VAR
+    total_tiles = int(nh * nw)
+    n_valid = int(valid.sum())
+    if n_valid == 0:
+        return 0.0, 0.0, 0, 0.0
+    base = cv2.GaussianBlur(crop, (3, 3), 0.6)
+    gx = cv2.Sobel(base, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(base, cv2.CV_32F, 0, 1, ksize=3)
+    e_tile = (gx * gx + gy * gy).reshape(shape).mean(axis=(1, 3))
+    losses = []
+    for sigma in ACUTANCE_SIGMAS:
+        reblur = cv2.GaussianBlur(base, (0, 0), sigma)
+        rx = cv2.Sobel(reblur, cv2.CV_32F, 1, 0, ksize=3)
+        ry = cv2.Sobel(reblur, cv2.CV_32F, 0, 1, ksize=3)
+        e2_tile = (rx * rx + ry * ry).reshape(shape).mean(axis=(1, 3))
+        loss = np.where(e_tile > 1e-6, 1.0 - e2_tile / np.maximum(e_tile, 1e-6), 0.0)
+        losses.append(np.clip(loss[valid], 0.0, 1.0))
+    ac_scores = np.max(np.stack(losses), axis=0).ravel()
+    p75 = float(np.percentile(ac_scores, 75.0))
+    top_k = ac_scores[
+        np.argsort(ac_scores)[::-1][: min(ACUTANCE_SPARSE_TOP_K, n_valid)]
+    ]
+    top_mean = float(np.mean(top_k))
+    return p75, top_mean, n_valid, float(n_valid) / float(max(1, total_tiles))
+
+
 def measure_page_quality(
     bgr: np.ndarray,
     page_size: str,
@@ -242,10 +307,25 @@ def measure_page_quality(
             order = np.argsort(tile_vars)[::-1][:count]
             lap_var = float(np.median([tile_vars[i] for i in order]))
             content_contrast = float(np.median([tile_contrast[i] for i in order]))
-    blurry = bool(dyn_range >= 25.0 and lap_var < 80.0 and content_contrast >= 25.0)
+    acutance, acutance_top, ac_valid, ac_valid_frac = _reblur_acutance(roi)
+    acutance_sharp = bool(
+        acutance >= ACUTANCE_MIN
+        or (
+            ac_valid >= ACUTANCE_SPARSE_MIN_TILES
+            and ac_valid_frac <= ACUTANCE_SPARSE_MAX_VALID_FRAC
+            and acutance_top >= ACUTANCE_SPARSE_MIN
+        )
+    )
+    blurry = bool(
+        dyn_range >= 25.0
+        and lap_var < 80.0
+        and content_contrast >= 25.0
+        and not acutance_sharp
+    )
     return {
         "effective_dpi": round(effective_dpi, 1),
         "sharpness": round(lap_var, 1),
+        "acutance": round(acutance, 3),
         "low_dpi": bool(dyn_range >= 25.0 and effective_dpi < 180.0),
         "blurry": blurry,
     }

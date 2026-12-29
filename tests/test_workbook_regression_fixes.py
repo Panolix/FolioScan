@@ -12,8 +12,16 @@ from fastapi.testclient import TestClient
 from textbook_scanner import backups, db, provenance, settings
 from textbook_scanner.jobs import JobContext
 from textbook_scanner.main import app
-from textbook_scanner.pipeline import glare as glare_mod
-from textbook_scanner.pipeline import import_images, page_boundary, preprocess, spread
+from textbook_scanner.pipeline import (
+    glare as glare_mod,
+)
+from textbook_scanner.pipeline import (
+    import_images,
+    page_boundary,
+    page_geometry,
+    preprocess,
+    spread,
+)
 
 
 def _isolate(root: Path):
@@ -313,6 +321,28 @@ class GlareOverrideAndThresholdTests(unittest.TestCase):
         plan = glare_mod.detect_glare_plan(img)
         self.assertIsNotNone(plan)
         self.assertFalse(plan["has_clipped"])
+
+    def test_reblur_acutance_separates_sharp_and_defocused_pages(self):
+        page = np.full((1200, 900, 3), 240, np.uint8)
+        for i in range(18):
+            cv2.putText(
+                page,
+                "The quick brown fox jumps over 0123456789",
+                (60, 100 + i * 58),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.9,
+                (20, 20, 20),
+                2,
+                cv2.LINE_AA,
+            )
+        sharp = page_geometry.measure_page_quality(page, "auto")
+        self.assertFalse(sharp["blurry"])
+        self.assertGreaterEqual(sharp["acutance"], page_geometry.ACUTANCE_MIN)
+
+        blurred = cv2.GaussianBlur(page, (0, 0), 3.0)
+        soft = page_geometry.measure_page_quality(blurred, "auto")
+        self.assertTrue(soft["blurry"])
+        self.assertLess(soft["acutance"], page_geometry.ACUTANCE_MIN)
 
 
 if __name__ == "__main__":

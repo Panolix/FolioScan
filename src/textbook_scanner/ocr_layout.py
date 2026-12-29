@@ -28,7 +28,7 @@ from PIL import Image
 
 from . import gpu, settings
 from .models import bundled_rapidocr_rec_type
-from .pipeline import doclayout
+from .pipeline import doclayout, table_ocr
 
 
 def _analyze_page_elements(
@@ -1784,7 +1784,23 @@ def _generate_layout_ocr(
                     if conf is not None:
                         entry["confidence"] = conf
                     if lbl == "table":
-                        rows = _extract_table_rows(region_tree)
+                        rows: list[list[str]] = []
+                        if table_ocr.is_available():
+                            tx0 = max(0, int(block[0]) - 8)
+                            ty0 = max(0, int(block[1]) - 8)
+                            tx1 = min(fw, int(block[2]) + 8)
+                            ty1 = min(fh, int(block[3]) + 8)
+                            struct = table_ocr.recognize_table_structure(
+                                full_bgr[ty0:ty1, tx0:tx1]
+                            )
+                            if struct is not None:
+                                rows = table_ocr.assign_tokens_to_table_grid(
+                                    struct,
+                                    _word_tokens(region_tree),
+                                    origin=(float(tx0), float(ty0)),
+                                )
+                        if not rows:
+                            rows = _extract_table_rows(region_tree)
                         if rows:
                             entry["table_rows"] = rows
                     if lbl in {"image", "chart", "seal", "table"} or not is_ocr_garbage_block(entry):

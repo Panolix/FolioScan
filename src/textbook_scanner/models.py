@@ -28,6 +28,7 @@ def model_path(folder: str, name: str) -> Path:
         "uvdoc": settings.UVDOC_DIR,
         "syntheticdoc": settings.SYNTHETICDOC_DIR,
         "layout": settings.LAYOUT_DIR,
+        "table": settings.TABLE_DIR,
         "fuji_tether": settings.FUJI_TETHER_DIR,
         "tessdata": settings.TESSDATA_DIR,
     }

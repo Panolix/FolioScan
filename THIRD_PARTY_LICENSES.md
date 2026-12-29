@@ -39,6 +39,12 @@ license metadata and license files into `docs/licenses/python/` and writes
 - License: Apache License 2.0 — `packaging/licenses/Apache-2.0.txt`
 - Pinned by SHA-256 in `src/textbook_scanner/models.json`.
 
+### SLANet-plus (table structure recognition)
+- Model: `slanet-plus.onnx` (~7.8 MB, byte-identical to RapidAI/RapidTable v2.0.0)
+- Source: PaddlePaddle / RapidTable — <https://huggingface.co/opticsWolf/slanet-plus-onnx>
+- License: Apache License 2.0 — `packaging/licenses/Apache-2.0.txt`
+- Pinned by SHA-256 in `src/textbook_scanner/models.json`.
+
 ### fuji-tether Camera-tab live-vision models (optional live framing aids)
 - Models (bundled in packaged release builds, pinned by SHA-256 in `src/textbook_scanner/models.json`):
   - `palm_detection_mediapipe_2023feb.onnx` (BlazePalm palm detector, ~3.9 MB)

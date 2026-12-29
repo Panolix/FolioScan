@@ -142,6 +142,11 @@ SYNTHETICDOC_DIR = (
     if BUNDLED_DATA_DIR is not None and (BUNDLED_DATA_DIR / "syntheticdoc").is_dir()
     else MODEL_ROOT / "syntheticdoc"
 )
+TABLE_DIR = (
+    BUNDLED_DATA_DIR / "table"
+    if BUNDLED_DATA_DIR is not None and (BUNDLED_DATA_DIR / "table").is_dir()
+    else MODEL_ROOT / "table"
+)
 FUJI_TETHER_DIR = _bundled_fuji_tether_dir(_MEIPASS, MODEL_ROOT)
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -188,6 +193,7 @@ def ensure_dirs() -> None:
         UVDOC_DIR,
         LAYOUT_DIR,
         SYNTHETICDOC_DIR,
+        TABLE_DIR,
         FUJI_TETHER_DIR,
         LOG_DIR,
     ):

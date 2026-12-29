@@ -38,6 +38,12 @@
       "url": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx/resolve/70eac53301e3c064b848e7c9ec89b30a6f8d65ff/inference.onnx"
     },
     {
+      "folder": "table",
+      "name": "slanet-plus.onnx",
+      "sha256": "d57a942af6a2f57d6a4a0372573c696a2379bf5857c45e2ac69993f3b334514b",
+      "url": "https://huggingface.co/opticsWolf/slanet-plus-onnx/resolve/40bbe318364ce6e3d24301745936d98b388a7524/slanet-plus.onnx"
+    },
+    {
       "folder": "tessdata",
       "name": "deu.traineddata",
       "sha256": "8407331d6aa0229dc927685c01a7938fc5a641d1a9524f74838cdac599f0d06e",

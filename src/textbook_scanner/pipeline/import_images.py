@@ -250,6 +250,27 @@ def _renamed_originals(previous, current, missing_names):
     }
 
 
+def _convert_icc_to_srgb(rgb: Image.Image, icc_bytes: bytes | None) -> Image.Image:
+    """Convert embedded wide-gamut ICC profiles (Display P3 / Adobe RGB) to sRGB."""
+    if not icc_bytes:
+        return rgb
+    try:
+        import io
+
+        from PIL import ImageCms
+
+        src_profile = ImageCms.ImageCmsProfile(io.BytesIO(icc_bytes))
+        desc = (ImageCms.getProfileDescription(src_profile) or "").casefold()
+        if "srgb" in desc and "display" not in desc and "p3" not in desc:
+            return rgb
+        dst_profile = ImageCms.createProfile("sRGB")
+        return ImageCms.profileToProfile(
+            rgb, src_profile, dst_profile, outputMode="RGB"
+        )
+    except Exception:  # noqa: BLE001 - corrupt/unsupported profiles fall back safely
+        return rgb
+
+
 def load_rgb(path: Path, frame_index: int | None = None) -> Image.Image:
     with Image.open(path) as img:
         if img.width * img.height > 80_000_000:
@@ -258,7 +279,9 @@ def load_rgb(path: Path, frame_index: int | None = None) -> Image.Image:
             )
         if frame_index is not None:
             img.seek(int(frame_index))
-        return ImageOps.exif_transpose(img).convert("RGB")
+        icc = img.info.get("icc_profile")
+        rgb = ImageOps.exif_transpose(img).convert("RGB")
+        return _convert_icc_to_srgb(rgb, icc)
 
 
 def load_preview_bgr(
@@ -281,9 +304,13 @@ def load_preview_bgr(
 
 
 def make_thumb_from_image(
-    img: Image.Image, destination: Path, max_size: tuple[int, int] = (420, 560)
+    img: Image.Image,
+    destination: Path,
+    max_size: tuple[int, int] = (420, 560),
+    *,
+    in_place: bool = False,
 ) -> None:
-    thumb = img.copy()
+    thumb = img if in_place else img.copy()
     thumb.thumbnail(max_size, Image.Resampling.LANCZOS)
     destination.parent.mkdir(parents=True, exist_ok=True)
     thumb.save(destination, "JPEG", quality=85, optimize=True)
@@ -326,7 +353,7 @@ def _geometry_base(
 def make_thumb(
     source: Path, destination: Path, max_size: tuple[int, int] = (420, 560)
 ) -> None:
-    make_thumb_from_image(load_rgb(source), destination, max_size)
+    make_thumb_from_image(load_rgb(source), destination, max_size, in_place=True)
 
 
 def import_images(
@@ -829,7 +856,7 @@ def _generate_one_image(
             )
             save_geometry(destination, geometry)
             thumb = thumbs / filename
-            make_thumb_from_image(thumb_img, thumb)
+            make_thumb_from_image(thumb_img, thumb, in_place=True)
             logs.append(
                 f"{path.name}: page-sized scan detected; kept full frame unsplit"
             )
@@ -922,7 +949,7 @@ def _generate_one_image(
                 )
                 save_geometry(destination, geometry)
                 thumb = thumbs / filename
-                make_thumb_from_image(thumb_img, thumb)
+                make_thumb_from_image(thumb_img, thumb, in_place=True)
                 height, width = bgr.shape[:2]
                 out_records.append(
                     dict(
@@ -1054,7 +1081,7 @@ def _generate_one_image(
             )
             save_geometry(destination, geometry)
             thumb = thumbs / filename
-            make_thumb_from_image(part, thumb)
+            make_thumb_from_image(part, thumb, in_place=True)
             out_records.append(
                 dict(
                     page_no=0,
@@ -1173,7 +1200,7 @@ def _generate_one_image(
             )
         save_geometry(destination, geometry)
         thumb = thumbs / filename
-        make_thumb_from_image(thumb_img, thumb)
+        make_thumb_from_image(thumb_img, thumb, in_place=True)
         height, width = bgr.shape[:2]
         out_records.append(
             dict(

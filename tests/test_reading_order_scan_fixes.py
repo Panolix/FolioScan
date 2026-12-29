@@ -766,6 +766,51 @@ class ScanFrameAndDehyphenationTests(unittest.TestCase):
         self.assertEqual(dehyphenate_text("wer-\n\n\nden musste"), "werden musste")
         self.assertEqual(dehyphenate_text("Eu-\n\f\nropa"), "Eu-\n\f\nropa")
 
+    def test_find_page_boundary_skips_legacy_quad_when_curved(self):
+        from unittest.mock import patch
+
+        from textbook_scanner.pipeline import page_geometry
+        from textbook_scanner.pipeline.page_boundary import BoundaryCurves
+
+        top = np.array([[100, 100], [500, 130], [900, 100]], dtype=np.float32)
+        right = np.array([[900, 100], [900, 1300]], dtype=np.float32)
+        bottom = np.array([[900, 1300], [500, 1270], [100, 1300]], dtype=np.float32)
+        left = np.array([[100, 1300], [100, 100]], dtype=np.float32)
+        quad = np.array(
+            [[100, 100], [900, 100], [900, 1300], [100, 1300]], dtype=np.float32
+        )
+        curved = BoundaryCurves(quad=quad, top=top, right=right, bottom=bottom, left=left)
+        dummy = np.full((1400, 1000, 3), 240, np.uint8)
+        with (
+            patch.object(page_geometry, "detect_single_boundary", return_value=curved),
+            patch.object(
+                page_geometry,
+                "find_page_quad",
+                side_effect=AssertionError("should skip legacy quad on curved page"),
+            ),
+        ):
+            self.assertIs(page_geometry.find_page_boundary(dummy), curved)
+
+    def test_make_thumb_in_place_and_icc_safe_fallback(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from PIL import Image
+
+        from textbook_scanner.pipeline import import_images
+
+        img = Image.new("RGB", (600, 800), (240, 240, 240))
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "thumb.jpg"
+            with patch.object(
+                img, "copy", side_effect=AssertionError("in_place must not copy")
+            ):
+                import_images.make_thumb_from_image(img, out, in_place=True)
+            self.assertTrue(out.is_file())
+        # Empty and corrupt ICC profiles return the original image safely.
+        self.assertIs(import_images._convert_icc_to_srgb(img, None), img)
+        self.assertIs(import_images._convert_icc_to_srgb(img, b"not-an-icc"), img)
+
 
 if __name__ == "__main__":
     unittest.main()

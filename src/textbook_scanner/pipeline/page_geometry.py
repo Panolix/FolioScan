@@ -119,9 +119,7 @@ def find_page_boundary(image: np.ndarray) -> BoundaryCurves | None:
     single-page proportions stay identical to earlier releases.
     """
     boundary = detect_single_boundary(image)
-    legacy = find_page_quad(image)
-    if boundary is not None and legacy is not None:
-        legacy_ordered = order_points(np.asarray(legacy, np.float32))
+    if boundary is not None:
         h, w = image.shape[:2]
 
         def deviation(curve: np.ndarray) -> float:
@@ -137,14 +135,20 @@ def find_page_boundary(image: np.ndarray) -> BoundaryCurves | None:
             deviation(curve)
             for curve in (boundary.top, boundary.right, boundary.bottom, boundary.left)
         )
-        corner_dev = float(np.linalg.norm(boundary.quad - legacy_ordered, axis=1).max())
-        if curve_dev <= max(2.0, 0.002 * min(h, w)) and corner_dev <= max(
-            4.0, 0.01 * max(h, w)
-        ):
-            return BoundaryCurves.straight(legacy_ordered)
+        # Skip the expensive legacy Otsu+GrabCut quad detector when the page is
+        # already curved — the straight-edge agreement branch below cannot fire.
+        if curve_dev > max(2.0, 0.002 * min(h, w)):
+            return boundary
+        legacy = find_page_quad(image)
+        if legacy is not None:
+            legacy_ordered = order_points(np.asarray(legacy, np.float32))
+            corner_dev = float(
+                np.linalg.norm(boundary.quad - legacy_ordered, axis=1).max()
+            )
+            if corner_dev <= max(4.0, 0.01 * max(h, w)):
+                return BoundaryCurves.straight(legacy_ordered)
         return boundary
-    if boundary is not None:
-        return boundary
+    legacy = find_page_quad(image)
     if legacy is not None:
         return BoundaryCurves.straight(np.asarray(legacy, np.float32))
     return None

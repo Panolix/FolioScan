@@ -1272,7 +1272,9 @@ def _preprocess_one_page(
             glare_meta_path.unlink(missing_ok=True)
         thumb_path = thumb_dir / work_path.name
         make_thumb_from_image(
-            Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB)), thumb_path
+            Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB)),
+            thumb_path,
+            in_place=True,
         )
         new_work_hash = file_hash(work_path)
         old_flags = {flag for flag in (page["flags"] or "").split(",") if flag}

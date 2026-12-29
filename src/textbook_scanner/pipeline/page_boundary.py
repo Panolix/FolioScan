@@ -2488,26 +2488,18 @@ def warp_boundary_image(
     v = np.linspace(0.0, 1.0, max(out_h, 2), dtype=np.float32)
     # Curves in rectified space: parameterize top/bottom by x fraction and
     # left/right by y fraction. Straight edges collapse to exact identity.
-    top_y = _resample_x_curve(top_rect, u)
-    bottom_y = _resample_x_curve(bottom_rect, u)
-    left_x = _resample_y_curve(left_rect, v)
-    right_x = _resample_y_curve(right_rect, v)
+    top_y = _resample_x_curve(top_rect, u).astype(np.float32)
+    bottom_y = _resample_x_curve(bottom_rect, u).astype(np.float32)
+    left_x = _resample_y_curve(left_rect, v).astype(np.float32)
+    right_x = _resample_y_curve(right_rect, v).astype(np.float32)
 
-    X = ((1.0 - u)[None, :] * left_x[:, None] + u[None, :] * right_x[:, None]).astype(
-        np.float32
-    )
-    Y = ((1.0 - v)[:, None] * top_y[None, :] + v[:, None] * bottom_y[None, :]).astype(
-        np.float32
-    )
-    inverse = np.linalg.inv(matrix.astype(np.float64))
+    X = (1.0 - u)[None, :] * left_x[:, None] + u[None, :] * right_x[:, None]
+    Y = (1.0 - v)[:, None] * top_y[None, :] + v[:, None] * bottom_y[None, :]
+    inverse = np.linalg.inv(matrix.astype(np.float64)).astype(np.float32)
     denom = inverse[2, 0] * X + inverse[2, 1] * Y + inverse[2, 2]
-    denom = np.where(np.abs(denom) < 1e-8, 1e-8, denom).astype(np.float32)
-    map_x = ((inverse[0, 0] * X + inverse[0, 1] * Y + inverse[0, 2]) / denom).astype(
-        np.float32
-    )
-    map_y = ((inverse[1, 0] * X + inverse[1, 1] * Y + inverse[1, 2]) / denom).astype(
-        np.float32
-    )
+    denom = np.where(np.abs(denom) < 1e-8, np.float32(1e-8), denom)
+    map_x = (inverse[0, 0] * X + inverse[0, 1] * Y + inverse[0, 2]) / denom
+    map_y = (inverse[1, 0] * X + inverse[1, 1] * Y + inverse[1, 2]) / denom
     return cv2.remap(
         image,
         map_x,

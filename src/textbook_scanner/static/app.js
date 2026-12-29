@@ -199,9 +199,19 @@
     if (empty) empty.classList.toggle('hidden', visible !== 0 || all.length === 0);
   }
 
+  const syncRangeFill = (el) => {
+    if (!el?.style?.setProperty) return;
+    const min = Number(el.min || 0);
+    const max = Number(el.max || 100);
+    const val = Number(el.value || 0);
+    const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+    el.style.setProperty('--fill', `${pct}%`);
+  };
+
   function applyZoom() {
     if (!image || !zoom) return;
     const value = Number(zoom.value);
+    syncRangeFill(zoom);
     if (stage && stage !== host) {
       stage.style.width = value === 100 ? 'auto' : `${value}%`;
     }
@@ -1268,12 +1278,18 @@
     } finally { button.disabled = busy; }
   }));
   filterPages();
+  document.querySelectorAll?.('input[type="range"]')?.forEach?.((el) => {
+    syncRangeFill(el);
+    el.addEventListener?.('input', () => syncRangeFill(el));
+    el.addEventListener?.('change', () => syncRangeFill(el));
+  });
   const lightToggle = document.getElementById('level-lighting-toggle');
   const lightRange = document.getElementById('lighting-strength');
   const lightVal = document.getElementById('lighting-strength-value');
   if (lightRange && lightVal) {
     const syncLight = () => {
       lightVal.textContent = `${lightRange.value}%`;
+      syncRangeFill(lightRange);
       if (lightToggle) lightRange.disabled = busy || !lightToggle.checked;
     };
     lightRange.addEventListener('input', syncLight);

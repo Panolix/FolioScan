@@ -45,6 +45,7 @@
       <button type="button" class="btn btn-primary" id="btn-start">Start preview</button>
       <button type="button" class="btn btn-ghost hidden" id="btn-stop">Stop preview</button>
       <button type="button" class="btn" id="btn-focus" disabled>Focus</button>
+      <button type="button" class="btn" id="btn-debug" disabled title="Save the current preview frame and analysis JSON (hand source/confidence) for debugging">Save debug frame</button>
       <button type="button" class="btn btn-primary" id="btn-snap" disabled>Capture page <kbd class="kbd kbd-on-accent">Space</kbd></button>
     </div>
     <p class="hint" id="cap-feedback" role="status" aria-live="polite" style="margin-top:var(--s2);margin-bottom:0;">
@@ -195,6 +196,7 @@
   const btnStart = document.getElementById("btn-start");
   const btnStop = document.getElementById("btn-stop");
   const btnFocus = document.getElementById("btn-focus");
+  const btnDebug = document.getElementById("btn-debug");
   const btnSnap = document.getElementById("btn-snap");
   const recovery = document.getElementById("cap-recovery");
   const recoveryInfo = document.getElementById("cap-recovery-info");
@@ -219,6 +221,7 @@
   let frameBusy = false;
   let frameAbort = null;
   let lastOverlay = null;
+  let lastAnalysis = null;
   let lastChecksKey = "";
   const checkHost = document.getElementById("cap-checks");
   const detectHint = document.getElementById("cap-detect-hint");
@@ -322,6 +325,38 @@
     for (const prim of overlay.primitives) {
       if (!prim || !Array.isArray(prim.points) || prim.points.length < 2) continue;
       const pts = prim.points.map(mapPoint);
+      if (prim.style === "hand") {
+        const xs = pts.map((p) => p[0]);
+        const ys = pts.map((p) => p[1]);
+        const hx0 = Math.min(...xs), hx1 = Math.max(...xs);
+        const hy0 = Math.min(...ys), hy1 = Math.max(...ys);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(hx0, hy0, Math.max(1, hx1 - hx0), Math.max(1, hy1 - hy0));
+        ctx.fillStyle = "rgba(255,90,82,0.12)";
+        ctx.fill();
+        ctx.strokeStyle = prim.color || "#ff5a52";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const conf = (typeof prim.confidence === "number") ? prim.confidence.toFixed(2) : "";
+        const label = [prim.source || "hand", conf].filter(Boolean).join(" · ");
+        const fs = Math.max(11, Math.round(canvas.width / 48));
+        ctx.font = "600 " + fs + "px system-ui, -apple-system, 'Segoe UI', sans-serif";
+        const tw = ctx.measureText(label).width;
+        let lx = hx0;
+        let ly = hy0 - fs * 0.45;
+        if (ly - fs < 2) ly = hy0 + fs + 4;
+        if (lx + tw + 10 > canvas.width) lx = Math.max(2, canvas.width - tw - 10);
+        ctx.fillStyle = "rgba(24,16,16,0.74)";
+        ctx.fillRect(lx, ly - fs, tw + 10, fs + 6);
+        ctx.fillStyle = "#ffd9d5";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(label, lx + 5, ly + 1);
+        ctx.restore();
+        continue;
+      }
       const isSpine = prim.style === "spine";
       const closed = prim.closed === true || prim.type === "polygon";
       ctx.strokeStyle = isSpine ? "#fbbf24" : (overlay.ready ? "#4ade80" : "#38aee6");
@@ -338,7 +373,7 @@
     }
   }
 
-  function renderChecks(overlay) {
+  function renderChecks(overlay, analysis) {
     const checks = overlay && Array.isArray(overlay.checks) && overlay.checks.length
       ? overlay.checks
       : FALLBACK_CHECKS.map(([id, label]) => ({ id, label, state: "off", detail: "" }));
@@ -372,6 +407,22 @@
         dot.className = "check-dot" + (state === "ok" ? " ok" : (state === "warn" ? " warn" : (state === "bad" ? " bad" : "")));
       }
       if (txt) txt.textContent = String(c.label || c.id || "") + ": " + detail;
+      if (row.dataset.check === "hand") {
+        const m = analysis && analysis.metrics ? analysis.metrics : null;
+        const src = m && m.hand_source ? String(m.hand_source) : "";
+        const conf = m && typeof m.hand_confidence === "number" ? m.hand_confidence : null;
+        const boxes = m && Array.isArray(m.hand_boxes) ? m.hand_boxes : [];
+        if (state === "warn" && src) {
+          let tip = "Source: " + src;
+          if (conf !== null) tip += " · confidence " + conf.toFixed(2);
+          if (boxes.length) tip += " · " + boxes.length + " box" + (boxes.length === 1 ? "" : "es");
+          row.title = tip;
+          row.dataset.handSource = src;
+        } else {
+          row.removeAttribute("title");
+          delete row.dataset.handSource;
+        }
+      }
     });
   }
 
@@ -480,7 +531,9 @@
         updatePageCount(data.folder_pages);
       }
       lastOverlay = data.overlay || null;
-      renderChecks(lastOverlay);
+      lastAnalysis = data.analysis || null;
+      btnDebug.disabled = !streaming;
+      renderChecks(lastOverlay, lastAnalysis);
       updateDetectionHint(lastOverlay);
       if (streaming) {
         drawOverlay(lastOverlay);
@@ -570,9 +623,11 @@
     img.classList.add("hidden");
     placeholder.classList.remove("hidden");
     lastOverlay = null;
-    renderChecks(null);
+    lastAnalysis = null;
+    renderChecks(null, null);
     updateDetectionHint(null);
     drawOverlay(null);
+    btnDebug.disabled = true;
     setMsg("Preview stopped.");
     pollStatus();
   });
@@ -584,6 +639,16 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Focus failed");
       setMsg("Focus complete.");
+    } catch (err) {
+      setMsg(err.message, true);
+    }
+  });
+
+  btnDebug.addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/capture/debug-snapshot", {method: "POST"});
+      const data = await parseJsonOrThrow(res, "Could not save debug snapshot");
+      setMsg("Debug snapshot saved: " + data.frame);
     } catch (err) {
       setMsg(err.message, true);
     }

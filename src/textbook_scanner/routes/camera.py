@@ -10,9 +10,11 @@ splitting, OCR, and PDF assembly.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -476,6 +478,61 @@ async def _capture_page(body: dict, *, recovery_id: str | None = None):
     except CameraError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return JSONResponse(result)
+
+
+@router.post("/api/capture/debug-snapshot")
+def capture_debug_snapshot():
+    """Save the current preview frame, analysis and overlay for debugging.
+
+    Writes ``hand_debug_<stamp>.jpg`` + ``.json`` into
+    ``FUJI_TETHER_HAND_DEBUG_DIR`` when set, else ``<DATA_DIR>/debug/hand_guard``.
+    Useful to capture evidence of a false hand warning without touching any
+    original capture files.
+    """
+    if not tether_available():
+        return JSONResponse(
+            status_code=503, content={"detail": "Tether mode not installed"}
+        )
+    mgr, _ = _get_manager()
+    frame, seq = mgr.get_frame()
+    if not frame:
+        raise HTTPException(status_code=409, detail="No live preview frame to save yet.")
+    analysis = mgr.get_analysis()
+    overlay_fn = getattr(mgr, "get_overlay", None)
+    overlay = overlay_fn() if callable(overlay_fn) else None
+    raw_dir = os.environ.get("FUJI_TETHER_HAND_DEBUG_DIR", "").strip()
+    target = (
+        Path(raw_dir).expanduser()
+        if raw_dir
+        else settings.DATA_DIR / "debug" / "hand_guard"
+    )
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
+        frame_path = target / ("hand_debug_%s.jpg" % stamp)
+        analysis_path = target / ("hand_debug_%s.json" % stamp)
+        frame_path.write_bytes(frame)
+        payload = {
+            "ts": round(time.time(), 3),
+            "frame_seq": int(seq),
+            "analysis": analysis,
+            "overlay": overlay,
+        }
+        analysis_path.write_text(
+            json.dumps(payload, indent=2, default=str), encoding="utf-8"
+        )
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500, detail="Could not save debug snapshot: %s" % exc
+        ) from exc
+    return JSONResponse(
+        {
+            "ok": True,
+            "frame": str(frame_path),
+            "analysis": str(analysis_path),
+            "frame_seq": int(seq),
+        }
+    )
 
 
 @router.get("/api/capture/frame.jpg")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -596,6 +597,82 @@ class CaptureUITests(unittest.TestCase):
                     )
                     self.assertEqual(cfg.status_code, 200)
                     self.assertFalse(mgr._split_spreads)
+
+
+class CaptureDebugSnapshotTests(unittest.TestCase):
+    def test_capture_debug_snapshot_writes_frame_and_analysis(self):
+        class FakeManager:
+            def get_frame(self):
+                return b"\xff\xd8fake-jpeg\xff\xd9", 123
+
+            def get_analysis(self):
+                return {
+                    "found": True,
+                    "checks": {"hand": {"state": "warn", "detail": "Hand in frame"}},
+                    "metrics": {
+                        "hand_source": "skin_margin",
+                        "hand_confidence": 0.91,
+                        "hand_boxes": [{"box": [0.1, 0.2, 0.3, 0.4]}],
+                    },
+                }
+
+            def get_overlay(self):
+                return {"found": True, "primitives": [{"id": "hand-0", "style": "hand"}]}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            debug_dir = Path(tmp) / "debug-out"
+            with (
+                _isolate_settings(Path(tmp)),
+                patch.dict(
+                    os.environ, {"FUJI_TETHER_HAND_DEBUG_DIR": str(debug_dir)}
+                ),
+                patch.object(
+                    camera_routes, "_get_manager", return_value=(FakeManager(), RuntimeError)
+                ),
+            ):
+                with TestClient(app) as client:
+                    res = client.post("/api/capture/debug-snapshot")
+                    self.assertEqual(res.status_code, 200)
+                    data = res.json()
+                    self.assertTrue(data["ok"])
+                    self.assertEqual(data["frame_seq"], 123)
+                    frame_path = Path(data["frame"])
+                    json_path = Path(data["analysis"])
+                    self.assertTrue(frame_path.is_file())
+                    self.assertTrue(json_path.is_file())
+                    self.assertEqual(frame_path.read_bytes(), b"\xff\xd8fake-jpeg\xff\xd9")
+                    saved = json.loads(json_path.read_text(encoding="utf-8"))
+                    self.assertEqual(saved["frame_seq"], 123)
+                    self.assertEqual(
+                        saved["analysis"]["metrics"]["hand_source"], "skin_margin"
+                    )
+                    self.assertEqual(saved["overlay"]["primitives"][0]["style"], "hand")
+
+    def test_capture_debug_snapshot_rejects_empty_frame_and_template_hooks(self):
+        class EmptyManager:
+            def get_frame(self):
+                return None, 0
+
+            def get_analysis(self):
+                return None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                _isolate_settings(Path(tmp)),
+                patch.object(
+                    camera_routes, "_get_manager", return_value=(EmptyManager(), RuntimeError)
+                ),
+            ):
+                with TestClient(app) as client:
+                    res = client.post("/api/capture/debug-snapshot")
+                    self.assertEqual(res.status_code, 409)
+                    page = client.get("/capture")
+                    self.assertEqual(page.status_code, 200)
+                    html = page.text
+                    self.assertIn('id="btn-debug"', html)
+                    self.assertIn('style === "hand"', html)
+                    self.assertIn("hand_source", html)
+                    self.assertIn("/api/capture/debug-snapshot", html)
 
 
 if __name__ == "__main__":

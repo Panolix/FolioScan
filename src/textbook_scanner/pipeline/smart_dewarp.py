@@ -60,26 +60,16 @@ def analysis_image(image: np.ndarray) -> np.ndarray:
     )
 
 
-def text_lines(
-    image: np.ndarray,
-    *,
-    min_width_frac: float = 0.28,
-    min_members: int = 18,
-    adaptive_bins: bool = False,
-) -> list[TextLine]:
-    """Group small glyph-like components; reject large figures and short labels.
-
-    Default thresholds target long full-width textbook lines. The keyword-only
-    arguments expose a narrower-line mode (``min_width_frac=0.15``,
-    ``min_members=10``, ``adaptive_bins=True``) used by
-    ``inclusive_text_lines`` to add multi-column and sidebar baselines without
-    discarding the conservative fits for long lines.
-    """
-    h, w = image.shape[:2]
+def _compute_ink(image: np.ndarray) -> np.ndarray:
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    ink = cv2.adaptiveThreshold(
+    return cv2.adaptiveThreshold(
         gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 12
     )
+
+
+def _glyph_components(
+    ink: np.ndarray, h: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float] | None:
     _, labels, stats, centres = cv2.connectedComponentsWithStats(ink, 8)
     widths = stats[:, cv2.CC_STAT_WIDTH]
     heights = stats[:, cv2.CC_STAT_HEIGHT]
@@ -102,9 +92,25 @@ def text_lines(
         if len(indices) < 40 or float(np.median(heights[indices])) < max(
             14.0, h * 0.015
         ):
-            return []
-    glyph_ink = keep[labels].astype(np.uint8) * 255
+            return None
     glyph_height = float(np.median(heights[indices]))
+    return labels, stats, centres, keep, indices, glyph_height
+
+
+def _text_lines_from_ink(
+    shape: tuple[int, int],
+    glyphs: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float] | None,
+    *,
+    min_width_frac: float = 0.28,
+    min_members: int = 18,
+    adaptive_bins: bool = False,
+) -> list[TextLine]:
+    if glyphs is None:
+        return []
+    h, w = shape
+    labels, stats, centres, keep, indices, glyph_height = glyphs
+    widths = stats[:, cv2.CC_STAT_WIDTH]
+    glyph_ink = keep[labels].astype(np.uint8) * 255
     joined = cv2.dilate(
         glyph_ink, np.ones((3, max(9, round(glyph_height * 2))), np.uint8)
     )
@@ -218,8 +224,39 @@ def text_lines(
     return result
 
 
+def text_lines(
+    image: np.ndarray,
+    *,
+    min_width_frac: float = 0.28,
+    min_members: int = 18,
+    adaptive_bins: bool = False,
+) -> list[TextLine]:
+    """Group small glyph-like components; reject large figures and short labels.
+
+    Default thresholds target long full-width textbook lines. The keyword-only
+    arguments expose a narrower-line mode (``min_width_frac=0.15``,
+    ``min_members=10``, ``adaptive_bins=True``) used by
+    ``inclusive_text_lines`` to add multi-column and sidebar baselines without
+    discarding the conservative fits for long lines.
+    """
+    h, w = image.shape[:2]
+    ink = _compute_ink(image)
+    glyphs = _glyph_components(ink, h)
+    return _text_lines_from_ink(
+        (h, w),
+        glyphs,
+        min_width_frac=min_width_frac,
+        min_members=min_members,
+        adaptive_bins=adaptive_bins,
+    )
+
+
 def horizontal_rule_lines(
-    image: np.ndarray, *, min_width_frac: float = 0.05, max_rules: int = 24
+    image: np.ndarray,
+    *,
+    min_width_frac: float = 0.05,
+    max_rules: int = 24,
+    precomputed_ink: np.ndarray | None = None,
 ) -> list[TextLine]:
     """Detect long horizontal table rules, underlines and fill-in lines as baselines.
 
@@ -230,10 +267,7 @@ def horizontal_rule_lines(
     h, w = image.shape[:2]
     if h < 32 or w < 32:
         return []
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    ink = cv2.adaptiveThreshold(
-        gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 12
-    )
+    ink = precomputed_ink if precomputed_ink is not None else _compute_ink(image)
     length = max(11, int(round(w * 0.02)) | 1)
     horizontal = cv2.morphologyEx(
         ink,
@@ -357,7 +391,13 @@ def _same_physical_line(a: TextLine, b: TextLine, height: int) -> bool:
     )
 
 
-def inclusive_text_lines(image: np.ndarray) -> list[TextLine]:
+def inclusive_text_lines(
+    image: np.ndarray,
+    *,
+    strict_lines: list[TextLine] | None = None,
+    precomputed_ink: np.ndarray | None = None,
+    precomputed_glyphs: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float] | None = None,
+) -> list[TextLine]:
     """All usable text baselines, including narrow columns and sidebars.
 
     Long full-width lines keep the conservative default detector's fits; extra
@@ -366,8 +406,29 @@ def inclusive_text_lines(image: np.ndarray) -> list[TextLine]:
     and overlapping horizontal span). This prevents narrow columns from being
     invisible to mesh fitting and to the independent geometry guards.
     """
-    strict = text_lines(image)
-    relaxed = _relaxed_text_lines(image)
+    h, w = image.shape[:2]
+    ink = precomputed_ink if precomputed_ink is not None else _compute_ink(image)
+    glyphs = (
+        precomputed_glyphs
+        if precomputed_glyphs is not None
+        else (
+            _glyph_components(ink, h)
+            if precomputed_ink is None or strict_lines is None or strict_lines
+            else None
+        )
+    )
+    strict = (
+        strict_lines
+        if strict_lines is not None
+        else _text_lines_from_ink((h, w), glyphs)
+    )
+    relaxed = _text_lines_from_ink(
+        (h, w),
+        glyphs,
+        min_width_frac=0.15,
+        min_members=10,
+        adaptive_bins=True,
+    )
     if not strict:
         lines = relaxed
     elif not relaxed:
@@ -386,7 +447,9 @@ def inclusive_text_lines(image: np.ndarray) -> list[TextLine]:
         # strict leave-one-line-out validation still applies.
         room = max(0, 11 - len(lines))
         if room:
-            lines = lines + horizontal_rule_lines(image, max_rules=room)
+            lines = lines + horizontal_rule_lines(
+                image, max_rules=room, precomputed_ink=ink
+            )
     return lines
 
 
@@ -1298,9 +1361,10 @@ def neural_page_grid(image: np.ndarray) -> np.ndarray:
     return model_grid(image)
 
 
-def _neural_displacement(
-    shape: tuple[int, int], grid: np.ndarray, strength: float = 1.0
+def _neural_displacement_base(
+    shape: tuple[int, int], grid: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray] | None:
+    """Compute the unscaled (strength=1.0) neural displacement field in float64."""
     from .dewarp import _interpolate_grid
 
     h, w = int(shape[0]), int(shape[1])
@@ -1330,11 +1394,21 @@ def _neural_displacement(
     tx = np.clip((dist_x - protected) / max(w * 0.08, 24.0), 0.0, 1.0)
     tx = tx * tx * (3.0 - 2.0 * tx)
     taper = ty[:, None] * tx[None, :]
-    dx = (dx * taper * float(strength)).astype(np.float32)
-    dy = (dy * taper * float(strength)).astype(np.float32)
+    dx = dx * taper
+    dy = dy * taper
     if not np.isfinite(dx).all() or not np.isfinite(dy).all():
         return None
     return dx, dy
+
+
+def _neural_displacement(
+    shape: tuple[int, int], grid: np.ndarray, strength: float = 1.0
+) -> tuple[np.ndarray, np.ndarray] | None:
+    base = _neural_displacement_base(shape, grid)
+    if base is None:
+        return None
+    s = float(strength)
+    return (base[0] * s).astype(np.float32), (base[1] * s).astype(np.float32)
 
 
 def neural_mesh_is_safe(dx: np.ndarray, dy: np.ndarray) -> bool:
@@ -1458,7 +1532,16 @@ def neural_dewarp_page(
     """
     del side
     sample = analysis_image(image)
-    layout_lines = inclusive_text_lines(sample)
+    sh, sw = sample.shape[:2]
+    sample_ink = _compute_ink(sample)
+    sample_glyphs = _glyph_components(sample_ink, sh)
+    before_lines = _text_lines_from_ink((sh, sw), sample_glyphs)
+    layout_lines = inclusive_text_lines(
+        sample,
+        strict_lines=before_lines,
+        precomputed_ink=sample_ink,
+        precomputed_glyphs=sample_glyphs,
+    )
     layout_report = _geometry_report(layout_lines, sample.shape[1], sample.shape[0])
     layout_chains = detect_straight_chains(sample)
     if _intentionally_rotated_layout(layout_report, layout_chains):
@@ -1477,7 +1560,6 @@ def neural_dewarp_page(
             "intentional_rotated_layout",
             {"mode": "neural", "lines_before": layout_report["n"]},
         )
-    before_lines = text_lines(sample)
     before_score = curl_score(before_lines)
     before_align = _line_chord_stats(before_lines, sample.shape[1])
     metrics = {
@@ -1504,9 +1586,17 @@ def neural_dewarp_page(
     approved = []
     trials = []
     needs_vertical_gain = before_score >= 0.9
+    base_displacement = _neural_displacement_base(sample.shape[:2], raw_grid)
     for strength in (1.0, 0.75, 0.5, 0.35):
         trial = {"strength": strength}
-        displacement = _neural_displacement(sample.shape[:2], raw_grid, strength)
+        displacement = (
+            (
+                (base_displacement[0] * float(strength)).astype(np.float32),
+                (base_displacement[1] * float(strength)).astype(np.float32),
+            )
+            if base_displacement is not None
+            else None
+        )
         if displacement is None or not neural_mesh_is_safe(*displacement):
             trial["rejected"] = "unsafe_geometry"
             trials.append(trial)
@@ -1603,8 +1693,20 @@ def neural_dewarp_page(
             return SmartDewarpResult(
                 image, "review", "full_resolution_guard_rejected_candidates", metrics
             )
+    native_base = (
+        base_displacement
+        if image.shape[:2] == sample.shape[:2]
+        else _neural_displacement_base(image.shape[:2], raw_grid)
+    )
     for after_score, strength in sorted(approved):
-        native_displacement = _neural_displacement(image.shape[:2], raw_grid, strength)
+        native_displacement = (
+            (
+                (native_base[0] * float(strength)).astype(np.float32),
+                (native_base[1] * float(strength)).astype(np.float32),
+            )
+            if native_base is not None
+            else None
+        )
         if native_displacement is None or not neural_mesh_is_safe(*native_displacement):
             native_trials.append(
                 {"strength": strength, "rejected": "unsafe_full_resolution_geometry"}

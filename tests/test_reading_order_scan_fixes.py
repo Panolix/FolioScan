@@ -287,6 +287,7 @@ class ReadingOrderFixTests(unittest.TestCase):
                         run_region=fake_region,
                     )
                 self.assertEqual(calls, 1)
+                self.assertEqual(len(_root.paragraphs), 4)
                 self.assertEqual(
                     text,
                     "First heading\n\nFirst paragraph\n\nSecond heading\n\nSecond paragraph",
@@ -306,6 +307,159 @@ class ReadingOrderFixTests(unittest.TestCase):
                     os.environ.pop("TEXTBOOK_SCANNER_STRUCTURED_DIR", None)
                 else:
                     os.environ["TEXTBOOK_SCANNER_STRUCTURED_DIR"] = old_env
+
+    def test_body_ocr_groups_refuses_to_swallow_sibling_inside_union_bbox(self):
+        # Block 5 (image) sits inside the convex union bbox of blocks 0..3 even
+        # though it is ordered after them.
+        dl_blocks = [
+            LayoutBlock("paragraph_title", 0.95, (100, 100, 600, 150), 0),
+            LayoutBlock("text", 0.95, (100, 155, 420, 240), 1),
+            LayoutBlock("paragraph_title", 0.95, (100, 245, 600, 295), 2),
+            LayoutBlock("text", 0.95, (100, 300, 600, 400), 3),
+            LayoutBlock("image", 0.99, (460, 160, 580, 235), 4),
+        ]
+        groups = ocr_layout._body_ocr_groups(
+            dl_blocks, [b.bbox for b in dl_blocks], 1200, 2000
+        )
+        self.assertEqual(groups, [[0], [1], [2], [3], [4]])
+
+    def test_narrow_isolated_crop_reapplies_outside_word_mask(self):
+        # An outside neighbor word left of bx0 falls inside the tight re-slice
+        # (tight_x0 = words_left - reach) and must stay masked to paper color.
+        bgr = np.full((300, 1200, 3), 245, np.uint8)
+        bgr[40:60, 105:145] = (10, 10, 10)  # belonging word inside [100, 1190]
+        bgr[40:60, 80:99] = (10, 10, 10)  # outside neighbor word left of bx0
+        words = [(80, 40, 99, 60), (105, 40, 145, 60)]
+        crop, dx, dy = ocr_layout._crop_region_image(
+            bgr,
+            (100, 30, 1190, 80),
+            words,
+            20.0,
+            dpi=300.0,
+            pad=12,
+            min_canvas=0,
+        )
+        tx, ty = int(round(125 - dx)), int(round(50 - dy))
+        nx, ny = int(round(90 - dx)), int(round(50 - dy))
+        self.assertLess(int(crop[ty, tx, 0]), 50)
+        self.assertGreater(int(crop[ny, nx, 0]), 200)
+
+    def test_grouped_body_ocr_wraps_paragraphs_when_mixed_with_ungrouped(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from ocrmypdf.hocrtransform import BoundingBox, OcrClass, OcrElement
+
+        dl_blocks = [
+            LayoutBlock("paragraph_title", 0.95, (100, 100, 500, 150), 0),
+            LayoutBlock("text", 0.95, (100, 155, 500, 220), 1),
+            LayoutBlock("paragraph_title", 0.95, (100, 225, 500, 275), 2),
+            LayoutBlock("text", 0.95, (100, 280, 500, 350), 3),
+            LayoutBlock("text", 0.95, (650, 100, 1050, 220), 4),
+        ]
+        blocks = [b.bbox for b in dl_blocks]
+        bgr = np.full((600, 1200, 3), 250, np.uint8)
+
+        def fake_region(pil_image, options, page_number, dpi):
+            w, h = pil_image.size
+            if w == 500:
+                children = [
+                    OcrElement(
+                        ocr_class=OcrClass.LINE,
+                        bbox=BoundingBox(left=110, top=110 + i * 60, right=400, bottom=140 + i * 60),
+                        text=f"Grouped {i}",
+                        confidence=0.98,
+                    )
+                    for i in range(4)
+                ]
+                return (
+                    OcrElement(
+                        ocr_class=OcrClass.PAGE,
+                        bbox=BoundingBox(left=0.0, top=0.0, right=500.0, bottom=400.0),
+                        dpi=dpi,
+                        page_number=page_number,
+                        children=children,
+                    ),
+                    "grouped",
+                )
+            para = OcrElement(
+                ocr_class=OcrClass.PARAGRAPH,
+                bbox=BoundingBox(left=10.0, top=10.0, right=300.0, bottom=80.0),
+                children=[
+                    OcrElement(
+                        ocr_class=OcrClass.LINE,
+                        bbox=BoundingBox(left=10.0, top=10.0, right=300.0, bottom=40.0),
+                        text="Ungrouped",
+                        confidence=0.98,
+                    )
+                ],
+            )
+            return (
+                OcrElement(
+                    ocr_class=OcrClass.PAGE,
+                    bbox=BoundingBox(left=0.0, top=0.0, right=400.0, bottom=120.0),
+                    dpi=dpi,
+                    page_number=page_number,
+                    children=[para],
+                ),
+                "Ungrouped",
+            )
+
+        with (
+            patch.object(ocr_layout, "_read_page_image", return_value=(bgr, 300.0)),
+            patch.object(
+                ocr_layout,
+                "_detect_layout_plan",
+                return_value=(dl_blocks, blocks, [], 16.0),
+            ),
+            patch.object(
+                ocr_layout,
+                "_crop_region_image",
+                side_effect=[
+                    (np.full((400, 500, 3), 250, np.uint8), 0.0, 0.0),
+                    (np.full((120, 400, 3), 250, np.uint8), 650.0, 100.0),
+                ],
+            ),
+        ):
+            root, _text = ocr_layout._generate_layout_ocr(
+                Path("unused.png"),
+                SimpleNamespace(languages=["deu"]),
+                0,
+                lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected")),
+                run_region=fake_region,
+            )
+        # Every block (4 grouped + 1 ungrouped) must be a PARAGRAPH so
+        # Fpdf2PdfRenderer renders all text into book.pdf.
+        self.assertEqual(len(root.paragraphs), 5)
+        rendered_texts = [p.get_text_recursive() for p in root.paragraphs]
+        self.assertIn("Grouped 0", " ".join(rendered_texts))
+        self.assertIn("Grouped 3", " ".join(rendered_texts))
+        self.assertIn("Ungrouped", " ".join(rendered_texts))
+
+    def test_neural_displacement_base_matches_scaled_exactly(self):
+        from textbook_scanner.pipeline import smart_dewarp
+
+        gy, gx = np.meshgrid(
+            np.linspace(-1.0, 1.0, 31, dtype=np.float32),
+            np.linspace(-1.0, 1.0, 45, dtype=np.float32),
+            indexing="ij",
+        )
+        grid = np.stack([gx + 0.03 * np.sin(gy * 3.0), gy + 0.02 * np.cos(gx * 2.0)], axis=-1)
+        base = smart_dewarp._neural_displacement_base((300, 220), grid)
+        self.assertIsNotNone(base)
+        for s in (1.0, 0.75, 0.5, 0.35):
+            direct = smart_dewarp._neural_displacement((300, 220), grid, s)
+            np.testing.assert_array_equal(direct[0], (base[0] * s).astype(np.float32))
+            np.testing.assert_array_equal(direct[1], (base[1] * s).astype(np.float32))
+
+    def test_glare_plan_exits_early_on_clipped_white_page_without_blur(self):
+        from unittest.mock import patch
+        from textbook_scanner.pipeline import glare
+
+        white = np.full((800, 600, 3), 255, np.uint8)
+        with patch.object(glare.cv2, "GaussianBlur", side_effect=AssertionError("should exit early")):
+            self.assertIsNone(glare.detect_glare_plan(white))
 
 
 class HeadingAndBookmarkFixTests(unittest.TestCase):

@@ -198,6 +198,13 @@ def detect_glare_plan(image: np.ndarray) -> dict[str, object] | None:
     ph, pw = preview.shape[:2]
     gh, gw = _cell_grid(ph, pw)
 
+    clip_px = preview.min(axis=2) >= 250
+    # White pixels clipped over more than a quarter of the page mean a digital
+    # white page or an overexposed capture; localized de-veil is not reliable
+    # there and must never touch clean digital pages.
+    if float(clip_px.mean()) > PAGE_CLIP_MAX:
+        return None
+
     y_srgb = cv2.cvtColor(preview, cv2.COLOR_BGR2GRAY).astype(np.float32)
     y_dn = cv2.GaussianBlur(y_srgb, (3, 3), 0.75)
     bg_srgb = cv2.GaussianBlur(y_srgb, (0, 0), sigmaX=max(3.0, 0.004 * max(ph, pw)))
@@ -211,17 +218,11 @@ def detect_glare_plan(image: np.ndarray) -> dict[str, object] | None:
         noise_sigma = 1.0
     stroke_px = stroke_srgb > max(14.0, 5.0 * noise_sigma)
 
-    lin = _SRGB_TO_LIN[preview]
+    lin = cv2.LUT(preview, _SRGB_TO_LIN_CV)
     y_lin = (0.0722 * lin[..., 0] + 0.7152 * lin[..., 1] + 0.2126 * lin[..., 2]).astype(
         np.float32
     )
     min_c = lin.min(axis=2)
-    clip_px = preview.min(axis=2) >= 250
-    # White pixels clipped over more than a quarter of the page mean a digital
-    # white page or an overexposed capture; localized de-veil is not reliable
-    # there and must never touch clean digital pages.
-    if float(clip_px.mean()) > PAGE_CLIP_MAX:
-        return None
 
     # Page-relative paper chromaticity. A warm indoor-light cast shifts the
     # whole page, so compare bright pixels to the page's own paper chromaticity

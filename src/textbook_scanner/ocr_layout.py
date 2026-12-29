@@ -768,6 +768,13 @@ def _crop_region_image(
                 crop = full_bgr[cy0:cy1, tight_x0:tight_x1].copy()
                 bg_bgr = _paper_fill_color(crop)
                 cx0, cx1 = tight_x0, tight_x1
+                for wx0, wy0, wx1, wy1 in masked_outside:
+                    mx0 = max(0, wx0 - cx0 - seam_margin)
+                    my0 = max(0, wy0 - cy0 - seam_margin)
+                    mx1 = min(crop.shape[1], wx1 - cx0 + seam_margin)
+                    my1 = min(crop.shape[0], wy1 - cy0 + seam_margin)
+                    if mx1 > mx0 and my1 > my0:
+                        crop[my0:my1, mx0:mx1] = bg_bgr
                 is_narrow_isolated = True
     if not is_narrow_isolated:
         trim_left = max(0, left_keep - seam_margin - cx0)
@@ -1372,10 +1379,23 @@ def _body_ocr_groups(
     for run in runs:
         # Only compact fragmented columns/cards gain from grouping; normal
         # heading+paragraph pairs stay separate blocks for structured export.
+        # Refuse to group when any non-group block intersects the union bbox,
+        # otherwise mask_interior=False would unmask and double-OCR that sibling.
         if len(run) >= 4:
-            groups.append(run)
-        else:
-            groups.extend([[i] for i in run])
+            gx0 = min(blocks[i][0] for i in run)
+            gy0 = min(blocks[i][1] for i in run)
+            gx1 = max(blocks[i][2] for i in run)
+            gy1 = max(blocks[i][3] for i in run)
+            run_set = set(run)
+            has_interior_sibling = any(
+                _intersection_area((gx0, gy0, gx1, gy1), blocks[j]) > 0
+                for j in range(n)
+                if j not in run_set
+            )
+            if not has_interior_sibling:
+                groups.append(run)
+                continue
+        groups.extend([[i] for i in run])
     return groups
 
 
@@ -1487,7 +1507,7 @@ def _generate_layout_ocr(
                     crop_img = td_path / f"grp_{grp[0]}.png"
                     crop_pil.save(crop_img, dpi=(dpi, dpi))
                     region_tree, _group_txt = run_single(
-                        crop_img, options, page_number, None, dpi
+                        crop_img, options, page_number, 6, dpi
                     )
                 line_nodes = list(region_tree.iter_by_class(OcrClass.LINE))
                 if not line_nodes:
@@ -1545,8 +1565,46 @@ def _generate_layout_ocr(
                     ).strip()
                     if not blk_text:
                         continue
-                    for n in lines:
-                        page_children.append(n)
+                    # Fpdf2PdfRenderer only renders page.lines when page.paragraphs
+                    # is empty. Wrap grouped LINE nodes in a PARAGRAPH so they are
+                    # never silently dropped on pages with ungrouped paragraphs.
+                    if all(n.ocr_class == OcrClass.PARAGRAPH for n in lines):
+                        for n in lines:
+                            page_children.append(n)
+                    else:
+                        para_lines: list[OcrElement] = []
+                        for n in lines:
+                            if n.ocr_class == OcrClass.PARAGRAPH:
+                                if para_lines:
+                                    page_children.append(
+                                        OcrElement(
+                                            ocr_class=OcrClass.PARAGRAPH,
+                                            bbox=BoundingBox(
+                                                left=float(bx0),
+                                                top=float(by0),
+                                                right=float(bx1),
+                                                bottom=float(by1),
+                                            ),
+                                            children=para_lines,
+                                        )
+                                    )
+                                    para_lines = []
+                                page_children.append(n)
+                            else:
+                                para_lines.append(n)
+                        if para_lines:
+                            page_children.append(
+                                OcrElement(
+                                    ocr_class=OcrClass.PARAGRAPH,
+                                    bbox=BoundingBox(
+                                        left=float(bx0),
+                                        top=float(by0),
+                                        right=float(bx1),
+                                        bottom=float(by1),
+                                    ),
+                                    children=para_lines,
+                                )
+                            )
                     text_parts.append(blk_text)
                     if collect_structure:
                         dl_blk = dl_blocks[gi]

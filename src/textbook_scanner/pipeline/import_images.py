@@ -196,7 +196,7 @@ def _probe_orientation(
 ) -> tuple[int, dict]:
     """Load one preview and verify/detect its orientation (picklable for spawn)."""
     idx, img_path, expected_angle, language, frame_index = task
-    frame_bgr = load_preview_bgr(Path(img_path), max_side=1800, frame_index=frame_index)
+    frame_bgr = load_preview_bgr(Path(img_path), max_side=1600, frame_index=frame_index)
     if expected_angle is not None:
         res = quick_verify_rotation(frame_bgr, expected_angle, language=language)
     else:

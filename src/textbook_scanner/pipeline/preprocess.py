@@ -75,31 +75,43 @@ def apply_flatfield(
     """Correct uneven light and colour cast using a blank white reference frame."""
     h, w = page.shape[:2]
     ref_h, ref_w = reference.shape[:2]
-    ref = cv2.resize(
+    # Compute the low-pass illumination map on a downscaled view (sigma >= 30 px
+    # at full res is unaffected by downscaling to 1200 px) to cut RAM and CPU.
+    scale = min(1.0, 1200.0 / max(h, w))
+    sw = max(1, round(w * scale))
+    sh = max(1, round(h * scale))
+    ref_small = cv2.resize(
         reference,
-        (w, h),
-        interpolation=(cv2.INTER_LINEAR if w > ref_w or h > ref_h else cv2.INTER_AREA),
+        (sw, sh),
+        interpolation=(cv2.INTER_LINEAR if sw > ref_w or sh > ref_h else cv2.INTER_AREA),
     ).astype(np.float32)
     # Ignore the dark stand around the sheet. A normalized blur prevents that
     # surround from bleeding into the paper's illumination map at its edges.
-    gray = cv2.cvtColor(ref, cv2.COLOR_BGR2GRAY)
+    gray = cv2.cvtColor(ref_small, cv2.COLOR_BGR2GRAY)
     paper = gray >= max(5.0, float(np.percentile(gray, 90)) * 0.5)
-    if int(paper.sum()) < 100:
+    if int(paper.sum()) < max(10, round(100 * scale * scale)):
         raise ValueError("White-sheet reference is too dark to measure the light")
     weights = paper.astype(np.float32)
-    sigma = max(30.0, min(h, w) / 18.0)
+    sigma = max(2.0, max(30.0, min(h, w) / 18.0) * scale)
     weight_blur = cv2.GaussianBlur(weights, (0, 0), sigmaX=sigma, sigmaY=sigma)
     ref_blur = cv2.GaussianBlur(
-        ref * weights[..., None], (0, 0), sigmaX=sigma, sigmaY=sigma
+        ref_small * weights[..., None], (0, 0), sigmaX=sigma, sigmaY=sigma
     )
     ref_blur /= np.maximum(weight_blur[..., None], 0.001)
     # A shared neutral target corrects the sheet's colour cast as well as
     # vignetting. Per-channel targets would preserve the original colour cast.
-    target = float(ref[paper].mean())
-    ratio = np.clip(target / np.maximum(ref_blur, 1.0), 0.5, 2.0)
-    ratio[weight_blur < 0.1] = 1.0
-    corrected = page.astype(np.float32) * ratio
-    blended = page.astype(np.float32) * (1.0 - strength) + corrected * strength
+    target = float(ref_small[paper].mean())
+    ratio_small = np.clip(target / np.maximum(ref_blur, 1.0), 0.5, 2.0)
+    # Smooth transition outside the white sheet instead of a hard step seam.
+    alpha = np.clip((weight_blur - 0.05) / 0.15, 0.0, 1.0)[..., None]
+    ratio_small = (1.0 + (ratio_small - 1.0) * alpha).astype(np.float32)
+    ratio = (
+        cv2.resize(ratio_small, (w, h), interpolation=cv2.INTER_LINEAR)
+        if (sw != w or sh != h)
+        else ratio_small
+    )
+    page_f = page.astype(np.float32)
+    blended = page_f * (1.0 + (ratio - 1.0) * float(strength))
     return np.clip(_soft_highlight_shoulder(blended), 0, 255).astype(np.uint8)
 
 
@@ -813,8 +825,11 @@ def _preprocess_one_page(
                     box[2] >= image.shape[1] * 0.75 and box[3] >= image.shape[0] * 0.75
                 ):
                     pre_crop_shape = image.shape
+                    same_tone = tone_source is image
                     image = crop_box(image, box, margin_ratio=0.012)
-                    if tone_source.shape == pre_crop_shape:
+                    if same_tone:
+                        tone_source = image
+                    elif tone_source.shape == pre_crop_shape:
                         tone_source = crop_box(tone_source, box, margin_ratio=0.012)
                     flags.append("smart_crop")
                     logs.append(f"Page {page_no}: smart-cropped to page area")
@@ -844,14 +859,18 @@ def _preprocess_one_page(
                 logs.append(f"Page {page_no}: page edge not found; keeping full frame")
             else:
                 pre_warp_shape = image.shape
-                warped_tone = (
-                    warp_boundary_image(tone_source, boundary, None)
-                    if tone_source.shape == pre_warp_shape
-                    else None
-                )
-                image = warp_boundary_image(image, boundary, None)
-                if warped_tone is not None:
-                    tone_source = warped_tone
+                if tone_source is image:
+                    image = warp_boundary_image(image, boundary, None)
+                    tone_source = image
+                else:
+                    warped_tone = (
+                        warp_boundary_image(tone_source, boundary, None)
+                        if tone_source.shape == pre_warp_shape
+                        else None
+                    )
+                    image = warp_boundary_image(image, boundary, None)
+                    if warped_tone is not None:
+                        tone_source = warped_tone
 
         if "page_rectified" in flags or "page_warped" in flags:
             # The four-point warp already squared the page, and Hough
@@ -859,10 +878,13 @@ def _preprocess_one_page(
             logs.append(f"Page {page_no}: page already squared by the four-point warp")
         elif "split_spread" in flags and project["smart_crop"]:
             pre_deskew_shape = image.shape
+            same_tone = tone_source is image
             image, angle = deskew(image)
             if abs(angle) >= 0.25:
                 flags.append(f"deskewed:{angle:.2f}")
-                if tone_source.shape == pre_deskew_shape:
+                if same_tone:
+                    tone_source = image
+                elif tone_source.shape == pre_deskew_shape:
                     # Apply the same Hough angle so the pre-tone raster stays aligned.
                     th, tw = tone_source.shape[:2]
                     matrix = cv2.getRotationMatrix2D((tw / 2, th / 2), angle, 1.0)
@@ -874,6 +896,8 @@ def _preprocess_one_page(
                         borderMode=cv2.BORDER_CONSTANT,
                         borderValue=(255, 255, 255),
                     )
+            elif same_tone:
+                tone_source = image
 
         # Crop percentages refer to the rectified page before manual rotation.
         if page["crop_override"]:
@@ -884,16 +908,22 @@ def _preprocess_one_page(
                 slice(round(y0 * h), round(y1 * h)),
                 slice(round(x0 * w), round(x1 * w)),
             )
+            same_tone = tone_source is image
             image = image[crop_slices]
             if min(image.shape[:2]) < 10:
                 raise ValueError("Manual crop is too small")
-            if tone_source.shape == pre_crop_shape:
+            if same_tone:
+                tone_source = image
+            elif tone_source.shape == pre_crop_shape:
                 tone_source = tone_source[crop_slices]
             flags.append("manual_crop")
         if page["rotation_override"]:
             pre_rot_shape = image.shape
+            same_tone = tone_source is image
             image = apply_rotation(image, page["rotation_override"])
-            if tone_source.shape == pre_rot_shape:
+            if same_tone:
+                tone_source = image
+            elif tone_source.shape == pre_rot_shape:
                 tone_source = apply_rotation(tone_source, page["rotation_override"])
             flags.append(f"manual_rotation:{page['rotation_override']}")
         side = page["side"] if "side" in page.keys() and page["side"] else "single"
@@ -1012,6 +1042,11 @@ def _preprocess_one_page(
                         corrected = auto_white_balance(corrected)
                     if "glare_reduced" in flags:
                         retone_plan = detect_glare_plan(corrected)
+                        glare_bbox_norm = (
+                            retone_plan.get("glare_bbox_norm")
+                            if retone_plan is not None
+                            else None
+                        )
                         if retone_plan is not None:
                             corrected = deveil_linear_rgb(corrected, retone_plan)
                     retone_contrast_gate = corrected if enhance_enabled else None

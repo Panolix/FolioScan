@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Textbook Scanner × Lore — Current State &amp; Card Parity Library</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../src/textbook_scanner/static/fonts/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  :root {
+    color-scheme: dark;
+    --bg: #141414;
+    --well: #101010;
+    --surface: #1a1a1a;
+    --surface-2: #212121;
+    --surface-3: #262626;
+    --hover: #2c2c2c;
+    --b-1: #282828;
+    --b-2: #353535;
+    --b-3: #474747;
+    --t-1: #f5f5f5;
+    --t-2: #d4d4d4;
+    --t-3: #a6a6a6;
+    --t-4: #949494;
+    --accent: #38aee6;
+    --accent-hover: #56beee;
+    --accent-soft: rgba(56, 174, 230, .14);
+    --on-accent: #06131c;
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, .13);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, .13);
+    --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, .13);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Consolas, "Cascadia Code", monospace;
+    --card-r: 10px;
+  }
+
+  body[data-radius="14"] { --card-r: 14px; }
+
+  * { box-sizing: border-box; }
+  html { font-size: 14px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--t-1);
+    font: 400 14px/1.45 var(--font-sans);
+    font-optical-sizing: auto;
+    font-feature-settings: "cv02", "cv03", "cv04";
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  code {
+    font-family: var(--font-mono);
+    font-size: .86em;
+    background: var(--surface-3);
+    color: var(--t-2);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(26, 26, 26, .94);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--b-1);
+    padding: 10px 22px;
+  }
+  .topbar-inner {
+    max-width: 1340px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .brand-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+    flex: none;
+  }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .seg {
+    display: inline-flex; padding: 2px; gap: 2px;
+    border-radius: 6px; background: var(--well); border: 1px solid var(--b-1);
+  }
+  .seg button {
+    appearance: none; border: 0; background: transparent; color: var(--t-3);
+    height: 25px; padding: 0 9px; border-radius: 4px;
+    font: 500 12px/1 var(--font-sans); cursor: pointer;
+    transition: background-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .seg button.active { background: var(--surface-3); color: var(--accent); }
+  .seg-label { font-size: 11.5px; color: var(--t-4); }
+
+  .wrap {
+    max-width: 1340px; margin: 0 auto;
+    padding: 24px 22px 72px;
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--b-1);
+    border-top-color: #303030;
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .panel-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .kicker {
+    font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--t-3); margin-bottom: 4px;
+  }
+  .kicker.is-accent { color: var(--accent); }
+  .kicker.is-bad { color: var(--bad); }
+  .kicker.is-good { color: var(--good); }
+  .sub { font-size: 12.5px; color: var(--t-4); margin: 0; max-width: 78ch; }
+  h1 { margin: 0 0 6px; font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+  h2 { margin: 0; font-size: 15px; font-weight: 600; }
+
+  /* Pills & tags */
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 22px; padding: 0 8px; border-radius: 999px;
+    font: 550 11.5px/1 var(--font-sans); white-space: nowrap;
+    border: 1px solid color-mix(in srgb, var(--c) 34%, transparent);
+    background: color-mix(in srgb, var(--c) 12%, transparent);
+    color: var(--c);
+  }
+  .pill::before { content: ""; width: 5.5px; height: 5.5px; border-radius: 50%; background: currentColor; }
+  body[data-case="upper"] .pill.caseable { text-transform: uppercase; letter-spacing: .02em; font-size: 11px; }
+  .c-good { --c: #34d399; }
+  .c-warn { --c: #fbbf24; }
+  .c-bad { --c: #f87171; }
+  .c-accent { --c: #38aee6; }
+  .c-muted { --c: #a6a6a6; }
+
+  .tag {
+    display: inline-flex; align-items: center; height: 21px; padding: 0 7px;
+    border-radius: 5px; border: 1px solid var(--b-1); background: var(--surface-2);
+    color: var(--t-3); font: 500 11.5px/1 var(--font-sans); white-space: nowrap;
+  }
+  .tag-on-s2 { background: var(--surface-3); border-color: var(--b-2); color: var(--t-2); }
+
+  /* Covers */
+  .cover {
+    width: 48px; height: 64px; border-radius: 6px; flex: none;
+    display: grid; place-items: center; text-align: center;
+    font: 700 10px/1.15 var(--font-sans); color: #fff;
+    border: 1px solid var(--b-2);
+    background: linear-gradient(155deg, #2563eb, #1e3a8a);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+    overflow: hidden;
+  }
+  .cover.amber { background: linear-gradient(155deg, #d97706, #78350f); }
+  .cover.empty {
+    background: var(--surface-3); color: var(--t-3);
+    box-shadow: none; font-size: 12px; letter-spacing: .04em;
+  }
+
+  /* Overflow dots menu */
+  .menu-wrap { position: relative; flex: none; }
+  .icon-btn {
+    appearance: none; width: 26px; height: 26px; border-radius: 6px;
+    border: 1px solid var(--b-2); background: var(--surface-3); color: var(--t-3);
+    display: grid; place-items: center; cursor: pointer;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 110ms var(--ease);
+  }
+  .icon-btn.ghost { background: transparent; border-color: transparent; }
+  .icon-btn.ghost:hover, .menu-wrap.open .icon-btn.ghost {
+    background: var(--hover); border-color: var(--b-3); color: var(--t-1);
+  }
+  .icon-btn:hover, .menu-wrap.open .icon-btn {
+    background: var(--hover); border-color: var(--b-3); color: var(--t-1);
+  }
+  .icon-btn:active { transform: scale(0.96); }
+  .popover {
+    position: absolute; right: 0; top: calc(100% + 4px); z-index: 40;
+    min-width: 172px; padding: 4px; border-radius: 8px;
+    background: var(--surface-3); border: 1px solid var(--b-2);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, .55);
+    display: none;
+  }
+  .popover.up { top: auto; bottom: calc(100% + 4px); }
+  .menu-wrap.open .popover { display: block; }
+  .menu-item {
+    display: flex; width: 100%; border: 0; border-radius: 5px;
+    background: transparent; color: var(--t-1); padding: 7px 9px;
+    font: 500 12.5px/1.2 var(--font-sans); text-align: left; cursor: pointer;
+  }
+  .menu-item:hover { background: var(--hover); }
+  .menu-item.danger { color: var(--bad); }
+  .menu-item.danger:hover { background: var(--bad-soft); }
+  .menu-sep { height: 1px; margin: 4px 2px; background: var(--b-1); }
+
+  /* Card base */
+  .card-demo {
+    position: relative;
+    display: flex; flex-direction: column;
+    min-height: 152px;
+    border-radius: var(--card-r);
+    padding: 14px 15px;
+    background: var(--surface-2);
+    border: 1px solid var(--b-1);
+    cursor: pointer; user-select: none;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 180ms var(--ease);
+  }
+  .card-demo:hover { background: var(--surface-3); border-color: var(--b-3); }
+  .card-demo:active { background: var(--hover); transform: scale(0.992); transition-duration: 100ms; }
+  .card-demo.flat-on-bg { background: var(--surface); border-radius: 14px; }
+  .card-demo.flat-on-bg:hover { background: var(--surface-2); border-color: var(--b-3); }
+
+  .card-top { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+  .card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .card-row-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; min-height: 24px;
+  }
+  .card-title {
+    margin-top: 8px; font-size: 14.5px; font-weight: 600; line-height: 1.3;
+    color: var(--t-1);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .card-meta {
+    margin-top: 3px; font-size: 12.5px; color: var(--t-3);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .card-foot {
+    margin-top: auto;
+    padding-top: 9px;
+    border-top: 1px solid var(--b-1);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12px; color: var(--t-4);
+  }
+  .card-foot.no-rule { border-top: none; padding-top: 12px; }
+  .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+
+  /* Broken "Before" replica */
+  .broken-dots {
+    display: inline-grid; place-items: center;
+    width: 26px; height: 26px; border-radius: 6px;
+    background: var(--surface-3); border: 1px solid var(--b-2); color: var(--t-3);
+    margin: 11px 0 -8px -11px;
+  }
+
+  /* Option C: hover-reveal top-right swap */
+  .swap-slot { position: relative; display: inline-flex; align-items: center; justify-content: flex-end; min-height: 26px; }
+  .swap-slot .swap-menu {
+    position: absolute; right: 0; top: 0; opacity: 0; pointer-events: none;
+    transition: opacity 150ms var(--ease);
+  }
+  .swap-slot .swap-pill { transition: opacity 150ms var(--ease); }
+  .card-demo:hover .swap-slot .swap-pill,
+  .card-demo:focus-within .swap-slot .swap-pill,
+  .swap-slot:has(.menu-wrap.open) .swap-pill { opacity: 0; }
+  .card-demo:hover .swap-slot .swap-menu,
+  .card-demo:focus-within .swap-slot .swap-menu,
+  .swap-slot:has(.menu-wrap.open) .swap-menu { opacity: 1; pointer-events: auto; }
+
+  /* Diff table */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--b-1); text-align: left; vertical-align: top; }
+  th {
+    font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--t-3); background: var(--surface-2);
+  }
+  tr:last-child td { border-bottom: none; }
+
+  /* Splash swatch */
+  .swatches { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
+  .swatch-box {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; border-radius: 8px;
+    border: 1px solid var(--b-2); background: var(--surface-2);
+  }
+  .chip-color { width: 28px; height: 28px; border-radius: 6px; border: 1px solid rgba(255,255,255,.16); }
+
+  .checklist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .chk-item {
+    display: flex; gap: 9px; align-items: flex-start;
+    padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--b-1); background: var(--surface-2);
+    font-size: 12.5px;
+  }
+  .chk-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex: none; }
+  .chk-dot.done { background: var(--good); }
+  .chk-dot.pick { background: var(--accent); }
+
+  @media (max-width: 980px) {
+    .grid-2, .grid-3, .checklist { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body data-case="title" data-radius="10">
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="brand-dot"></span>
+      <div>
+        <strong style="font-size:14px;">Textbook Scanner × Lore — Card &amp; UI Parity Audit</strong>
+        <span style="color:var(--t-3);font-size:12.5px;"> · Current state vs. recommended unified design</span>
+      </div>
+    </div>
+    <div class="controls">
+      <span class="seg-label">Status casing:</span>
+      <div class="seg" role="group" aria-label="Status pill casing">
+        <button type="button" class="active" data-set-case="title">Title Case</button>
+        <button type="button" data-set-case="upper">UPPERCASE</button>
+      </div>
+      <span class="seg-label">Card radius:</span>
+      <div class="seg" role="group" aria-label="Card radius">
+        <button type="button" class="active" data-set-radius="10">10 px</button>
+        <button type="button" data-set-radius="14">14 px</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- Intro -->
+  <section class="panel">
+    <div class="kicker">Why the two apps look out of sync</div>
+    <h1>Top-right corner conflict: status badge vs. quick-actions <code>⋯</code></h1>
+    <p class="sub">
+      In <strong>Lore</strong>, the status pill (<code>• BEREIT</code>) owns the top-right corner and there is no <code>⋯</code> menu on the card.
+      In <strong>Textbook Scanner</strong>, the <code>⋯</code> menu was placed in the top-right (and previously broke into the bottom-left due to a CSS cascade bug), pushing the status pill to the left.
+      Both apps share the exact same <strong>Charcoal Studio</strong> palette (<code>#141414</code> / <code>#1a1a1a</code> / <code>#212121</code> / <code>#38aee6</code>) — and the Textbook Scanner bootup splash screen has now been updated to match <code>#141414</code> too.
+    </p>
+    <div class="swatches">
+      <div class="swatch-box">
+        <span class="chip-color" style="background:#0b0d12;"></span>
+        <div><strong>Old TB Splash</strong><div class="sub"><code>#0b0d12</code> navy-black (removed)</div></div>
+      </div>
+      <div class="swatch-box">
+        <span class="chip-color" style="background:#141414;"></span>
+        <div><strong>Fixed TB Splash &amp; App BG</strong><div class="sub"><code>#141414</code> Charcoal Studio (matches Lore)</div></div>
+      </div>
+      <div class="swatch-box">
+        <span class="chip-color" style="background:#1a1a1a;"></span>
+        <div><strong>Surface</strong><div class="sub"><code>#1a1a1a</code> cards &amp; topbar</div></div>
+      </div>
+      <div class="swatch-box">
+        <span class="chip-color" style="background:#38aee6;"></span>
+        <div><strong>Accent</strong><div class="sub"><code>#38aee6</code> interactive &amp; active</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. CURRENT STATE -->
+  <section class="grid-3">
+    <!-- TB Before -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="kicker is-bad">Before · Textbook Scanner (Broken)</div>
+          <p class="sub"><code>.row-menu</code> overrode <code>.book-card-menu</code>, dropping <code>⋯</code> outside the bottom-left. Lowercase <code>Needs pdf</code>, cramped 260 px width.</p>
+        </div>
+      </div>
+      <div class="card-demo" style="min-height:176px;max-width:290px;">
+        <div class="card-top">
+          <div class="cover">EuV</div>
+          <div class="card-body" style="padding-right:30px;">
+            <div class="badges" style="margin-bottom:6px;">
+              <span class="pill c-muted">Needs pdf</span>
+            </div>
+            <div class="card-title">Entdecken und Verstehen 9/10</div>
+            <div class="card-meta tabular">Cornelsen · Auto size · 300 DPI</div>
+          </div>
+        </div>
+        <div class="card-foot tabular"><span>Updated 2026-12-28</span></div>
+        <span class="broken-dots" title="Overflowed below card">⋯</span>
+      </div>
+    </div>
+
+    <!-- TB Now (Fixed) -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="kicker is-good">Now · Textbook Scanner (Fixed Today)</div>
+          <p class="sub"><code>⋯</code> properly pinned top-right, <code>Needs PDF</code> casing + cyan tint, 320 px min width, full title width.</p>
+        </div>
+      </div>
+      <div class="card-demo">
+        <div class="card-top">
+          <div class="cover">EuV</div>
+          <div class="card-body">
+            <div class="card-row-top">
+              <div class="badges">
+                <span class="pill c-accent caseable">Needs PDF</span>
+                <span class="pill c-warn tabular">1 to review</span>
+              </div>
+              <div class="menu-wrap">
+                <button class="icon-btn" type="button" data-menu aria-label="More actions">⋯</button>
+                <div class="popover">
+                  <button class="menu-item" type="button">Open workspace</button>
+                  <button class="menu-item" type="button">Export backup ZIP</button>
+                  <div class="menu-sep"></div>
+                  <button class="menu-item danger" type="button">Delete book…</button>
+                </div>
+              </div>
+            </div>
+            <div class="card-title">Entdecken und Verstehen 9/10</div>
+            <div class="card-meta tabular">Cornelsen · Auto size · 300 DPI</div>
+          </div>
+        </div>
+        <div class="card-foot tabular"><span>Updated 2026-12-28</span></div>
+      </div>
+    </div>
+
+    <!-- Lore Current -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="kicker">Now · Lore (Current Live App)</div>
+          <p class="sub">No cover, no <code>⋯</code> button. Format badge left, <strong>status pill top-right</strong>, tags at bottom. Floats directly on <code>#141414</code>.</p>
+        </div>
+      </div>
+      <div style="background:var(--bg);padding:12px;border-radius:8px;border:1px dashed var(--b-2);">
+        <div class="card-demo flat-on-bg">
+          <div class="card-row-top">
+            <span class="tag">PDF</span>
+            <span class="pill c-good" style="text-transform:uppercase;font-size:11px;letter-spacing:.02em;">Bereit</span>
+          </div>
+          <div class="card-title" style="margin-top:12px;">Entdecken und Verstehen 9/10</div>
+          <div class="card-meta tabular">260 Seiten · 1245 Passagen · 522 Abb.</div>
+          <div class="card-foot no-rule" style="justify-content:flex-start;gap:6px;">
+            <span class="tag">Geschichte</span>
+            <span class="tag">Klassen 9/10</span>
+            <span class="tag">DE</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. RECOMMENDED OPTION A -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="kicker is-accent">★ Recommended · Option A — Status Top-Right, Quiet <code>⋯</code> in Footer</div>
+        <h2>Identical visual anchor in both apps, zero lost functionality</h2>
+        <p class="sub">
+          The status pill always owns the top-right corner (just like Lore). Quick actions (<code>⋯</code>) live calmly in the bottom-right footer slot — always clickable, never overlapping or displacing status badges, and opening upward cleanly.
+        </p>
+      </div>
+      <span class="pill c-good">Best suite parity</span>
+    </div>
+
+    <div class="grid-2">
+      <!-- Option A: Textbook Scanner -->
+      <div style="background:var(--bg);padding:14px;border-radius:8px;border:1px solid var(--b-1);">
+        <div class="kicker" style="margin-bottom:10px;">Textbook Scanner with Option A</div>
+        <div class="card-demo">
+          <div class="card-top">
+            <div class="cover">EuV</div>
+            <div class="card-body">
+              <div class="card-row-top">
+                <span class="tag tag-on-s2">PDF</span>
+                <div class="badges" style="justify-content:flex-end;">
+                  <span class="pill c-warn tabular">1 to review</span>
+                  <span class="pill c-accent caseable">Needs PDF</span>
+                </div>
+              </div>
+              <div class="card-title">Entdecken und Verstehen 9/10</div>
+              <div class="card-meta tabular">Cornelsen · Auto size · 300 DPI</div>
+            </div>
+          </div>
+          <div class="card-foot tabular">
+            <span>Updated 2026-12-28</span>
+            <div class="menu-wrap">
+              <button class="icon-btn ghost" type="button" data-menu aria-label="More actions">⋯</button>
+              <div class="popover up">
+                <button class="menu-item" type="button">Open workspace</button>
+                <button class="menu-item" type="button">Export backup ZIP</button>
+                <div class="menu-sep"></div>
+                <button class="menu-item danger" type="button">Delete book…</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Option A: Lore -->
+      <div style="background:var(--bg);padding:14px;border-radius:8px;border:1px solid var(--b-1);">
+        <div class="kicker" style="margin-bottom:10px;">Lore with Option A</div>
+        <div class="card-demo">
+          <div class="card-top">
+            <div class="cover">EuV</div>
+            <div class="card-body">
+              <div class="card-row-top">
+                <span class="tag tag-on-s2">PDF</span>
+                <span class="pill c-good caseable">Bereit</span>
+              </div>
+              <div class="card-title">Entdecken und Verstehen 9/10</div>
+              <div class="card-meta tabular">260 Seiten · 1245 Passagen · 522 Abb.</div>
+            </div>
+          </div>
+          <div class="card-foot">
+            <div class="badges">
+              <span class="tag tag-on-s2">Geschichte</span>
+              <span class="tag tag-on-s2">Klassen 9/10</span>
+              <span class="tag tag-on-s2">DE</span>
+            </div>
+            <div class="menu-wrap">
+              <button class="icon-btn ghost" type="button" data-menu aria-label="More actions">⋯</button>
+              <div class="popover up">
+                <button class="menu-item" type="button">Öffnen</button>
+                <button class="menu-item" type="button">Neu indizieren</button>
+                <button class="menu-item" type="button">Für KI exportieren</button>
+                <div class="menu-sep"></div>
+                <button class="menu-item danger" type="button">Entfernen…</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. ALTERNATIVES B & C -->
+  <section class="grid-2">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="kicker">Option B — Pure Lore (No <code>⋯</code> on Cards)</div>
+          <p class="sub">Remove quick-action menus from cards in Textbook Scanner too. Delete/backup live only inside the book workspace. Simplest look, 1 extra click for common actions.</p>
+        </div>
+      </div>
+      <div class="card-demo">
+        <div class="card-top">
+          <div class="cover amber">EG 1</div>
+          <div class="card-body">
+            <div class="card-row-top">
+              <span class="tag tag-on-s2">PDF</span>
+              <span class="pill c-good caseable">Ready</span>
+            </div>
+            <div class="card-title">Expedition Geschichte 1</div>
+            <div class="card-meta tabular">No publisher · A4 · 300 DPI</div>
+          </div>
+        </div>
+        <div class="card-foot tabular"><span>Updated 2026-12-28</span><span class="pill c-warn tabular">3 to review</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="kicker">Option C — Hover-Reveal Swap in Top-Right</div>
+          <p class="sub">Status pill sits top-right at rest; hovering the card swaps it for <code>⋯</code>. Very clean at rest, though less discoverable (hover the card below to test).</p>
+        </div>
+      </div>
+      <div class="card-demo">
+        <div class="card-top">
+          <div class="cover amber">EG 1</div>
+          <div class="card-body">
+            <div class="card-row-top">
+              <span class="tag tag-on-s2">PDF</span>
+              <div class="swap-slot">
+                <span class="pill c-good caseable swap-pill">Ready</span>
+                <div class="menu-wrap swap-menu">
+                  <button class="icon-btn" type="button" data-menu aria-label="More actions">⋯</button>
+                  <div class="popover">
+                    <button class="menu-item" type="button">Open workspace</button>
+                    <button class="menu-item" type="button">Export backup ZIP</button>
+                    <div class="menu-sep"></div>
+                    <button class="menu-item danger" type="button">Delete book…</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card-title">Expedition Geschichte 1</div>
+            <div class="card-meta tabular">No publisher · A4 · 300 DPI</div>
+          </div>
+        </div>
+        <div class="card-foot tabular"><span>Updated 2026-12-28</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. SIDE-BY-SIDE SPEC TABLE -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="kicker">Exact Code Comparison</div>
+        <h2>Textbook Scanner vs. Lore</h2>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:20%;">Detail</th>
+          <th style="width:30%;">Textbook Scanner (after today's fixes)</th>
+          <th style="width:28%;">Lore (current)</th>
+          <th style="width:22%;">Recommended Target</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Top-right card slot</strong></td>
+          <td><code>⋯</code> menu button (now fixed inside card)</td>
+          <td>Status pill (<code>• BEREIT</code>); no <code>⋯</code> button</td>
+          <td>Status pill top-right; <code>⋯</code> in footer (Option A)</td>
+        </tr>
+        <tr>
+          <td><strong>Cover thumbnail</strong></td>
+          <td><code>48×64</code> real page thumbnail or <code>PDF</code> placeholder</td>
+          <td>None (format tag <code>PDF</code> only)</td>
+          <td>Keep cover in TB; optional <code>48×64</code> cover in Lore</td>
+        </tr>
+        <tr>
+          <td><strong>Status casing</strong></td>
+          <td>Title Case (<code>Ready</code>, <code>Needs PDF</code>, <code>Needs review</code>)</td>
+          <td>UPPERCASE (<code>BEREIT</code>, <code>EXTRAKTION</code>)</td>
+          <td>Pick one suite-wide (toggle at top to preview)</td>
+        </tr>
+        <tr>
+          <td><strong>Card radius &amp; fill</strong></td>
+          <td><code>10 px</code>, <code>#212121</code> inside <code>#1a1a1a</code> container</td>
+          <td><code>14 px</code>, <code>#1a1a1a</code> directly on <code>#141414</code></td>
+          <td>Match radius (<code>10 px</code> matches TB panels/dialogs)</td>
+        </tr>
+        <tr>
+          <td><strong>Footer row</strong></td>
+          <td><code>Updated YYYY-MM-DD</code> with top divider</td>
+          <td>Tag chips (<code>Geschichte</code>, <code>Klassen 9/10</code>, <code>DE</code>)</td>
+          <td>Left: date/tags · Right: quiet ghost <code>⋯</code></td>
+        </tr>
+        <tr>
+          <td><strong>Bootup / splash screen</strong></td>
+          <td>Fixed: <code>#141414</code> bg, <code>#f5f5f5</code> text, <code>#a6a6a6</code> muted</td>
+          <td>Native egui window directly on <code>#141414</code></td>
+          <td>Aligned ✓</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 5. FIX STATUS -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="kicker">Action Status</div>
+        <h2>What's already fixed vs. waiting on your pick</h2>
+      </div>
+    </div>
+    <div class="checklist">
+      <div class="chk-item"><span class="chk-dot done"></span><div><strong>TB <code>⋯</code> overflow fixed</strong><br><span class="sub">Raised <code>.row-menu.book-card-menu</code> specificity so it stays inside the card, plus open popover z-index fix.</span></div></div>
+      <div class="chk-item"><span class="chk-dot done"></span><div><strong>TB bootup splash updated</strong><br><span class="sub"><code>desktop.py</code> changed from old <code>#0b0d12</code> navy to <code>#141414</code> Charcoal Studio (+ updated test).</span></div></div>
+      <div class="chk-item"><span class="chk-dot done"></span><div><strong>TB status casing &amp; colors</strong><br><span class="sub"><code>Needs pdf</code> → <code>Needs PDF</code>, plus semantic badge colors for <code>needs_pdf</code>, <code>needs_ocr</code>, <code>needs_preprocess</code>, <code>calibration_changed</code>.</span></div></div>
+      <div class="chk-item"><span class="chk-dot done"></span><div><strong>TB drawers, toggles, sliders</strong><br><span class="sub">Fixed calibration drawer header/10 px gap, checked-toggle hover border, file input height, zoom fill reset, stale colors.</span></div></div>
+      <div class="chk-item"><span class="chk-dot pick"></span><div><strong>Pick Option A, B, or C</strong><br><span class="sub">Move TB's <code>⋯</code> into the footer (or remove / hover-swap) so both apps put the status pill top-right.</span></div></div>
+      <div class="chk-item"><span class="chk-dot pick"></span><div><strong>Apply matching card layout to Lore</strong><br><span class="sub">Once you pick an option + status casing + radius, update <code>Lore/crates/lore-app/src/widgets.rs</code> to match.</span></div></div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  document.querySelectorAll('[data-set-case]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.body.dataset.case = btn.dataset.setCase;
+      document.querySelectorAll('[data-set-case]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+  document.querySelectorAll('[data-set-radius]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.body.dataset.radius = btn.dataset.setRadius;
+      document.querySelectorAll('[data-set-radius]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+  document.addEventListener('click', (e) => {
+    const trigger = e.target.closest('[data-menu]');
+    if (trigger) {
+      e.stopPropagation();
+      const wrap = trigger.closest('.menu-wrap');
+      const wasOpen = wrap.classList.contains('open');
+      document.querySelectorAll('.menu-wrap.open').forEach(w => w.classList.remove('open'));
+      if (!wasOpen) wrap.classList.add('open');
+      return;
+    }
+    if (!e.target.closest('.popover')) {
+      document.querySelectorAll('.menu-wrap.open').forEach(w => w.classList.remove('open'));
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.menu-wrap.open').forEach(w => w.classList.remove('open'));
+    }
+  });
+</script>
+</body>
+</html>

@@ -658,6 +658,7 @@
     stage.appendChild(image);
     ensureOverlays();
     zoom.value = '100';
+    syncRangeFill(zoom);
     sourceSelect.value = 'work';
     reviewButtons();
     try {
@@ -855,7 +856,16 @@
 
   function setStatus(status) {
     const badge = document.getElementById('job-status');
-    const labels = {done: 'Ready', preprocessed_with_errors: 'Needs review'};
+    const labels = {
+      done: 'Ready',
+      preprocessed_with_errors: 'Needs review',
+      needs_pdf: 'Needs PDF',
+      needs_ocr: 'Needs OCR',
+      needs_preprocess: 'Needs processing',
+      needs_import: 'Needs import',
+      pdf_built: 'PDF built',
+      calibration_changed: 'Reference changed',
+    };
     if (badge) { badge.textContent = labels[status] || status.replaceAll('_', ' '); badge.className = `badge badge-${status}`; }
     if (panel) {
       panel.classList.remove('hidden', 'is-running', 'is-queued', 'is-done', 'is-error', 'is-idle', 'is-cancelled');

@@ -645,7 +645,7 @@ class PackagingCrossPlatformTests(unittest.TestCase):
         self.assertTrue(any("sys_platform == 'linux'" in item for item in extra))
         desktop_source = (ROOT / "desktop.py").read_text(encoding="utf-8")
         self.assertIn("QTWEBENGINE_DISABLE_SANDBOX", desktop_source)
-        self.assertIn('background_color="#0b0d12"', desktop_source)
+        self.assertIn('background_color="#141414"', desktop_source)
         start = (ROOT / "start.sh").read_text(encoding="utf-8")
         self.assertIn("--extra linux-native", start)
 

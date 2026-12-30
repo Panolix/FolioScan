@@ -445,13 +445,13 @@ def _build_splash_html() -> str:
 <head>
 <meta charset="utf-8">
 <style>
-  html, body {{ height: 100%; margin: 0; background: #0b0d12; color: #f1f5f9; font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; display: grid; place-items: center; }}
+  html, body {{ height: 100%; margin: 0; background: #141414; color: #f5f5f5; font: 14px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; font-optical-sizing: auto; font-feature-settings: "cv02", "cv03", "cv04"; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; display: grid; place-items: center; }}
   .wrap {{ text-align: center; }}
-  .mark {{ width: 64px; height: 64px; margin: 0 auto 14px; display: block; object-fit: contain; filter: drop-shadow(0 0 1px rgba(148, 163, 184, .35)) drop-shadow(0 10px 26px rgba(0, 0, 0, .45)); }}
-  .mark-fallback {{ border-radius: 14px; background: #1c202b; color: #f1f5f9; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; }}
+  .mark {{ width: 64px; height: 64px; margin: 0 auto 14px; display: block; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255, 255, 255, .14)) drop-shadow(0 10px 26px rgba(0, 0, 0, .45)); }}
+  .mark-fallback {{ border-radius: 14px; background: #262626; color: #f5f5f5; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; }}
   .spin {{ width: 18px; height: 18px; margin: 14px auto 0; border: 2px solid rgba(56,174,230,.22); border-top-color: #38aee6; border-radius: 50%; animation: s .75s linear infinite; }}
   h1 {{ margin: 0 0 4px; font-size: 1.07rem; font-weight: 600; }}
-  p {{ margin: 0; color: #94a3b8; font-size: .857rem; }}
+  p {{ margin: 0; color: #a6a6a6; font-size: .857rem; }}
   @keyframes s {{ to {{ transform: rotate(360deg); }} }}
 </style>
 </head>
@@ -749,7 +749,7 @@ def _run_desktop(requested_port: int | None) -> None:
                 height=1000,
                 min_size=(1000, 700),
                 confirm_close=False,
-                background_color="#0b0d12",
+                background_color="#141414",
                 js_api=api,
             )
             api._window = window

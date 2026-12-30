@@ -32,7 +32,8 @@
       <span class="chip {{ 'is-ready' if pdf_exists and not stale_output else '' }}">3. Ready</span>
     </nav>
     <span id="head-status-badge" class="badge badge-{{ head_state }}">
-      {{ 'Ready' if head_state == 'done' else ('Needs review' if head_state == 'preprocessed_with_errors' else head_state|replace('_', ' ')|capitalize) }}
+      {% set status_labels = {'done': 'Ready', 'preprocessed_with_errors': 'Needs review', 'needs_pdf': 'Needs PDF', 'needs_ocr': 'Needs OCR', 'needs_preprocess': 'Needs processing', 'needs_import': 'Needs import', 'pdf_built': 'PDF built', 'calibration_changed': 'Reference changed'} %}
+      {{ status_labels.get(head_state, head_state|replace('_', ' ')|capitalize) }}
     </span>
   </div>
 </div>
@@ -256,7 +257,7 @@
               </div>
               <span class="hint">Higher strengthens subtle inner-spine whitening.</span>
             </label>
-            <div class="field" style="justify-content:center;">
+            <div class="field setup-inline-check">
               <label class="check">
                 <input type="checkbox" name="export_markdown" {% if project['export_markdown'] %}checked{% endif %}>
                 <span>Export structured Markdown (.md)</span>

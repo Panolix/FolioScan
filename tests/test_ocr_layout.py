@@ -516,6 +516,9 @@ class LayoutWarpTelemetryTests(unittest.TestCase):
             self.assertEqual(len(blocks), 1)
             self.assertIsNone(warp_out.get("warp"))
             self.assertEqual(len(doclayout.detect_layout(page)), 1)
+            legacy_blocks, legacy_warp = doclayout.detect_layout_with_warp(page)
+            self.assertEqual(len(legacy_blocks), 1)
+            self.assertIsNone(legacy_warp)
 
         warp_arr = np.array([[2.5, 0.99, -0.3, 0.014, -0.002]], dtype=np.float32)
         with (
@@ -568,6 +571,38 @@ class LayoutWarpTelemetryTests(unittest.TestCase):
             )
         )
         self.assertIsNone(qa.layout_warp_advisory({"roll_deg": 0.0}))
+        self.assertIsNone(
+            qa.layout_warp_advisory(
+                {
+                    "roll_deg": 1.0,
+                    "roll_confidence": 1.0,
+                    "shear_deg": 0.0,
+                    "kx": 0.02,
+                }
+            )
+        )
+        self.assertIsNone(
+            qa.layout_warp_advisory(
+                {
+                    "roll_deg": True,
+                    "roll_confidence": 1.0,
+                    "shear_deg": 0.0,
+                    "kx": 0.02,
+                    "ky": 0.0,
+                }
+            )
+        )
+        self.assertIsNone(
+            qa.layout_warp_advisory(
+                {
+                    "roll_deg": 1.0,
+                    "roll_confidence": False,
+                    "shear_deg": 0.0,
+                    "kx": 0.02,
+                    "ky": 0.0,
+                }
+            )
+        )
 
     def test_layout_warp_telemetry_roundtrips_into_report_data(self):
         import json

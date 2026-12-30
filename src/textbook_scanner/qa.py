@@ -326,12 +326,23 @@ def layout_warp_advisory(warp: object | None) -> dict | None:
             return warp.get(name)
         return getattr(warp, name, None)
 
+    def number(name: str, default: float | None = None) -> float:
+        value = field(name)
+        if value is None:
+            if default is not None:
+                return default
+            raise TypeError(name)
+        # bool is an int subclass; never coerce telemetry flags into numbers.
+        if isinstance(value, bool):
+            raise TypeError(name)
+        return float(value)
+
     try:
-        roll = float(field("roll_deg"))
-        confidence = float(field("roll_confidence") or 0.0)
-        shear = float(field("shear_deg"))
-        kx = float(field("kx"))
-        ky = float(field("ky"))
+        roll = number("roll_deg")
+        confidence = number("roll_confidence", 0.0)
+        shear = number("shear_deg")
+        kx = number("kx")
+        ky = number("ky")
     except (TypeError, ValueError):
         return None
     if not all(math.isfinite(value) for value in (roll, confidence, shear, kx, ky)):

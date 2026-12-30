@@ -1535,9 +1535,7 @@ def _tesseract_fallback_title(
                 timeout=15,
                 env=settings.tesseract_env(),
                 check=False,
-                creationflags=subprocess.CREATE_NO_WINDOW
-                if sys.platform == "win32"
-                else 0,
+                creationflags=settings._with_no_window_flags(0),
             )
             hocr_p = out_base.with_suffix(".hocr")
             if proc.returncode != 0 or not hocr_p.is_file():

@@ -621,6 +621,38 @@ def _order_blocks_column_coherent(
             ),
         )
 
+    def _spread_halves(
+        items: list[LayoutBlock],
+    ) -> tuple[list[LayoutBlock], list[LayoutBlock]] | None:
+        """Split a two-page spread with a clean central gutter into page halves.
+
+        A spread has independent left/right page columns sharing the same y
+        coordinates; horizontal banding across the full width would hoist a
+        right-page heading ahead of the left-page body. Only split when no
+        block crosses the page centre and both halves carry real content.
+        """
+        if len(items) < 4 or width <= height * 1.15:
+            # Two-page spreads are landscape; portrait two-column pages keep
+            # their row/band ordering (e.g. 2x2 exercise-card grids).
+            return None
+        center = width * 0.5
+        if any(
+            b.bbox[0] < center < b.bbox[2]
+            for b in items
+        ):
+            return None
+        left = [b for b in items if b.bbox[2] <= center]
+        right = [b for b in items if b.bbox[0] >= center]
+        if len(left) < 2 or len(right) < 2:
+            return None
+        if max(b.bbox[2] for b in left) >= min(b.bbox[0] for b in right):
+            return None
+        min_span = height * 0.20
+        for side in (left, right):
+            if max(b.bbox[3] for b in side) - min(b.bbox[1] for b in side) < min_span:
+                return None
+        return left, right
+
     def _order_zone(items: list[LayoutBlock], depth: int = 0) -> list[LayoutBlock]:
         if len(items) <= 1 or depth > 16:
             return list(items)
@@ -633,6 +665,13 @@ def _order_blocks_column_coherent(
                 if margin_items:
                     out.extend(_order_zone(margin_items, depth + 1))
                 return out
+        spread = _spread_halves(items)
+        if spread is not None:
+            left, right = spread
+            return [
+                *_order_zone(left, depth + 1),
+                *_order_zone(right, depth + 1),
+            ]
         grid_order = _visual_grid_order(items, width, height)
         if grid_order is not None:
             return grid_order
@@ -645,14 +684,32 @@ def _order_blocks_column_coherent(
             for band in bands:
                 out.extend(_order_zone(band, depth + 1))
             return out
-        # 2) A spanning visual block (full-width map/illustration/flowchart):
-        # keep the figure with any captions/labels inside it as one vertical
-        # unit, while text columns above/below it keep their own column order.
+        # 2) A spanning block (full-width map/illustration/flowchart or a
+        # full-width text/table block crossing the column gutter): keep the
+        # block with any captions/labels inside it as one vertical unit, while
+        # text columns above/below it keep their own column order. Treating
+        # wide text blocks as normal column members lets them asymmetrically
+        # merge with one column and push the other column past a block that
+        # actually belongs below both.
         spanning_visuals = [
             b
             for b in items
-            if b.label in {"image", "chart", "seal"}
-            and (b.bbox[2] - b.bbox[0]) >= width * 0.60
+            if (b.bbox[2] - b.bbox[0]) >= width * 0.60
+            and (
+                b.label in {"image", "chart", "seal"}
+                or b.label
+                in {
+                    "text",
+                    "content",
+                    "abstract",
+                    "reference_content",
+                    "table",
+                    "paragraph_title",
+                    "doc_title",
+                    "figure_title",
+                    "vision_footnote",
+                }
+            )
         ]
         if spanning_visuals:
             sids = {id(b) for b in spanning_visuals}
@@ -670,13 +727,23 @@ def _order_blocks_column_coherent(
                 x0, y0, x1, y1 = blk.bbox
                 cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
                 bw = max(1, x1 - x0)
-                if any(
-                    v.bbox[0] - 2 <= cx <= v.bbox[2] + 2
-                    and v.bbox[1] - 2 <= cy <= v.bbox[3] + 2
+                containing = [
+                    v
                     for v in spanning_visuals
-                ):
-                    loose.append(blk)
-                    continue
+                    if v.bbox[0] - 2 <= cx <= v.bbox[2] + 2
+                    and v.bbox[1] - 2 <= cy <= v.bbox[3] + 2
+                ]
+                if containing:
+                    # Labels/captions inside a spanning figure belong to it;
+                    # an ordinary column block swallowed by a wide text/table
+                    # box is ambiguous, so fall through to column clustering.
+                    if any(
+                        v.label in {"image", "chart", "seal"} for v in containing
+                    ):
+                        loose.append(blk)
+                        continue
+                    ambiguous = True
+                    break
                 if blk.label in {"vision_footnote", "figure_title"}:
                     attached = False
                     for v in spanning_visuals:

@@ -44,6 +44,102 @@ class ReadingOrderFixTests(unittest.TestCase):
             ],
         )
 
+    def test_two_page_spread_keeps_each_page_title_with_its_own_body(self):
+        blocks = [
+            LayoutBlock("paragraph_title", 0.97, (90, 90, 608, 150), 0),
+            LayoutBlock("text", 0.99, (86, 196, 813, 636), 1),
+            LayoutBlock("text", 0.99, (86, 656, 813, 1096), 2),
+            LayoutBlock("text", 0.99, (87, 1117, 813, 1557), 3),
+            LayoutBlock("paragraph_title", 0.97, (1292, 88, 1875, 150), 4),
+            LayoutBlock("text", 0.99, (1287, 196, 2013, 636), 5),
+            LayoutBlock("text", 0.99, (1286, 657, 2014, 1095), 6),
+            LayoutBlock("text", 0.99, (1288, 1117, 2014, 1556), 7),
+        ]
+        ordered = doclayout._order_blocks_column_coherent(blocks, 2400, 1700)
+        self.assertEqual(
+            [b.bbox for b in ordered],
+            [
+                (90, 90, 608, 150),
+                (86, 196, 813, 636),
+                (86, 656, 813, 1096),
+                (87, 1117, 813, 1557),
+                (1292, 88, 1875, 150),
+                (1287, 196, 2013, 636),
+                (1286, 657, 2014, 1095),
+                (1288, 1117, 2014, 1556),
+            ],
+        )
+
+    def test_full_width_block_below_two_columns_stays_after_both_columns(self):
+        # Gaps below band_gap so horizontal banding cannot handle this; the
+        # spanning-block separator path must keep the wide block after both
+        # columns instead of merging it into one column.
+        blocks = [
+            LayoutBlock("paragraph_title", 0.97, (160, 120, 400, 170), 0),
+            LayoutBlock("text", 0.99, (160, 175, 620, 600), 1),
+            LayoutBlock("text", 0.99, (760, 175, 1220, 600), 2),
+            LayoutBlock("text", 0.99, (180, 600, 1220, 700), 3),
+        ]
+        ordered = doclayout._order_blocks_column_coherent(blocks, 1400, 1000)
+        self.assertEqual(
+            [b.bbox for b in ordered],
+            [
+                (160, 120, 400, 170),
+                (160, 175, 620, 600),
+                (760, 175, 1220, 600),
+                (180, 600, 1220, 700),
+            ],
+        )
+
+    def test_portrait_two_column_card_grid_keeps_row_bands(self):
+        def card(x, y, label):
+            return [
+                LayoutBlock("paragraph_title", 0.97, (x, y, x + 126, y + 38), 0),
+                LayoutBlock("text", 0.99, (x, y + 64, x + 174, y + 414), 1),
+            ]
+
+        blocks = [
+            *card(137, 261, "A"),
+            *card(878, 261, "B"),
+            *card(137, 901, "C"),
+            *card(878, 901, "D"),
+            LayoutBlock("text", 0.99, (143, 1635, 387, 1836), 2),
+        ]
+        ordered = doclayout._order_blocks_column_coherent(blocks, 1650, 2330)
+        self.assertEqual(
+            [b.bbox[1] for b in ordered],
+            [261, 325, 261, 325, 901, 965, 901, 965, 1635],
+        )
+
+    def test_spanning_block_keeps_columns_above_and_below_coherent(self):
+        blocks = [
+            LayoutBlock("text", 0.99, (160, 175, 620, 500), 0),
+            LayoutBlock("text", 0.99, (760, 175, 1220, 500), 1),
+            LayoutBlock("text", 0.99, (180, 500, 1220, 600), 2),
+            LayoutBlock("text", 0.99, (160, 600, 620, 900), 3),
+            LayoutBlock("text", 0.99, (760, 600, 1220, 900), 4),
+        ]
+        ordered = doclayout._order_blocks_column_coherent(blocks, 1400, 1000)
+        self.assertEqual(
+            [b.bbox for b in ordered],
+            [
+                (160, 175, 620, 500),
+                (760, 175, 1220, 500),
+                (180, 500, 1220, 600),
+                (160, 600, 620, 900),
+                (760, 600, 1220, 900),
+            ],
+        )
+
+    def test_single_column_full_width_text_keeps_top_to_bottom_order(self):
+        blocks = [
+            LayoutBlock("text", 0.99, (160, 100, 1220, 200), 0),
+            LayoutBlock("text", 0.99, (160, 205, 1220, 350), 1),
+            LayoutBlock("text", 0.99, (180, 355, 1220, 500), 2),
+        ]
+        ordered = doclayout._order_blocks_column_coherent(blocks, 1400, 1000)
+        self.assertEqual([b.bbox[1] for b in ordered], [100, 205, 355])
+
     def test_slightly_overlapping_two_column_blocks_read_column_by_column(self):
         blocks = [
             LayoutBlock("paragraph_title", 0.95, (0, 410, 845, 544), 0),

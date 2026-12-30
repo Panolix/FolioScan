@@ -97,6 +97,22 @@ OCR_WORKER_CAPS = {"tesseract": 4, "rapidocr": 2}
 # output and ~2.5-3 GB RAM per worker. Three workers is the safe default for
 # 16 GB Apple Silicon.
 MACOS_RAPIDOCR_WORKERS = 3
+# Measured peak combined RSS on a 16 GB M1 Pro with 3 CoreML worker processes
+# over a 12-page real batch was ~7.2 GB (~2.0-2.65 GB RSS per worker plus the
+# OCRmyPDF parent). Cap process workers by host RAM so 8 GB Macs do not swap
+# while 24/32 GB+ machines can keep more workers in flight.
+MACOS_RAPIDOCR_WORKERS_MAX = 4
+MACOS_RAPIDOCR_RAM_FRACTION = 0.55
+MACOS_RAPIDOCR_WORKER_RSS_GB = 2.8
+
+
+def macos_rapidocr_worker_cap(ram_gb: float | None = None) -> int:
+    """Maximum safe concurrent CoreML RapidOCR process workers for host RAM."""
+    if ram_gb is None or float(ram_gb) <= 0:
+        return MACOS_RAPIDOCR_WORKERS
+    budget_gb = float(ram_gb) * MACOS_RAPIDOCR_RAM_FRACTION
+    cap = int(budget_gb // MACOS_RAPIDOCR_WORKER_RSS_GB)
+    return max(1, min(MACOS_RAPIDOCR_WORKERS_MAX, cap))
 # Windows RapidOCR runs on DirectML. Threaded OCRmyPDF workers share one engine
 # behind the process-wide GPU execution lock, so their OCR calls serialize;
 # worker processes each own an engine and run concurrently. A real 19-page book
@@ -132,6 +148,7 @@ def ocr_worker_count(
     platform: str | None = None,
     gpu_active: bool = False,
     vram_mb: int | None = None,
+    ram_gb: float | None = None,
 ) -> int:
     cpus = max(1, cpu_count if cpu_count is not None else (os.cpu_count() or 1))
     platform = platform or sys.platform
@@ -140,7 +157,7 @@ def ocr_worker_count(
         if cap >= 2:
             return max(1, min(cap, cpus))
     cap = (
-        MACOS_RAPIDOCR_WORKERS
+        macos_rapidocr_worker_cap(ram_gb)
         if platform == "darwin" and engine == "rapidocr"
         else OCR_WORKER_CAPS.get(engine, 1)
     )
@@ -159,6 +176,7 @@ def ocr_options(
     platform: str | None = None,
     gpu_active: object = _UNSET,
     vram_mb: object = _UNSET,
+    ram_gb: object = _UNSET,
 ) -> dict:
     """Options verified to leave the OCR text and visible page images unchanged.
 
@@ -187,12 +205,21 @@ def ocr_options(
         vram_mb = None if vram_mb is _UNSET else vram_mb
     gpu_active_bool = bool(gpu_active)
     vram = int(vram_mb) if isinstance(vram_mb, (int, float)) else None
+    if ram_gb is _UNSET:
+        ram_value = (
+            gpu.host_memory_gb()
+            if platform == sys.platform == "darwin" and engine == "rapidocr"
+            else None
+        )
+    else:
+        ram_value = float(ram_gb) if isinstance(ram_gb, (int, float)) else None
     jobs = ocr_worker_count(
         engine,
         cpu_count,
         platform=platform,
         gpu_active=gpu_active_bool,
         vram_mb=vram,
+        ram_gb=ram_value,
     )
     use_processes = platform == "darwin" and engine == "rapidocr" and gpu_active_bool
     if platform == "win32" and engine == "rapidocr":

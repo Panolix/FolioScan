@@ -5,7 +5,11 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from textbook_scanner.pipeline.ocr import ocr_options, ocr_worker_count
+from textbook_scanner.pipeline.ocr import (
+    macos_rapidocr_worker_cap,
+    ocr_options,
+    ocr_worker_count,
+)
 
 
 class OcrOptionsTests(unittest.TestCase):
@@ -42,6 +46,98 @@ class OcrOptionsTests(unittest.TestCase):
         self.assertEqual(
             ocr_worker_count("tesseract", cpu_count=16, platform="darwin"), 4
         )
+
+    def test_macos_rapidocr_worker_cap_scales_with_host_ram(self):
+        # Measured peak per CoreML worker ~2.65 GB RSS plus OCRmyPDF parent:
+        # 8 GB keeps one worker, 16 GB keeps the tested 3-worker default, and
+        # 24/32 GB+ can keep four workers without swapping.
+        self.assertEqual(macos_rapidocr_worker_cap(8), 1)
+        self.assertEqual(macos_rapidocr_worker_cap(16), 3)
+        self.assertEqual(macos_rapidocr_worker_cap(24), 4)
+        self.assertEqual(macos_rapidocr_worker_cap(32), 4)
+        self.assertEqual(macos_rapidocr_worker_cap(None), 3)
+        self.assertEqual(
+            ocr_worker_count(
+                "rapidocr", cpu_count=16, platform="darwin", ram_gb=8
+            ),
+            1,
+        )
+        self.assertEqual(
+            ocr_worker_count(
+                "rapidocr", cpu_count=16, platform="darwin", ram_gb=16
+            ),
+            3,
+        )
+        self.assertEqual(
+            ocr_worker_count(
+                "rapidocr", cpu_count=16, platform="darwin", ram_gb=32
+            ),
+            4,
+        )
+        # CPU count still bounds the RAM-derived cap.
+        self.assertEqual(
+            ocr_worker_count(
+                "rapidocr", cpu_count=2, platform="darwin", ram_gb=32
+            ),
+            2,
+        )
+        # RAM cap applies to macOS RapidOCR only.
+        self.assertEqual(
+            ocr_worker_count(
+                "rapidocr", cpu_count=16, platform="linux", ram_gb=8
+            ),
+            2,
+        )
+        self.assertEqual(
+            ocr_worker_count(
+                "tesseract", cpu_count=16, platform="darwin", ram_gb=8
+            ),
+            4,
+        )
+
+    def test_macos_rapidocr_options_auto_detect_host_ram(self):
+        from unittest.mock import patch
+
+        from textbook_scanner.pipeline import ocr as ocr_pipeline
+
+        with (
+            patch.object(ocr_pipeline.sys, "platform", "darwin"),
+            patch.object(ocr_pipeline.gpu, "host_memory_gb", return_value=8.0),
+        ):
+            options = ocr_options(
+                "rapidocr",
+                ["deu"],
+                Path("book.txt"),
+                cpu_count=10,
+                platform="darwin",
+                gpu_active=True,
+            )
+        self.assertIs(options["use_threads"], False)
+        self.assertEqual(options["jobs"], 1)
+
+    def test_macos_rapidocr_options_pass_ram_cap(self):
+        eight = ocr_options(
+            "rapidocr",
+            ["deu"],
+            Path("book.txt"),
+            cpu_count=10,
+            platform="darwin",
+            gpu_active=True,
+            ram_gb=8,
+        )
+        self.assertIs(eight["use_threads"], False)
+        self.assertEqual(eight["jobs"], 1)
+        thirty_two = ocr_options(
+            "rapidocr",
+            ["deu"],
+            Path("book.txt"),
+            cpu_count=10,
+            platform="darwin",
+            gpu_active=True,
+            ram_gb=32,
+        )
+        self.assertIs(thirty_two["use_threads"], False)
+        self.assertEqual(thirty_two["jobs"], 4)
 
     def test_tesseract_options_are_lossless_and_threaded(self):
         options = ocr_options(
@@ -220,6 +316,7 @@ class OcrOptionsTests(unittest.TestCase):
             cpu_count=10,
             platform="darwin",
             gpu_active=True,
+            ram_gb=16,
         )
         self.assertEqual(options["optimize"], 1)
         self.assertIs(options["use_threads"], False)

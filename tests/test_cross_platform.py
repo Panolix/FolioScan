@@ -170,6 +170,104 @@ class CoreMLProviderTests(unittest.TestCase):
             self.assertIn("CoreML", str(summary["detail"]))
             self.assertIn("Apple M2", str(summary["detail"]))
 
+    def test_rapidocr_provider_routes_recognition_tiers_by_model(self):
+        available = ("CoreMLExecutionProvider", "CPUExecutionProvider")
+        with (
+            patch.object(gpu.sys, "platform", "darwin"),
+            patch.object(gpu, "available_onnx_providers", return_value=available),
+            patch.object(gpu, "_cuda_runtime_usable", return_value=False),
+        ):
+            self.assertEqual(
+                gpu.rapidocr_provider_for_tier("medium"),
+                "CoreMLExecutionProvider",
+            )
+            self.assertEqual(
+                gpu.rapidocr_provider_for_tier(None),
+                "CoreMLExecutionProvider",
+            )
+            for tier in ("small", "tiny", "SMALL"):
+                self.assertEqual(
+                    gpu.rapidocr_provider_for_tier(tier),
+                    "CPUExecutionProvider",
+                )
+                self.assertFalse(gpu.rapidocr_uses_acceleration(tier))
+            self.assertTrue(gpu.rapidocr_uses_acceleration("medium"))
+            medium_params = gpu.rapidocr_provider_params("medium")
+            self.assertIs(
+                medium_params["EngineConfig.onnxruntime.use_coreml"], True
+            )
+            small_params = gpu.rapidocr_provider_params("small")
+            self.assertNotIn(
+                "EngineConfig.onnxruntime.use_coreml", small_params
+            )
+            self.assertIn(
+                "EngineConfig.onnxruntime.intra_op_num_threads", small_params
+            )
+            self.assertEqual(
+                small_params["EngineConfig.onnxruntime.inter_op_num_threads"], 1
+            )
+        # Windows DirectML keeps accelerating small/tiny tiers (only CoreML
+        # showed the 2.5x slowdown); make sure the rule is macOS-scoped.
+        dml_available = ("DmlExecutionProvider", "CPUExecutionProvider")
+        with (
+            patch.object(gpu.sys, "platform", "win32"),
+            patch.object(
+                gpu, "available_onnx_providers", return_value=dml_available
+            ),
+            patch.object(gpu, "_cuda_runtime_usable", return_value=False),
+            patch.object(gpu, "configure_rapidocr_directml"),
+        ):
+            self.assertEqual(
+                gpu.rapidocr_provider_for_tier("small"),
+                "DmlExecutionProvider",
+            )
+            self.assertTrue(gpu.rapidocr_uses_acceleration("small"))
+            self.assertTrue(
+                gpu.rapidocr_provider_params("small")[
+                    "EngineConfig.onnxruntime.use_dml"
+                ]
+            )
+        # Linux CUDA keeps accelerating every tier and returns the CUDA params.
+        cuda_available = ("CUDAExecutionProvider", "CPUExecutionProvider")
+        with (
+            patch.object(gpu.sys, "platform", "linux"),
+            patch.object(
+                gpu, "available_onnx_providers", return_value=cuda_available
+            ),
+            patch.object(gpu, "_cuda_runtime_usable", return_value=True),
+        ):
+            self.assertEqual(
+                gpu.rapidocr_provider_for_tier("small"),
+                "CUDAExecutionProvider",
+            )
+            cuda_params = gpu.rapidocr_provider_params("medium")
+            self.assertIs(cuda_params["EngineConfig.onnxruntime.use_cuda"], True)
+            self.assertEqual(
+                cuda_params[
+                    "EngineConfig.onnxruntime.cuda_ep_cfg.arena_extend_strategy"
+                ],
+                "kSameAsRequested",
+            )
+            self.assertEqual(
+                cuda_params[
+                    "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search"
+                ],
+                "HEURISTIC",
+            )
+
+    def test_host_memory_gb_parses_macos_sysctl(self):
+        gpu.host_memory_gb.cache_clear()
+        fake = Mock(returncode=0, stdout="17179869184\n", stderr="")
+        try:
+            with (
+                patch.object(gpu.sys, "platform", "darwin"),
+                patch.object(gpu.subprocess, "run", return_value=fake) as run,
+            ):
+                self.assertAlmostEqual(gpu.host_memory_gb(), 16.0)
+            run.assert_called_once()
+        finally:
+            gpu.host_memory_gb.cache_clear()
+
     def test_coreml_compile_lock_serializes_and_is_reentrant(self):
         import sys as _sys
         import tempfile

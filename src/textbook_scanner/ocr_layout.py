@@ -2063,15 +2063,18 @@ def _configure_rapidocr_gpu() -> None:
         # Default PP-OCRv6 Det.box_thresh (0.5) drops curled/low-contrast
         # margin/prose lines near textbook spines; 0.3 recovers them cleanly.
         params["Det.box_thresh"] = 0.3
+        rec_tier = "medium"
         if getattr(self.rec, "ocr_version", "") == "PP-OCRv6":
             rec_tier = bundled_rapidocr_rec_type() or "medium"
             params["Det.ocr_version"] = rapidocr.OCRVersion("PP-OCRv6")
             params["Det.model_type"] = rapidocr.ModelType("small")
             params["Rec.model_type"] = rapidocr.ModelType(rec_tier)
-        if gpu.is_gpu_onnx_active():
+        # Provider choice follows the recognition model tier: on macOS CoreML
+        # speeds up rec_medium but is much slower for small/tiny recognition.
+        if gpu.rapidocr_uses_acceleration(rec_tier):
             params.pop("EngineConfig.onnxruntime.intra_op_num_threads", None)
             params.pop("EngineConfig.onnxruntime.inter_op_num_threads", None)
-            params.update(gpu.rapidocr_provider_params())
+            params.update(gpu.rapidocr_provider_params(rec_tier))
         else:
             params["EngineConfig.onnxruntime.intra_op_num_threads"] = (
                 gpu.cpu_thread_count()
@@ -2080,7 +2083,9 @@ def _configure_rapidocr_gpu() -> None:
         return params
 
     def shared_gpu_engine(config):
-        if not gpu.is_gpu_onnx_active():
+        if not gpu.rapidocr_uses_acceleration(
+            bundled_rapidocr_rec_type() or "medium"
+        ):
             return original_get_engine(config)
         with _GPU_RAPID_LOCK:
             engine = _GPU_RAPID_ENGINES.get(config)
@@ -2111,8 +2116,13 @@ def _make_rapidocr_wrapper():
 
     _configure_rapidocr_gpu()
 
+    def _rapid_accelerated() -> bool:
+        return gpu.rapidocr_uses_acceleration(
+            bundled_rapidocr_rec_type() or "medium"
+        )
+
     def _run_rapid_single(p: Path, opts, pno: int, _is_prose_column: bool, _dpi: float):
-        if gpu.is_gpu_onnx_active():
+        if _rapid_accelerated():
             with _GPU_RAPID_LOCK:
                 return RapidOcrEngine.generate_ocr(p, opts, page_number=pno)
         return RapidOcrEngine.generate_ocr(p, opts, page_number=pno)
@@ -2130,7 +2140,7 @@ def _make_rapidocr_wrapper():
             )
             return tree, ocr_tree_to_text(tree)
 
-        if gpu.is_gpu_onnx_active():
+        if _rapid_accelerated():
             with _GPU_RAPID_LOCK:
                 return _ocr_loaded()
         return _ocr_loaded()

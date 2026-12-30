@@ -299,7 +299,9 @@ class LayoutSegmentationTests(unittest.TestCase):
         config = ("region-shared-engine-test", "unique")
         try:
             with (
-                patch.object(ocr_layout.gpu, "is_gpu_onnx_active", return_value=True),
+                patch.object(
+                    ocr_layout.gpu, "rapidocr_uses_acceleration", return_value=True
+                ),
                 patch.object(
                     ocr_layout.gpu, "coreml_compile_lock", side_effect=fake_lock
                 ),

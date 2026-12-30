@@ -599,10 +599,91 @@ def cpu_thread_count() -> int:
     return max(1, logical // 2)
 
 
-def rapidocr_provider_params() -> dict[str, object]:
-    """Return RapidOCR EngineConfig ONNX Runtime parameters for active hardware."""
+# On Apple Silicon CoreML accelerates the large PP-OCRv6 rec_medium model
+# (measured 2.3x faster than CPU on an M1 Pro) but is 2.5-3.4x slower for the
+# small/tiny recognition tiers because graph-compilation/dispatch overhead
+# dominates. Route those lighter recognition models to CPU on macOS.
+MACOS_CPU_RAPIDOCR_REC_TIERS = frozenset({"small", "tiny"})
+
+
+def rapidocr_provider_for_tier(
+    rec_tier: str | None = None, *, platform: str | None = None
+) -> str:
+    """Return the RapidOCR execution provider for a recognition tier.
+
+    Defaults to the active accelerated provider. On macOS, ``small``/``tiny``
+    recognition models intentionally stay on CPU while ``medium`` (and an
+    unspecified/legacy tier) uses CoreML when available. Windows DirectML and
+    Linux CUDA are unaffected because only CoreML showed the slowdown.
+    """
+    platform = platform or sys.platform
+    tier = str(rec_tier or "").strip().lower()
+    if platform == "darwin" and tier in MACOS_CPU_RAPIDOCR_REC_TIERS:
+        return "CPUExecutionProvider"
     providers = onnx_providers()
-    if providers[0] == "CUDAExecutionProvider":
+    return providers[0] if providers else "CPUExecutionProvider"
+
+
+def rapidocr_uses_acceleration(
+    rec_tier: str | None = None, *, platform: str | None = None
+) -> bool:
+    """True when the RapidOCR tier should run on an accelerated EP."""
+    return (
+        rapidocr_provider_for_tier(rec_tier, platform=platform)
+        != "CPUExecutionProvider"
+    )
+
+
+@lru_cache(maxsize=1)
+def host_memory_gb() -> float | None:
+    """Total physical RAM in GiB, or None when it cannot be determined."""
+    try:
+        if sys.platform == "darwin":
+            out = subprocess.run(
+                ["sysctl", "-n", "hw.memsize"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+            if out.returncode == 0:
+                return int((out.stdout or "").strip()) / (1024**3)
+        elif sys.platform == "win32":
+            import ctypes
+
+            class _MemoryStatusEx(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            status = _MemoryStatusEx()
+            status.dwLength = ctypes.sizeof(status)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return float(status.ullTotalPhys) / (1024**3)
+        else:
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            if pages > 0 and page_size > 0:
+                return (pages * page_size) / (1024**3)
+    except Exception:
+        return None
+    return None
+
+
+def rapidocr_provider_params(
+    rec_tier: str | None = None, *, platform: str | None = None
+) -> dict[str, object]:
+    """Return RapidOCR EngineConfig ONNX Runtime parameters for active hardware."""
+    provider = rapidocr_provider_for_tier(rec_tier, platform=platform)
+    if provider == "CUDAExecutionProvider":
         # kSameAsRequested + HEURISTIC avoids cuDNN 9 / CUDA 13 memory-access failures
         # seen with RapidOCR's default kNextPowerOfTwo + EXHAUSTIVE configuration.
         return {
@@ -610,10 +691,10 @@ def rapidocr_provider_params() -> dict[str, object]:
             "EngineConfig.onnxruntime.cuda_ep_cfg.arena_extend_strategy": "kSameAsRequested",
             "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "HEURISTIC",
         }
-    if providers[0] == "DmlExecutionProvider":
+    if provider == "DmlExecutionProvider":
         configure_rapidocr_directml()
         return {"EngineConfig.onnxruntime.use_dml": True}
-    if providers[0] == "CoreMLExecutionProvider":
+    if provider == "CoreMLExecutionProvider":
         options = coreml_provider_options()
         return {
             "EngineConfig.onnxruntime.use_coreml": True,

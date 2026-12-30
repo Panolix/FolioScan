@@ -92,7 +92,7 @@ def _get_rapid_orient_engine():
                     "Rec.ocr_version": rapidocr.OCRVersion("PP-OCRv6"),
                     "Rec.model_type": rapidocr.ModelType(rec_type),
                     "Rec.lang_type": rapidocr.LangRec("ch"),
-                    **gpu.rapidocr_provider_params(),
+                    **gpu.rapidocr_provider_params(rec_type),
                 }
                 with gpu.coreml_compile_lock():
                     engine = rapidocr.RapidOCR(params=params)

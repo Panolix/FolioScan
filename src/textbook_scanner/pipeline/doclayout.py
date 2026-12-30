@@ -82,6 +82,53 @@ class LayoutBlock:
         return self.label in VISUAL_LABELS
 
 
+@dataclass(frozen=True)
+class LayoutWarpParams:
+    """Page-level warp prediction from PP-DocLayoutV4 output #5.
+
+    ``roll_deg``/``shear_deg`` are degrees; ``kx``/``ky`` are the model's
+    keystone (perspective) terms. Advisory/telemetry only: production layout
+    geometry is never changed from these values.
+    """
+
+    roll_deg: float
+    roll_confidence: float
+    shear_deg: float
+    kx: float
+    ky: float
+
+    def to_dict(self) -> dict[str, float]:
+        return {
+            "roll_deg": round(self.roll_deg, 3),
+            "roll_confidence": round(self.roll_confidence, 3),
+            "shear_deg": round(self.shear_deg, 3),
+            "kx": round(self.kx, 4),
+            "ky": round(self.ky, 4),
+        }
+
+
+def parse_warp_params(outs: object) -> LayoutWarpParams | None:
+    """Extract the optional PP-DocLayoutV4 warp head (``outs[5]``) safely.
+
+    Older exports/mocks may provide only five outputs; malformed or non-finite
+    values are ignored so layout detection keeps working unchanged.
+    """
+    if outs is None:
+        return None
+    try:
+        if len(outs) < 6:  # type: ignore[arg-type]
+            return None
+        raw = outs[5]  # type: ignore[index]
+        if raw is None:
+            return None
+        values = np.asarray(raw, dtype=np.float64).reshape(-1)
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None
+    if values.size < 5 or not bool(np.isfinite(values[:5]).all()):
+        return None
+    return LayoutWarpParams(*(float(value) for value in values[:5]))
+
+
 def model_file() -> Path:
     return settings.LAYOUT_DIR / "PP-DocLayoutV4.onnx"
 
@@ -954,13 +1001,19 @@ def _split_vertical_overlaps(
 
 
 def detect_layout(
-    bgr: np.ndarray, *, keep_tiny_numbers: bool = False
+    bgr: np.ndarray,
+    *,
+    keep_tiny_numbers: bool = False,
+    warp_out: dict[str, object] | None = None,
 ) -> list[LayoutBlock] | None:
     """Detect and order textbook layout blocks with PP-DocLayoutV4, or return None.
 
     ``keep_tiny_numbers=True`` keeps tiny aside/number blocks so OCR can decide
     from their recognized text whether they are gutter line numbers or real
-    exercise labels (``1.``, ``a)``).
+    exercise labels (``1.``, ``a)``). When ``warp_out`` is provided, the
+    optional fifth model output (``outs[5]``) is stored under ``"warp"`` as a
+    :class:`LayoutWarpParams` (or ``None``); the block return contract is
+    unchanged.
     """
     if bgr.size == 0 or not is_available():
         return None
@@ -993,6 +1046,9 @@ def detect_layout(
     q_indices = outs[2][0]
     roor = outs[3][0]
     succ = outs[4][0]
+    warp = parse_warp_params(outs)
+    if warp_out is not None:
+        warp_out["warp"] = warp
 
     raw: list[LayoutBlock] = []
     for idx in range(count):
@@ -1024,6 +1080,23 @@ def detect_layout(
     coherent = _merge_stacked_headings(coherent)
     merged = _merge_adjacent_column_text(coherent, h)
     return _split_vertical_overlaps(merged, bgr)
+
+
+def detect_layout_with_warp(
+    bgr: np.ndarray, *, keep_tiny_numbers: bool = False
+) -> tuple[list[LayoutBlock] | None, LayoutWarpParams | None]:
+    """Like :func:`detect_layout`, also returning optional warp-head telemetry.
+
+    When the loaded model exposes only the original five outputs, or its warp
+    tensor is malformed, the second item is ``None`` while blocks are still
+    returned normally.
+    """
+    warp_out: dict[str, object] = {}
+    blocks = detect_layout(
+        bgr, keep_tiny_numbers=keep_tiny_numbers, warp_out=warp_out
+    )
+    warp = warp_out.get("warp")
+    return blocks, warp if isinstance(warp, LayoutWarpParams) else None
 
 
 def has_complex_layout(blocks: list[LayoutBlock], width: int, height: int) -> bool:

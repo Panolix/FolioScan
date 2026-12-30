@@ -26,7 +26,7 @@ from ocrmypdf.builtin_plugins.tesseract_ocr import TesseractOcrEngine
 from ocrmypdf.hocrtransform import BoundingBox, HocrParser, OcrClass, OcrElement
 from PIL import Image
 
-from . import gpu, settings
+from . import gpu, qa, settings
 from .models import bundled_rapidocr_rec_type
 from .pipeline import doclayout, table_ocr
 
@@ -134,17 +134,69 @@ def _analyze_page_elements(
             else:
                 art_boxes.append((int(ax), int(ay), int(ax + aw), int(ay + ah)))
 
-    def _inside_art(x: int, y: int, cw: int, ch: int) -> bool:
-        cx, cy = x + cw * 0.5, y + ch * 0.5
-        for ax0, ay0, ax1, ay1 in art_boxes:
-            if ax0 <= cx <= ax1 and ay0 <= cy <= ay1:
+    def _flat_panel(box: tuple[int, int, int, int]) -> bool:
+        """Flat light callout/timeline panels are text backgrounds, not photos.
+
+        Require a dominant bright background, limited midtone clutter, and at
+        least a little real dark ink so screenshots/illustrations and grey
+        page-edge shadows are not mistaken for text panels.
+        """
+        ax0, ay0, ax1, ay1 = box
+        region = gray[ay0:ay1, ax0:ax1]
+        if region.size == 0:
+            return False
+        p10, p50 = np.percentile(region, [10, 50])
+        dark = float((region < 100).mean())
+        mid = float(((region >= 100) & (region < 180)).mean())
+        bright = float((region >= 180).mean())
+        return (
+            p50 >= 185.0
+            and p10 >= 90.0
+            and 0.003 <= dark < 0.10
+            and mid <= 0.30
+            and bright >= 0.60
+        )
+
+    # Dense text on tinted callout/timeline panels used to make the whole panel
+    # an art box and hide every word inside it from _recover_uncovered_text_blocks.
+    # Keep skipping photo-like art, but let words inside flat light panels through.
+    flat_art: list[tuple[int, int, int, int]] = []
+    nonflat_art: list[tuple[int, int, int, int]] = []
+    for art_box in art_boxes:
+        (flat_art if _flat_panel(art_box) else nonflat_art).append(art_box)
+    flat_art_mask = np.zeros((h, w), dtype=np.uint8)
+    for ax0, ay0, ax1, ay1 in flat_art:
+        flat_art_mask[ay0:ay1, ax0:ax1] = 1
+    strong_ink_ii = cv2.integral((diff >= 55).astype(np.uint8))
+
+    def _inside_boxes(
+        x: float, y: float, boxes: list[tuple[int, int, int, int]]
+    ) -> bool:
+        for ax0, ay0, ax1, ay1 in boxes:
+            if ax0 <= x <= ax1 and ay0 <= y <= ay1:
                 return True
         return False
+
+    def _strong_ink_pixels(x: int, y: int, cw: int, ch: int) -> int:
+        return int(
+            strong_ink_ii[y + ch, x + cw]
+            - strong_ink_ii[y, x + cw]
+            - strong_ink_ii[y + ch, x]
+            + strong_ink_ii[y, x]
+        )
 
     word_mask = np.zeros_like(clean_fg)
     for i in range(1, n_cc):
         x, y, cw, ch, area = stats[i]
-        if _inside_art(x, y, cw, ch):
+        cx, cy = x + cw * 0.5, y + ch * 0.5
+        if _inside_boxes(cx, cy, nonflat_art):
+            continue
+        if (
+            flat_art_mask[
+                min(h - 1, max(0, int(cy))), min(w - 1, max(0, int(cx)))
+            ]
+            and _strong_ink_pixels(x, y, cw, ch) < 1
+        ):
             continue
         if cw > w * 0.14 or ch > med_h * 4.5:
             if cw >= med_h * 4 and ch >= med_h * 4:
@@ -157,16 +209,17 @@ def _analyze_page_elements(
     ky = max(1, int(round(med_h * 0.10)))
     dil = cv2.dilate(word_mask, cv2.getStructuringElement(cv2.MORPH_RECT, (kx, ky)))
     n_w, _, wstats, _ = cv2.connectedComponentsWithStats(dil)
-    words = [
-        (
-            int(wstats[i][0]),
-            int(wstats[i][1]),
-            int(wstats[i][0] + wstats[i][2]),
-            int(wstats[i][1] + wstats[i][3]),
-        )
-        for i in range(1, n_w)
-        if wstats[i][3] >= max(5, med_h * 0.4) and wstats[i][2] >= 3
-    ]
+    words: list[tuple[int, int, int, int]] = []
+    for i in range(1, n_w):
+        wx, wy, ww, wh = (int(v) for v in wstats[i][:4])
+        if wh < max(5, med_h * 0.4) or ww < 3:
+            continue
+        wcx = min(w - 1, max(0, int(round(wx + ww * 0.5))))
+        wcy = min(h - 1, max(0, int(round(wy + wh * 0.5))))
+        if flat_art_mask[wcy, wcx] and ww < med_h * 1.2:
+            # Isolated dots/ticks on flat timeline or label panels are not words.
+            continue
+        words.append((wx, wy, wx + ww, wy + wh))
     return words, art_boxes, rules_y, med_h
 
 
@@ -571,6 +624,7 @@ def _detect_layout_plan(
     full_bgr: np.ndarray,
     *,
     keep_tiny_numbers: bool = False,
+    warp_out: dict[str, object] | None = None,
 ) -> tuple[
     list[doclayout.LayoutBlock] | None,
     list[tuple[int, int, int, int]],
@@ -608,7 +662,14 @@ def _detect_layout_plan(
     ]
     med_h_full = float(med_h * inv)
 
-    dl_blocks = doclayout.detect_layout(full_bgr, keep_tiny_numbers=keep_tiny_numbers)
+    if warp_out is not None:
+        dl_blocks = doclayout.detect_layout(
+            full_bgr, keep_tiny_numbers=keep_tiny_numbers, warp_out=warp_out
+        )
+    else:
+        dl_blocks = doclayout.detect_layout(
+            full_bgr, keep_tiny_numbers=keep_tiny_numbers
+        )
     if dl_blocks:
         expanded: list[doclayout.LayoutBlock] = []
         elements_full = [(w0, w1, w2, w3, "word") for (w0, w1, w2, w3) in words_full]
@@ -1319,6 +1380,25 @@ def _record_page_structure(page_number: int, items: list[dict]) -> None:
         pass
 
 
+def _record_page_layout_warp(page_number: int, warp: object | None) -> None:
+    """Persist non-destructive layout warp telemetry for the OCR report when requested."""
+    raw_dir = os.environ.get("TEXTBOOK_SCANNER_STRUCTURED_DIR", "").strip()
+    if not raw_dir or page_number < 0:
+        return
+    telemetry = qa.layout_warp_advisory(warp)
+    if telemetry is None:
+        return
+    try:
+        out_dir = Path(raw_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        target = out_dir / f"page_{int(page_number):06d}.warp.json"
+        tmp = out_dir / f".tmp-{uuid.uuid4().hex}.json"
+        tmp.write_text(json.dumps(telemetry, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(target)
+    except OSError:
+        pass
+
+
 def _body_ocr_groups(
     dl_blocks: list[doclayout.LayoutBlock] | None,
     blocks: list[tuple[int, int, int, int]],
@@ -1492,9 +1572,11 @@ def _generate_layout_ocr(
     """
     full_bgr, dpi = _read_page_image(input_file)
     fh, fw = full_bgr.shape[:2]
+    warp_out: dict[str, object] = {}
     dl_blocks, blocks, words_full, med_h_full = _detect_layout_plan(
-        full_bgr, keep_tiny_numbers=True
+        full_bgr, keep_tiny_numbers=True, warp_out=warp_out
     )
+    _record_page_layout_warp(page_number, warp_out.get("warp"))
     has_columns = bool(dl_blocks) or any(
         (bx1 - bx0) < fw * 0.90 for (bx0, _, bx1, _) in blocks
     )

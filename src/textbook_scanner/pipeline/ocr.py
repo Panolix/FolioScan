@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -581,6 +582,32 @@ def _collect_structured_pages(structured_dir: Path, count: int) -> list[list[dic
     return pages_data
 
 
+def _collect_layout_warp_telemetry(
+    structured_dir: Path, count: int
+) -> dict[int, dict]:
+    """Read optional diagnostic PP-DocLayoutV4 warp telemetry written per page."""
+    telemetry: dict[int, dict] = {}
+    for idx in range(count):
+        raw = read_json(structured_dir / f"page_{idx:06d}.warp.json")
+        if not isinstance(raw, dict):
+            continue
+        flags = raw.get("flags")
+        metrics = ("roll_deg", "roll_confidence", "shear_deg", "kx", "ky")
+        if not isinstance(flags, list) or not all(
+            isinstance(flag, str) for flag in flags
+        ):
+            continue
+        if not all(
+            isinstance(raw.get(key), (int, float))
+            and not isinstance(raw.get(key), bool)
+            and math.isfinite(float(raw[key]))
+            for key in metrics
+        ):
+            continue
+        telemetry[idx] = raw
+    return telemetry
+
+
 def _is_margin_item(item: dict) -> bool | None:
     """Return True/False when bbox metadata identifies a top/bottom margin block."""
     bbox = item.get("bbox")
@@ -1105,9 +1132,11 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
             project, pages, failed_indexes, temporary, engine, languages, ctx, reader
         )
         structured_pages = _collect_structured_pages(structured_dir, len(pages))
+        layout_warp = _collect_layout_warp_telemetry(structured_dir, len(pages))
         for replaced_idx in replacements:
             if 0 <= replaced_idx < len(structured_pages):
                 structured_pages[replaced_idx] = []
+            layout_warp.pop(replaced_idx, None)
         bookmarks = _extract_pdf_bookmarks(structured_pages)
         if replacements or bookmarks or project["first_printed_page"] is not None:
             checkpoint(ctx)
@@ -1147,6 +1176,9 @@ def run_ocr(project_id: int, ctx: JobContext) -> None:
                 zip(pages, texts, expectations, ocr_page_warnings(texts), strict=True)
             )
         ]
+        for index, check in enumerate(checks):
+            if index in layout_warp:
+                check["layout_warp"] = layout_warp[index]
         failed = [str(check["page_no"]) for check in checks if check["missing_phrases"]]
         if failed:
             raise RuntimeError(

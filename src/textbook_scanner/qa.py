@@ -1,5 +1,6 @@
 """Ground-truth search coverage and edit-distance metrics, not accuracy by text length."""
 
+import math
 import re
 import unicodedata
 from statistics import median
@@ -297,6 +298,56 @@ def phrase_check(text: str, phrases: list[str]) -> dict:
         "expected_order_retained": positions == sorted(positions)
         if not missing and prepared
         else None,
+    }
+
+
+# Diagnostic-only thresholds calibrated on the 2026-12-30 audit corpus (38
+# synthetic + 53 real pages): flat English PDF renders max |roll| = 0.33 deg
+# and max |kx| = 0.0056; clean/degraded synthetic renders max |roll| = 0.26 deg;
+# every 3-deg synthetic skew page exceeded 1.8 deg roll and every perspective
+# page exceeded 0.012 |kx|. Advisory telemetry only; never drives geometry.
+LAYOUT_WARP_ROLL_ADVISORY_DEG = 0.5
+LAYOUT_WARP_KEYSTONE_ADVISORY_KX = 0.010
+
+
+def layout_warp_advisory(warp: object | None) -> dict | None:
+    """Return non-destructive QA telemetry for PP-DocLayoutV4 warp predictions.
+
+    Accepts a ``LayoutWarpParams`` instance or a mapping/object exposing
+    ``roll_deg``, ``roll_confidence``, ``shear_deg``, ``kx`` and ``ky``.
+    Returns ``None`` when no finite prediction is available. The flags are
+    advisory diagnostics only and must not alter page geometry or ordering.
+    """
+    if warp is None:
+        return None
+
+    def field(name: str) -> object | None:
+        if isinstance(warp, dict):
+            return warp.get(name)
+        return getattr(warp, name, None)
+
+    try:
+        roll = float(field("roll_deg"))
+        confidence = float(field("roll_confidence") or 0.0)
+        shear = float(field("shear_deg"))
+        kx = float(field("kx"))
+        ky = float(field("ky"))
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(value) for value in (roll, confidence, shear, kx, ky)):
+        return None
+    flags: list[str] = []
+    if abs(roll) >= LAYOUT_WARP_ROLL_ADVISORY_DEG:
+        flags.append("layout_skew_suspected")
+    if abs(kx) >= LAYOUT_WARP_KEYSTONE_ADVISORY_KX:
+        flags.append("layout_keystone_suspected")
+    return {
+        "roll_deg": round(roll, 3),
+        "roll_confidence": round(confidence, 3),
+        "shear_deg": round(shear, 3),
+        "kx": round(kx, 4),
+        "ky": round(ky, 4),
+        "flags": flags,
     }
 
 

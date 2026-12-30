@@ -174,6 +174,75 @@ class LayoutSegmentationTests(unittest.TestCase):
             f"Column crossed gutter: {blocks}",
         )
 
+    def test_dense_flat_panel_words_are_recovered_without_duplicates(self):
+        from textbook_scanner.pipeline import doclayout
+
+        img = Image.new("RGB", (1685, 2339), (248, 248, 248))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle((80, 300, 850, 1400), fill=(212, 232, 248))
+        font = ImageFont.load_default(size=11)
+        import random
+
+        rng = random.Random(7)
+        vocab = [
+            "Infobox",
+            "Begriffe",
+            "Thema",
+            "Erklaerungen",
+            "wichtig",
+            "Text",
+            "Seite",
+            "kurz",
+            "lang",
+            "Beispiel",
+            "Zusammenfassung",
+            "Hinweis",
+            "Frage",
+            "Antwort",
+            "Kapitel",
+            "Uebung",
+        ]
+        y = 330
+        while y <= 1370:
+            words_line = [rng.choice(vocab) for _ in range(rng.randint(5, 12))]
+            draw.text((105, y), " ".join(words_line), fill=(80, 80, 80), font=font)
+            y += 11
+        bgr = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
+
+        words, _art_boxes, rules, med_h = ocr_layout._analyze_page_elements(bgr)
+        panel_words = [
+            w
+            for w in words
+            if 80 <= (w[0] + w[2]) / 2 <= 850 and 300 <= (w[1] + w[3]) / 2 <= 1400
+        ]
+        self.assertGreater(len(panel_words), 100)
+
+        body = [doclayout.LayoutBlock("text", 0.95, (950, 300, 1600, 1250), 0)]
+        elements = [(x0, y0, x1, y1, "word") for x0, y0, x1, y1 in words]
+        recovered = ocr_layout._recover_uncovered_text_blocks(
+            body, elements, 1685, 2339, med_h, rules
+        )
+        added = [b for b in recovered if b.bbox != body[0].bbox]
+        self.assertGreaterEqual(len(added), 1)
+        main = max(
+            added, key=lambda b: (b.bbox[2] - b.bbox[0]) * (b.bbox[3] - b.bbox[1])
+        )
+        self.assertEqual(main.label, "text")
+        self.assertLessEqual(main.bbox[0], 110)
+        self.assertLessEqual(main.bbox[1], 340)
+        self.assertGreaterEqual(main.bbox[2], 500)
+        self.assertGreaterEqual(main.bbox[3], 1200)
+        self.assertLess(main.bbox[0], body[0].bbox[0])
+        # Added recovery blocks never overlap the existing body block.
+        for block in added:
+            ix = max(
+                0, min(block.bbox[2], body[0].bbox[2]) - max(block.bbox[0], body[0].bbox[0])
+            )
+            iy = max(
+                0, min(block.bbox[3], body[0].bbox[3]) - max(block.bbox[1], body[0].bbox[1])
+            )
+            self.assertEqual(ix * iy, 0)
+
     def test_borderless_short_cell_table_keeps_row_order(self):
         img = Image.new("RGB", (1685, 2339), (246, 246, 246))
         draw = ImageDraw.Draw(img)
@@ -380,6 +449,154 @@ class LayoutSegmentationTests(unittest.TestCase):
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
+
+
+class LayoutWarpTelemetryTests(unittest.TestCase):
+    def test_parse_warp_params_handles_optional_and_malformed_outputs(self):
+        from textbook_scanner.pipeline import doclayout
+
+        self.assertIsNone(doclayout.parse_warp_params(None))
+        self.assertIsNone(doclayout.parse_warp_params([]))
+        self.assertIsNone(doclayout.parse_warp_params([None] * 5))
+        valid = [None] * 5 + [
+            np.array([[1.25, 0.98, -0.4, 0.0123, -0.0045]], dtype=np.float32)
+        ]
+        warp = doclayout.parse_warp_params(valid)
+        self.assertIsNotNone(warp)
+        self.assertAlmostEqual(warp.roll_deg, 1.25)
+        self.assertEqual(
+            warp.to_dict(),
+            {
+                "roll_deg": 1.25,
+                "roll_confidence": 0.98,
+                "shear_deg": -0.4,
+                "kx": 0.0123,
+                "ky": -0.0045,
+            },
+        )
+        nonfinite = [None] * 5 + [
+            np.array([[1.0, 2.0, 3.0, float("nan"), 5.0]], dtype=np.float32)
+        ]
+        self.assertIsNone(doclayout.parse_warp_params(nonfinite))
+        malformed = [None] * 5 + [np.array([["bad"]])]
+        self.assertIsNone(doclayout.parse_warp_params(malformed))
+
+    def test_detect_layout_accepts_legacy_and_warp_outputs(self):
+        from unittest.mock import patch
+
+        from textbook_scanner.pipeline import doclayout
+
+        page = np.full((200, 300, 3), 250, dtype=np.uint8)
+        cid = doclayout.LABELS.index("text")
+        boxes = np.array(
+            [[cid, 0.99, 20, 20, 180, 20, 180, 60, 20, 60]], dtype=np.float32
+        )
+        count = np.array([1], dtype=np.int64)
+        qidx = np.array([[0]], dtype=np.int64)
+        roor = np.zeros((1, 4, 4), dtype=np.float32)
+        succ = np.full((1, 4, 4), -20.0, dtype=np.float32)
+        legacy = [boxes, count, qidx, roor, succ]
+
+        class FakeSession:
+            def __init__(self, outs):
+                self.outs = outs
+
+            def run(self, *_args, **_kwargs):
+                return self.outs
+
+        with (
+            patch.object(doclayout, "is_available", return_value=True),
+            patch.object(doclayout, "_session", return_value=FakeSession(legacy)),
+        ):
+            warp_out: dict[str, object] = {}
+            blocks = doclayout.detect_layout(page, warp_out=warp_out)
+            self.assertIsNotNone(blocks)
+            self.assertEqual(len(blocks), 1)
+            self.assertIsNone(warp_out.get("warp"))
+            self.assertEqual(len(doclayout.detect_layout(page)), 1)
+
+        warp_arr = np.array([[2.5, 0.99, -0.3, 0.014, -0.002]], dtype=np.float32)
+        with (
+            patch.object(doclayout, "is_available", return_value=True),
+            patch.object(
+                doclayout,
+                "_session",
+                return_value=FakeSession(legacy + [warp_arr]),
+            ),
+        ):
+            blocks, warp = doclayout.detect_layout_with_warp(page)
+            self.assertEqual(len(blocks), 1)
+            self.assertIsNotNone(warp)
+            self.assertAlmostEqual(warp.roll_deg, 2.5)
+            warp_out = {}
+            doclayout.detect_layout(page, warp_out=warp_out)
+            self.assertIsInstance(warp_out["warp"], doclayout.LayoutWarpParams)
+
+    def test_layout_warp_advisory_thresholds_and_non_finite(self):
+        from textbook_scanner import qa
+        from textbook_scanner.pipeline.doclayout import LayoutWarpParams
+
+        self.assertIsNone(qa.layout_warp_advisory(None))
+        quiet = qa.layout_warp_advisory(
+            LayoutWarpParams(0.49, 1.0, -0.2, 0.0099, 0.02)
+        )
+        self.assertEqual(quiet["flags"], [])
+        flagged = qa.layout_warp_advisory(
+            LayoutWarpParams(-0.5, 1.0, 0.1, -0.010, 0.02)
+        )
+        self.assertEqual(
+            flagged["flags"],
+            ["layout_skew_suspected", "layout_keystone_suspected"],
+        )
+        self.assertEqual(flagged["roll_deg"], -0.5)
+        self.assertEqual(flagged["kx"], -0.01)
+        ky_only = qa.layout_warp_advisory(
+            {
+                "roll_deg": 0.0,
+                "roll_confidence": 1.0,
+                "shear_deg": 0.0,
+                "kx": 0.0,
+                "ky": 0.5,
+            }
+        )
+        self.assertEqual(ky_only["flags"], [])
+        self.assertIsNone(
+            qa.layout_warp_advisory(
+                LayoutWarpParams(float("nan"), 1.0, 0.0, 0.0, 0.0)
+            )
+        )
+        self.assertIsNone(qa.layout_warp_advisory({"roll_deg": 0.0}))
+
+    def test_layout_warp_telemetry_roundtrips_into_report_data(self):
+        import json
+        from unittest.mock import patch
+
+        from textbook_scanner import qa
+        from textbook_scanner.pipeline import doclayout
+        from textbook_scanner.pipeline import ocr as ocr_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            warp = doclayout.LayoutWarpParams(1.25, 0.98, -0.4, 0.0123, -0.0045)
+            with patch.dict(
+                os.environ,
+                {"TEXTBOOK_SCANNER_STRUCTURED_DIR": str(tmp_path)},
+            ):
+                ocr_layout._record_page_layout_warp(3, warp)
+                ocr_layout._record_page_layout_warp(4, None)
+            self.assertTrue((tmp_path / "page_000003.warp.json").is_file())
+            self.assertFalse((tmp_path / "page_000004.warp.json").exists())
+            telemetry = ocr_mod._collect_layout_warp_telemetry(tmp_path, 5)
+            self.assertEqual(list(telemetry), [3])
+            self.assertEqual(telemetry[3], qa.layout_warp_advisory(warp))
+            (tmp_path / "page_000000.warp.json").write_text(
+                "{bad json", encoding="utf-8"
+            )
+            (tmp_path / "page_000001.warp.json").write_text(
+                json.dumps({"roll_deg": 1, "flags": ["x"]}), encoding="utf-8"
+            )
+            telemetry = ocr_mod._collect_layout_warp_telemetry(tmp_path, 5)
+            self.assertEqual(list(telemetry), [3])
 
 
 if __name__ == "__main__":

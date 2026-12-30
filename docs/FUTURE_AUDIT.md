@@ -9,6 +9,13 @@ Guiding rule for the deferred items: the image/OCR pipeline has been validated
 on real textbook photos, so algorithmic or numerical rewrites are only made
 when they are proven output-identical and clearly worthwhile.
 
+> **2026-12-30 roadmap follow-up status:** see
+> [`ROADMAP_FOLLOWUP_2026-12-30.md`](ROADMAP_FOLLOWUP_2026-12-30.md). Items §5
+> (per-model CPU fallback) and §6 (duplicate `tether` optional deps) are
+> verified closed; §1–§4, §7, §9–§11 remain deferred as below. The INT8-storage
+> layout watchlist and ArbDR dewarp watchlist from the December model audit
+> were evaluated and closed as **No-Go** (see the follow-up document).
+
 ## 1. UVDoc grid interpolation peak memory (`pipeline/dewarp.py`)
 
 **Audit finding:** `_interpolate_grid()` allocates several full-resolution
@@ -194,6 +201,22 @@ confirmed on the built binaries from the release workflow:
 - macOS `.app`: active-job close dialog — both **Close** and **Cancel** behave
   correctly.
 - Linux source/AppImage with NVIDIA CUDA: doctor reports CUDA instead of CPU.
+
+## 2026-12-30 status checklist
+
+- [x] §5 Global GPU → CPU fallback — per-model `_MODEL_CPU_FALLBACK` in `gpu.py`; verified by tests.
+- [x] §6 Duplicate `tether` optional deps — resolved; `pyproject.toml`/`uv.lock` contain base deps once.
+- [x] §8 Camera API validation — guarded 400 responses implemented.
+- [x] CoreML real Apple Silicon performance/accuracy verification — audit + 2026-12-30 follow-up (byte-identical CoreML/CPU text, real timings/RSS).
+- [x] `warp_params` advisory review nits + legacy 5-output test — commit `5e13ba8`.
+- [ ] §1 UVDoc grid interpolation peak memory — still deferred (bit-exact strip version if needed).
+- [ ] §2 RapidOCR `small` tier vs `models.json` — still deferred; provider routing added, `models.json` unchanged (optional-profile design documented in follow-up).
+- [ ] §3 SQLite connection churn — negligible payoff; deferred.
+- [ ] §4 Backup accumulation / pruning — deferred; retention invariant unchanged.
+- [ ] §7 Pipeline micro-optimisations — intentionally untouched.
+- [ ] §9 Repository scripts organisation — deferred.
+- [ ] §10 Calibration original retention — intentional provenance retention.
+- [ ] §11 Manual platform QA / remaining HANDOFF scope limits — ongoing.
 
 ## Verification summary for 1.4.4
 

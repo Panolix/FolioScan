@@ -1478,7 +1478,16 @@ button.chip:active { background: #1a1a1e; }
 .page-filter { display: flex; align-items: center; gap: 8px; margin: var(--s4) 0; flex-wrap: wrap; }
 .page-filter-end { margin-left: auto; }
 .page-card.is-excluded { opacity: .55; }
-.settings-page-card { max-width: 720px; }
+.settings-page {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+.settings-page .page-head,
+.settings-page-stack {
+  max-width: none;
+}
+.settings-page-card { max-width: none; }
 .settings-storage-note { margin-top: var(--s4); overflow-wrap: anywhere; }
 .danger-zone {
   display: flex;
@@ -1724,7 +1733,7 @@ textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow:
 .page-ocr-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-bottom: 6px; }
 .page-ocr-bar > .field { flex: 1 1 140px; min-width: 0; margin: 0; }
 .preview-stage img.is-rotating { transition: transform .18s ease; }
-.settings-page-stack { max-width: 720px; }
+/* Centered inside .settings-page (see above). */
 
 /* ---------- Book Workspace ---------- */
 
@@ -2163,18 +2172,19 @@ textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow:
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  will-change: transform;
-  transition: border-color 90ms ease-out, background-color 90ms ease-out, transform 90ms ease-out;
+  transition: border-color 120ms ease-out;
 }
 .csd-trigger:hover:not(:disabled) {
   border-color: var(--input-border-hover);
+  background: var(--surface-3);
 }
-.csd-trigger:active:not(:disabled) { transform: scale(0.98) translateZ(0); }
+.csd-trigger:active:not(:disabled) { transform: none; }
 .csd-trigger:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px var(--accent);
+  border-color: var(--accent);
+  box-shadow: none;
 }
-.csd-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+.csd-trigger:disabled { opacity: 0.45; cursor: not-allowed; }
 .csd-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2204,7 +2214,7 @@ textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow:
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

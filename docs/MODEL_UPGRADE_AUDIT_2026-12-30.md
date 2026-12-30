@@ -552,9 +552,10 @@ is needed; it only changes stored OCR text/confidence values within the existing
 
 ## 12. Reproduction
 
-Temporary artifacts remain at `/tmp/ts-upgrade-audit/` (≈2.1 GB including venv, models,
-pages and results; temp storage may be cleared on reboot). Key commands, run from that
-directory with the isolated venv:
+Temporary artifacts lived at `/tmp/ts-upgrade-audit/` (≈2.1 GB including venv, models,
+pages and results) and were removed after the verified follow-ups to reclaim disk space.
+The commands below are recorded for reproduction from that directory with the isolated
+venv:
 
 ```bash
 cd /tmp/ts-upgrade-audit
@@ -605,5 +606,135 @@ cd /Users/pano/Documents/GitHub/Textbook-Scanner
 
 Model download URLs and checksums are recorded in section 2; page sources and selections
 are described by `copy_real.py`, `make_pages.py`, `real/bench_manifest.json` and
-`pages/ground_truth.json`. All result JSONs and logs are under
-`/tmp/ts-upgrade-audit/results/`.
+`pages/ground_truth.json`. Result JSONs and logs were under
+`/tmp/ts-upgrade-audit/results/` before that temporary directory was removed after the
+follow-ups.
+
+## 13. Verified zero-cost follow-ups (2026-12-30)
+
+Follow-up work stayed read-only against the same 38 synthetic + 53 real pages. No model
+files, `models.json`, `pyproject.toml`, `uv.lock`, packaging specs, or the Lore sidecar
+contract (`build_lore_sidecar`, schema/version/flags/`glare_bbox_norm`) changed. Model
+pins remain `RapidOCR 3.10.1`, `PP-OCRv6_det_small.onnx` + `PP-OCRv6_rec_medium.onnx`,
+`PP-DocLayoutV4.onnx`, `slanet-plus.onnx`, and `SyntheticDoc` + `UVDoc`.
+
+### 13.1 `warp_params` calibration and diagnostic telemetry (Go, diagnostics only)
+
+The fifth PP-DocLayoutV4 output `[roll_deg, roll_confidence, shear_deg, kx, ky]` was
+measured on all 91 pages (raw output shape `1x5`; `roll_confidence` is identically `1.00`
+on every page, so it carries no ranking signal).
+
+| Group | n | roll median | max abs roll | max abs kx | Flags at roll >= 0.5 / kx >= 0.010 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Flat English PDF renders | 28 | 0.02° | 0.33° | 0.0056 | 0/28 / 0/28 |
+| Clean + blur/glare/curve/lowres synthetic | 19 | -0.01° | 0.26° | 0.0063 | 0/19 / 0/19 |
+| Synthetic `skew3` (3° injected) | 7 | 2.05° | 4.36° (range 1.86–4.36) | 0.0080 | 7/7 / 0/7 |
+| Synthetic perspective | 5 | -0.82° | 1.22° | 0.0332 (range 0.0123–0.0332) | 5/5 / 5/5 |
+| Synthetic curve | 7 | -0.36° | 0.77° | 0.0057 | 2/7 / 0/7 |
+| Real camera German pages | 25 | 0.30° | 1.42° (p95 1.37°) | 0.0338 | 14/25 (8/10 overlap with abs deskew >= 0.25) / 7/25 |
+
+Threshold scan (false-positive rate on flat/clean groups, recall on synthetic perturbations):
+
+| Threshold | Flat PDF FP | Clean/degraded FP | Skew3 TP | Curve TP | Perspective TP | Camera flagged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| roll >= 0.50 | 0/28 | 0/19 | 7/7 | 2/7 | 5/5 | 14/25 |
+| roll >= 0.75 | 0/28 | 0/19 | 7/7 | 1/7 | 3/5 | 7/25 |
+| roll >= 1.00 | 0/28 | 0/19 | 7/7 | 0/7 | 1/5 | 4/25 |
+| kx >= 0.005 | 2/28 | 3/19 | 0/7 | 0/7 | 5/5 | 13/25 |
+| kx >= 0.010 | 0/28 | 0/19 | 0/7 | 0/7 | 5/5 | 7/25 |
+| kx >= 0.015 | 0/28 | 0/19 | 0/7 | 0/7 | 4/5 | 3/25 |
+
+Decisions and implementation:
+
+- **Chosen advisory thresholds:** `|roll_deg| >= 0.5` → `layout_skew_suspected`;
+  `|kx| >= 0.010` → `layout_keystone_suspected`. Both have zero false positives on all 28
+  flat English PDFs and all 19 clean/degraded synthetic pages, while catching all synthetic
+  3° skew (roll) or perspective (kx) pages.
+- **Excluded signals:** `shear_deg` (clean/degraded FP 4/19 at >=1.0, skew3 TP only 2/7 at
+  >=2.0), `ky` (clean synthetic max 0.0193 exceeds perspective max 0.0036; threshold 0.005
+  flags 7/19 clean pages), and `roll_confidence` (always 1.00). `ky` is recorded for
+  telemetry but never flagged.
+- **Diagnostics only:** no auto-deskew/rotate/rectify geometry change. Implementation adds
+  `LayoutWarpParams`/`parse_warp_params`/`detect_layout_with_warp` in `doclayout.py`,
+  `qa.layout_warp_advisory`, per-page `.warp.json` telemetry in `ocr_layout.py`, and an
+  optional `layout_warp` entry per page check in `out/report.json`. Legacy five-output
+  models, missing/malformed/non-finite warp tensors, and mocked `detect_layout` callers
+  remain backward compatible.
+
+### 13.2 Real-page margin-sidebar and uncovered OCR audit (Go, minimal recovery)
+
+Baseline production layout (`_detect_layout_plan` with its existing uncovered-text
+recovery) on the 53 real pages produced 5,467 OCR lines: 122 lines (1,857 chars) lay
+outside model blocks before recovery, with dispositions **41 kept_post_recovery, 24
+kept_crop_padding, 57 dropped_or_outside_blocks** (27 camera_spread/441 chars, 5
+camera_worksheet/13 chars, 25 pdf_render/41 chars). There were 27 pages with >=1 uncovered
+line, 17 with >=2, 10 with >=25 chars, and 13 pages with qualifying coherent clusters (20
+clusters). No page was single-pass. Worst pages (uncovered lines/chars): `en_context_sachsen_p036`
+14/601 (all kept post-recovery), `de_entdecken_DSCF4514` 20/421 (19 dropped), `en_greenline6_p218`
+10/242 (all kept), `de_expedition_page_0018` 5/108 (1 dropped), `en_access_g9_p117` 1/75
+(kept), `de_entdecken_DSCF4588` 9/68 (6 dropped), then 9 smaller pages <= 56 chars.
+
+Root cause on the two substantive German pages was not the OCR model: dense text inside
+light/pastel callout or timeline panels caused `_analyze_page_elements` to detect a large
+"art" box that swallowed glyph components before `_recover_uncovered_text_blocks` could
+see them. On raw `DSCF4514` the art box covered ~90% of the page and the analyzer returned
+1 word (vs 1,417 with the fix), so the party chart and Staatsvertrag callout were never
+offered for recovery.
+
+Implemented a conservative flat-panel carve-out in `_analyze_page_elements`: photo-like
+art is still skipped; flat light panels with a dominant bright background, limited
+midtone clutter, and some dark ink are allowed to contribute words; per-component strong
+ink contrast (`diff >= 55`) and a tiny dot/tick word-width filter (`< 1.2 * med_h` inside
+flat panels) reject page-shadow noise and timeline ticks. Existing
+`_recover_uncovered_text_blocks` then recovers missed blocks with no duplicate lines.
+
+Before/after on the 53 real pages:
+
+- Only **2/53 pages changed** (both raw German camera spreads); 51 pages including **all
+  28 flat English PDFs** were byte-for-byte unchanged in layout blocks.
+- **4 blocks total added**: `DSCF4514` gained 3 blocks covering 19 OCR lines (18 previously
+  dropped + 1 already kept only by crop padding): party legend (12 lines), `BR Deutschland -
+  DDR` / `Die wichtigsten Vertragsinhalte` (2), Finanzzuweisungen note (5); 1 dropped line
+  (`Staatsvertrag`) remains outside block centers. `DSCF4588` gained 1 block covering 2
+  dropped lines (`ab 1970`, `Sozial- und Wirt-`); 4 dropped lines remain (years
+  2000/1990/1950 and `RAF`).
+- **20 previously dropped lines recovered** corpus-wide (57 → 37 dropped outside blocks);
+  zero OCR lines have centers inside >1 block and none of the added blocks overlaps an
+  existing block.
+- Caveat: these benchmark camera pages are raw two-page photos; production preprocessing
+  splits/levels/warps spreads first. On naive 50/50 split halves, baseline still left 8
+  lines uncovered on `DSCF4514` and 4 on `DSCF4588`; the final fix leaves 6 and 4
+  respectively. The Go verdict is for the verified production `ocr_layout.py` drop/recovery
+  gap and this minimal fix, not a claim of full recovery on preprocessed spreads.
+- Tests added for dense flat-panel word recovery without duplicates and for the warp
+  telemetry contract.
+
+### 13.3 German `„` quote diagnostic (log-only, no product rewrite)
+
+Tesseract `deu --psm 3` cross-check on the 25 real German pages detected **101 opening `„`
+characters on 21/25 pages** (97 matched text lines). Cached production PP-OCRv6 output on
+the same pages contains **0 `„`**, plus `"` 113, `'` 7, `“` 3. Across the 97 matched lines
+none retained `„`: 72 dropped or glued the opening quote to the next word (including
+line-start cases), 8 replaced it with a comma (e.g. `(„Kopfgeld“)` → `(,Kopfgeld")`), 6
+dropped it after a colon, 2 after period/dash, 1 after `(`, and 8 involved line/word
+reflow. Closing quotes are inconsistently normalized to ASCII `"` on real scans.
+Examples: `„Umsiedler“ oder „Neubürger“` → `Umsiedler" oder Neubürger"`;
+`sagte: „Ich schenke ...` → `sagte: Ich schenke ...`.
+
+Determinism checks: on synthetic `de_typography` ground truth (`„` 4, closing `“` 4),
+all PP-OCRv6 tiers emitted 0 `„` (closing `“` kept 4/4 for small/current/medium, 2/4 for
+tiny), while Tesseract `deu` re-read all 4 `„` correctly. The mixed English/German line
+`The constitution guarantees „Meinungsfreiheit“.` also loses `„` in OCR, so this is a
+PP-OCRv6 family character blind spot rather than a German-only dictionary issue. Verdict:
+**log-only diagnostic**; no speculative regex/quote rewriting was added.
+
+### 13.4 Verification and cleanup
+
+- Full repository suite: `475 tests OK (skipped=5)` (5 new tests covering malformed/legacy
+  warp outputs, calibrated advisory thresholds, per-page telemetry round-trip, and dense
+  flat-panel recovery without duplicates).
+- Untouched verification targets: `src/textbook_scanner/models.json`, `pyproject.toml`,
+  `uv.lock`, packaging `.spec` files, and `pipeline/build_pdf.py::build_lore_sidecar` /
+  `scanner-sidecar.json` schema.
+- `/tmp/ts-upgrade-audit/` (2.1 GB) was removed after capturing all numbers above; no
+  temporary files remain in the workspace.

@@ -1,4 +1,4 @@
-# Textbook Scanner — historical archive
+# FolioScan — historical archive
 
 > **Historical / superseded record.** Everything below documents earlier
 > development snapshots, reviews, audits and research notes. It is **not**
@@ -41,7 +41,7 @@ pre-0.2 README and dewarp-research snapshots into one place.
   flag deduplication, compare/log guards, review reorder fix, flash allowlist).
 - **2026-12-14 — 1.1.3:** CC BY-NC-SA 4.0 licensing/legal files and bundled
   notices, canonical installer publisher/metadata/license page/uninstall
-  shortcut, `TextbookScanner-<version>-windows-x64-setup.exe` naming, README
+  shortcut, `FolioScan-<version>-windows-x64-setup.exe` naming, README
   installation/features accuracy, and consolidation of superseded docs into
   this historical archive.
 - **2026-12-14 — 1.1.4:** UI cleanup moving the reprocess/rebuild/OCR tools

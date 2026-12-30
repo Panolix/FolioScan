@@ -3,7 +3,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from textbook_scanner.pipeline.dewarp import dewarp_page
+from folioscan.pipeline.dewarp import dewarp_page
 
 
 def main() -> None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start Textbook Scanner on macOS/Linux from a source checkout.
+# Start FolioScan on macOS/Linux from a source checkout.
 set -euo pipefail
 
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,7 +8,7 @@ export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
 
 if [[ "${1:-}" == "--browser" ]]; then
-  export TEXTBOOK_SCANNER_BROWSER=1
+  export FOLIOSCAN_BROWSER=1
   shift
 fi
 

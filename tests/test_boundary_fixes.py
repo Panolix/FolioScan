@@ -9,8 +9,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from textbook_scanner.pipeline import page_boundary as pb
-from textbook_scanner.pipeline import spine_detect
+from folioscan.pipeline import page_boundary as pb
+from folioscan.pipeline import spine_detect
 
 PAPER = (238, 238, 236)
 
@@ -516,7 +516,7 @@ class BoundaryFixTests(unittest.TestCase):
         pipeline_dir = (
             Path(__file__).resolve().parents[1]
             / "src"
-            / "textbook_scanner"
+            / "folioscan"
             / "pipeline"
         )
         offenders: list[str] = []

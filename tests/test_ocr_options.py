@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from textbook_scanner.pipeline.ocr import (
+from folioscan.pipeline.ocr import (
     macos_rapidocr_worker_cap,
     ocr_options,
     ocr_worker_count,
@@ -98,7 +98,7 @@ class OcrOptionsTests(unittest.TestCase):
     def test_macos_rapidocr_options_auto_detect_host_ram(self):
         from unittest.mock import patch
 
-        from textbook_scanner.pipeline import ocr as ocr_pipeline
+        from folioscan.pipeline import ocr as ocr_pipeline
 
         with (
             patch.object(ocr_pipeline.sys, "platform", "darwin"),

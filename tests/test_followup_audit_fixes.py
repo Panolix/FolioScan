@@ -10,11 +10,11 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 import desktop
-from textbook_scanner import db, gpu, settings
-from textbook_scanner.desktop_bridge import DesktopAPI
-from textbook_scanner.main import app
-from textbook_scanner.qa import phrase_check
-from textbook_scanner.routes import camera as camera_routes
+from folioscan import db, gpu, settings
+from folioscan.desktop_bridge import DesktopAPI
+from folioscan.main import app
+from folioscan.qa import phrase_check
+from folioscan.routes import camera as camera_routes
 
 
 def _isolate(root: Path):
@@ -65,13 +65,13 @@ class DesktopFollowupTests(unittest.TestCase):
                 self.assertTrue(desktop._confirm_close())
 
     def test_configured_port_validates_value(self):
-        with patch.dict(desktop.os.environ, {"TEXTBOOK_SCANNER_PORT": "not-a-port"}):
+        with patch.dict(desktop.os.environ, {"FOLIOSCAN_PORT": "not-a-port"}):
             with self.assertRaises(ValueError):
                 desktop._configured_port()
-        with patch.dict(desktop.os.environ, {"TEXTBOOK_SCANNER_PORT": "70000"}):
+        with patch.dict(desktop.os.environ, {"FOLIOSCAN_PORT": "70000"}):
             with self.assertRaises(ValueError):
                 desktop._configured_port()
-        with patch.dict(desktop.os.environ, {"TEXTBOOK_SCANNER_PORT": "8123"}):
+        with patch.dict(desktop.os.environ, {"FOLIOSCAN_PORT": "8123"}):
             self.assertEqual(desktop._configured_port(), 8123)
 
     def test_save_pdf_appends_suffix_without_clobbering_dotted_names(self):

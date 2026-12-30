@@ -15,7 +15,7 @@ import ocrmypdf
 import pypdf
 from PIL import Image, ImageDraw, ImageFont
 
-from textbook_scanner import ocr_layout, settings
+from folioscan import ocr_layout, settings
 
 
 def _load_font(size: int) -> ImageFont.ImageFont:
@@ -96,7 +96,7 @@ class LayoutSegmentationTests(unittest.TestCase):
         self.assertLess(crop_col1.shape[1], 700)
 
     def test_recover_uncovered_text_blocks_skips_sparse_gutter_numbers(self):
-        from textbook_scanner.pipeline import doclayout
+        from folioscan.pipeline import doclayout
 
         body = [
             doclayout.LayoutBlock("text", 0.9, (42, 319, 555, 1363), 0),
@@ -175,7 +175,7 @@ class LayoutSegmentationTests(unittest.TestCase):
         )
 
     def test_dense_flat_panel_words_are_recovered_without_duplicates(self):
-        from textbook_scanner.pipeline import doclayout
+        from folioscan.pipeline import doclayout
 
         img = Image.new("RGB", (1685, 2339), (248, 248, 248))
         draw = ImageDraw.Draw(img)
@@ -427,7 +427,7 @@ class LayoutSegmentationTests(unittest.TestCase):
                     use_threads=True,
                     sidecar=str(sidecar),
                     progress_bar=False,
-                    plugins=["textbook_scanner.ocr_layout"],
+                    plugins=["folioscan.ocr_layout"],
                 )
                 self.assertEqual(int(code), 0)
                 reader = pypdf.PdfReader(out_pdf)
@@ -455,7 +455,7 @@ class LayoutSegmentationTests(unittest.TestCase):
 
 class LayoutWarpTelemetryTests(unittest.TestCase):
     def test_parse_warp_params_handles_optional_and_malformed_outputs(self):
-        from textbook_scanner.pipeline import doclayout
+        from folioscan.pipeline import doclayout
 
         self.assertIsNone(doclayout.parse_warp_params(None))
         self.assertIsNone(doclayout.parse_warp_params([]))
@@ -486,7 +486,7 @@ class LayoutWarpTelemetryTests(unittest.TestCase):
     def test_detect_layout_accepts_legacy_and_warp_outputs(self):
         from unittest.mock import patch
 
-        from textbook_scanner.pipeline import doclayout
+        from folioscan.pipeline import doclayout
 
         page = np.full((200, 300, 3), 250, dtype=np.uint8)
         cid = doclayout.LABELS.index("text")
@@ -538,8 +538,8 @@ class LayoutWarpTelemetryTests(unittest.TestCase):
             self.assertIsInstance(warp_out["warp"], doclayout.LayoutWarpParams)
 
     def test_layout_warp_advisory_thresholds_and_non_finite(self):
-        from textbook_scanner import qa
-        from textbook_scanner.pipeline.doclayout import LayoutWarpParams
+        from folioscan import qa
+        from folioscan.pipeline.doclayout import LayoutWarpParams
 
         self.assertIsNone(qa.layout_warp_advisory(None))
         quiet = qa.layout_warp_advisory(
@@ -608,16 +608,16 @@ class LayoutWarpTelemetryTests(unittest.TestCase):
         import json
         from unittest.mock import patch
 
-        from textbook_scanner import qa
-        from textbook_scanner.pipeline import doclayout
-        from textbook_scanner.pipeline import ocr as ocr_mod
+        from folioscan import qa
+        from folioscan.pipeline import doclayout
+        from folioscan.pipeline import ocr as ocr_mod
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             warp = doclayout.LayoutWarpParams(1.25, 0.98, -0.4, 0.0123, -0.0045)
             with patch.dict(
                 os.environ,
-                {"TEXTBOOK_SCANNER_STRUCTURED_DIR": str(tmp_path)},
+                {"FOLIOSCAN_STRUCTURED_DIR": str(tmp_path)},
             ):
                 ocr_layout._record_page_layout_warp(3, warp)
                 ocr_layout._record_page_layout_warp(4, None)

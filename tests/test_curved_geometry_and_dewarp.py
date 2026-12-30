@@ -12,19 +12,19 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import db, settings
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.calibration import page_reference
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.page_boundary import (
+from folioscan import db, settings
+from folioscan.main import app
+from folioscan.pipeline.calibration import page_reference
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.page_boundary import (
     BoundaryCurves,
     detect_single_boundary,
     detect_spread_boundaries,
     warp_boundary_image,
 )
-from textbook_scanner.pipeline.page_geometry import normalize_quad_fraction
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.pipeline.smart_dewarp import (
+from folioscan.pipeline.page_geometry import normalize_quad_fraction
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.pipeline.smart_dewarp import (
     Readability,
     _column_geometry,
     _derive_columns,
@@ -41,7 +41,7 @@ from textbook_scanner.pipeline.smart_dewarp import (
     text_lines,
     warp_with_mesh,
 )
-from textbook_scanner.pipeline.spread import quad_aspect, warp_spread_page
+from folioscan.pipeline.spread import quad_aspect, warp_spread_page
 
 PROFILE = Readability(
     95, 1500, frozenset(f"word{index}" for index in range(100)), "test"
@@ -521,7 +521,7 @@ class StrongerDewarpTests(unittest.TestCase):
             self.assertLessEqual(after_col["abs_med"], before_col["abs_med"] + 0.05)
 
     def test_smart_dewarp_supports_sparse_letter_page_with_loo_validation(self):
-        from textbook_scanner.pipeline import smart_dewarp as sd
+        from folioscan.pipeline import smart_dewarp as sd
 
         h, w = 1400, 1000
         page = np.full((h, w, 3), 245, np.uint8)
@@ -568,7 +568,7 @@ class StrongerDewarpTests(unittest.TestCase):
         self.assertIs(flat.image, page)
 
     def test_smart_dewarp_preserves_intentionally_rotated_sticky_notes(self):
-        from textbook_scanner.pipeline.smart_dewarp import (
+        from folioscan.pipeline.smart_dewarp import (
             _intentionally_rotated_layout,
         )
 
@@ -590,7 +590,7 @@ class StrongerDewarpTests(unittest.TestCase):
 
         # When straight-edge evidence is supplied, opposing orientations need
         # straight-chain corroboration so a smooth bowl curl is not mislabeled.
-        from textbook_scanner.pipeline.layout_guard import detect_straight_chains
+        from folioscan.pipeline.layout_guard import detect_straight_chains
 
         chains = detect_straight_chains(page)
         self.assertGreaterEqual(len(chains), 2)
@@ -626,7 +626,7 @@ class StrongerDewarpTests(unittest.TestCase):
         # A pronounced bowl curl makes left/right columns lean in opposite
         # directions. That smooth curl field must be flattened, not rejected as
         # an intentionally rotated sticky-note layout.
-        from textbook_scanner.pipeline.smart_dewarp import _intentionally_rotated_layout
+        from folioscan.pipeline.smart_dewarp import _intentionally_rotated_layout
 
         h, w = 1400, 1000
         page = np.full((h, w, 3), 245, np.uint8)
@@ -674,7 +674,7 @@ class StrongerDewarpTests(unittest.TestCase):
         )
 
     def test_straight_graphic_edges_are_protected_from_mesh_bow(self):
-        from textbook_scanner.pipeline.layout_guard import (
+        from folioscan.pipeline.layout_guard import (
             chain_after_distortion,
             detect_straight_chains,
             graphic_integrity_violation,
@@ -871,7 +871,7 @@ class StrongerDewarpTests(unittest.TestCase):
 
 class DewarpPipelineWiringTests(unittest.TestCase):
     def test_neural_fallback_and_per_page_curl_override_wiring(self):
-        from textbook_scanner.pipeline.smart_dewarp import SmartDewarpResult
+        from folioscan.pipeline.smart_dewarp import SmartDewarpResult
 
         with tempfile.TemporaryDirectory(prefix="scanner-neural-wire-") as temp:
             root = Path(temp)
@@ -907,7 +907,7 @@ class DewarpPipelineWiringTests(unittest.TestCase):
 
                 with (
                     patch(
-                        "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+                        "folioscan.pipeline.preprocess.smart_dewarp_page",
                         return_value=SmartDewarpResult(
                             np.zeros((1, 1, 3), np.uint8),
                             "review",
@@ -916,7 +916,7 @@ class DewarpPipelineWiringTests(unittest.TestCase):
                         ),
                     ),
                     patch(
-                        "textbook_scanner.pipeline.preprocess.neural_dewarp_page",
+                        "folioscan.pipeline.preprocess.neural_dewarp_page",
                         side_effect=lambda image, *a, **kw: SmartDewarpResult(
                             image.copy(),
                             "accepted",
@@ -947,10 +947,10 @@ class DewarpPipelineWiringTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 with (
                     patch(
-                        "textbook_scanner.pipeline.preprocess.smart_dewarp_page"
+                        "folioscan.pipeline.preprocess.smart_dewarp_page"
                     ) as smart,
                     patch(
-                        "textbook_scanner.pipeline.preprocess.neural_dewarp_page"
+                        "folioscan.pipeline.preprocess.neural_dewarp_page"
                     ) as neural,
                 ):
                     preprocess_project(pid, ctx)
@@ -972,7 +972,7 @@ class DewarpPipelineWiringTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 with (
                     patch(
-                        "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+                        "folioscan.pipeline.preprocess.smart_dewarp_page",
                         return_value=SmartDewarpResult(
                             np.zeros((1, 1, 3), np.uint8),
                             "flat",
@@ -981,7 +981,7 @@ class DewarpPipelineWiringTests(unittest.TestCase):
                         ),
                     ),
                     patch(
-                        "textbook_scanner.pipeline.preprocess.neural_dewarp_page",
+                        "folioscan.pipeline.preprocess.neural_dewarp_page",
                         side_effect=lambda image, *a, **kw: SmartDewarpResult(
                             image.copy(),
                             "accepted",

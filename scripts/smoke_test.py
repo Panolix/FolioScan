@@ -6,12 +6,12 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-from textbook_scanner import db, settings
-from textbook_scanner.jobs import JobContext
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.ocr import run_ocr
-from textbook_scanner.pipeline.preprocess import preprocess_project
+from folioscan import db, settings
+from folioscan.jobs import JobContext
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.ocr import run_ocr
+from folioscan.pipeline.preprocess import preprocess_project
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "sample_pages"

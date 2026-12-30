@@ -10,16 +10,16 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from textbook_scanner import db, settings
-from textbook_scanner.main import run_full_pipeline
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.import_images import (
+from folioscan import db, settings
+from folioscan.main import run_full_pipeline
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.import_images import (
     import_images,
     reconcile_page_order,
 )
-from textbook_scanner.pipeline.prepare import ensure_import
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.provenance import file_hash, require_current_import
+from folioscan.pipeline.prepare import ensure_import
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.provenance import file_hash, require_current_import
 
 
 class QuietCtx:
@@ -336,7 +336,7 @@ class Phase1StaleStageTests(unittest.TestCase):
         build_pdf(self.pid, self.ctx)
         raw_pdf = self.book / "out/book_raw.pdf"
         raw_bytes = raw_pdf.read_bytes()
-        from textbook_scanner.pipeline.ocr import run_ocr
+        from folioscan.pipeline.ocr import run_ocr
 
         other = self.root / "other"
         other.mkdir()
@@ -390,13 +390,13 @@ class Phase1StaleStageTests(unittest.TestCase):
 
         with (
             patch(
-                "textbook_scanner.main.preprocess_project",
+                "folioscan.main.preprocess_project",
                 check_stage("preprocess", original["preprocess"]),
             ),
             patch(
-                "textbook_scanner.main.build_pdf", check_stage("pdf", original["pdf"])
+                "folioscan.main.build_pdf", check_stage("pdf", original["pdf"])
             ),
-            patch("textbook_scanner.main.run_ocr", check_stage("ocr", None)),
+            patch("folioscan.main.run_ocr", check_stage("ocr", None)),
         ):
             run_full_pipeline(self.pid, self.ctx)
         self.assertEqual([name for name, _ in seen], ["preprocess", "pdf", "ocr"])

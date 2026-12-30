@@ -1,8 +1,8 @@
-"""Desktop window for Textbook Scanner.
+"""Desktop window for FolioScan.
 
 Uses the native webview on each platform (WebView2 on Windows, WKWebView on
 macOS, WebKitGTK/Qt on Linux when installed). When no native webview backend is
-available on macOS/Linux, or TEXTBOOK_SCANNER_BROWSER=1 is set, the local
+available on macOS/Linux, or FOLIOSCAN_BROWSER=1 is set, the local
 server opens in the system default browser instead.
 """
 
@@ -35,10 +35,10 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from textbook_scanner import db, settings
-from textbook_scanner.app_lock import AppLock
-from textbook_scanner.desktop_bridge import DesktopAPI
-from textbook_scanner.jobs import manager
+from folioscan import db, settings
+from folioscan.app_lock import AppLock
+from folioscan.desktop_bridge import DesktopAPI
+from folioscan.jobs import manager
 
 _LOG_MAX_BYTES = 5 * 1024 * 1024
 _LOG_BACKUPS = 2
@@ -121,7 +121,7 @@ def _message_box(message: str) -> None:
     """Show a blocking startup error using the platform's native dialog."""
     try:
         if sys.platform == "win32":
-            ctypes.windll.user32.MessageBoxW(0, message, "Textbook Scanner", 0x10)
+            ctypes.windll.user32.MessageBoxW(0, message, "FolioScan", 0x10)
             return
         if sys.platform == "darwin":
             subprocess.run(
@@ -130,7 +130,7 @@ def _message_box(message: str) -> None:
                     "-e",
                     "on run argv",
                     "-e",
-                    'display alert "Textbook Scanner" message (item 1 of argv) as critical',
+                    'display alert "FolioScan" message (item 1 of argv) as critical',
                     "-e",
                     "end run",
                     message,
@@ -141,8 +141,8 @@ def _message_box(message: str) -> None:
             )
             return
         for command in (
-            ["zenity", "--error", "--title=Textbook Scanner", f"--text={message}"],
-            ["kdialog", "--title", "Textbook Scanner", "--error", message],
+            ["zenity", "--error", "--title=FolioScan", f"--text={message}"],
+            ["kdialog", "--title", "FolioScan", "--error", message],
         ):
             if shutil.which(command[0]):
                 subprocess.run(command, capture_output=True, timeout=30, check=False)
@@ -157,7 +157,7 @@ def _confirm_close() -> bool:
     if sys.platform == "win32":
         try:
             answer = ctypes.windll.user32.MessageBoxW(
-                0, _CLOSE_PROMPT, "Textbook Scanner", 0x34
+                0, _CLOSE_PROMPT, "FolioScan", 0x34
             )
             return answer == 6
         except Exception:
@@ -170,7 +170,7 @@ def _confirm_close() -> bool:
                     "-e",
                     "on run argv",
                     "-e",
-                    'display alert "Textbook Scanner" message (item 1 of argv) '
+                    'display alert "FolioScan" message (item 1 of argv) '
                     'buttons {"Cancel", "Close"} default button "Close" '
                     'cancel button "Cancel"',
                     "-e",
@@ -197,7 +197,7 @@ def _confirm_close() -> bool:
         [
             "zenity",
             "--question",
-            "--title=Textbook Scanner",
+            "--title=FolioScan",
             f"--text={_CLOSE_PROMPT}",
             "--ok-label=Close",
             "--cancel-label=Cancel",
@@ -205,7 +205,7 @@ def _confirm_close() -> bool:
         [
             "kdialog",
             "--title",
-            "Textbook Scanner",
+            "FolioScan",
             "--warningyesno",
             _CLOSE_PROMPT,
             "--yes-label",
@@ -226,7 +226,7 @@ def _confirm_close() -> bool:
         if QApplication.instance() is not None:
             answer = QMessageBox.warning(
                 None,
-                "Textbook Scanner",
+                "FolioScan",
                 _CLOSE_PROMPT,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
@@ -238,7 +238,7 @@ def _confirm_close() -> bool:
 
 
 def _browser_mode_requested() -> bool:
-    return os.environ.get("TEXTBOOK_SCANNER_BROWSER", "").strip().lower() in (
+    return os.environ.get("FOLIOSCAN_BROWSER", "").strip().lower() in (
         "1",
         "true",
         "yes",
@@ -257,7 +257,7 @@ def _focus_existing_window(retries: int = 12, delay: float = 0.25) -> bool:
         try:
             user32 = ctypes.windll.user32
             for attempt in range(max(1, retries)):
-                hwnd = user32.FindWindowW(None, "Textbook Scanner")
+                hwnd = user32.FindWindowW(None, "FolioScan")
                 if hwnd:
                     user32.ShowWindow(hwnd, 9)  # SW_RESTORE
                     user32.SetForegroundWindow(hwnd)
@@ -336,7 +336,7 @@ def _activate_macos_window(retries: int, delay: float) -> bool:
 
 def _load_server_app():
     """Import the FastAPI app lazily so the splash window paints first."""
-    from textbook_scanner.main import app
+    from folioscan.main import app
 
     # desktop.main() already holds the process-wide data-folder lock; keep it
     # for the whole server lifetime instead of re-acquiring it in lifespan().
@@ -361,18 +361,18 @@ def _free_port() -> int:
 
 
 def _configured_port() -> int:
-    raw = os.environ.get("TEXTBOOK_SCANNER_PORT", "").strip()
+    raw = os.environ.get("FOLIOSCAN_PORT", "").strip()
     if not raw:
         return _free_port()
     try:
         port = int(raw)
     except ValueError as exc:
         raise ValueError(
-            f"TEXTBOOK_SCANNER_PORT must be a number between 1 and 65535 (got {raw!r})"
+            f"FOLIOSCAN_PORT must be a number between 1 and 65535 (got {raw!r})"
         ) from exc
     if not 1 <= port <= 65535:
         raise ValueError(
-            f"TEXTBOOK_SCANNER_PORT must be between 1 and 65535 (got {port})"
+            f"FOLIOSCAN_PORT must be between 1 and 65535 (got {port})"
         )
     return port
 
@@ -411,17 +411,17 @@ def _splash_icon_uri() -> str | None:
         meipass = Path(sys._MEIPASS)
         candidates.extend(
             [
-                meipass / "textbook_scanner" / "static" / "app-icon.png",
-                meipass / "assets" / "TextbookScanner.png",
+                meipass / "folioscan" / "static" / "app-icon.png",
+                meipass / "assets" / "FolioScan.png",
             ]
         )
     here = Path(__file__).resolve().parent
     candidates.extend(
         [
-            here / "src" / "textbook_scanner" / "static" / "app-icon.png",
+            here / "src" / "folioscan" / "static" / "app-icon.png",
             settings.STATIC_DIR / "app-icon.png",
-            here / "assets" / "TextbookScanner.png",
-            settings.APP_ROOT / "assets" / "TextbookScanner.png",
+            here / "assets" / "FolioScan.png",
+            settings.APP_ROOT / "assets" / "FolioScan.png",
         ]
     )
     for candidate in candidates:
@@ -458,7 +458,7 @@ def _build_splash_html() -> str:
 <body>
   <div class="wrap">
     {mark}
-    <h1>Textbook Scanner</h1>
+    <h1>FolioScan</h1>
     <p>Starting local OCR engine…</p>
     <div class="spin"></div>
   </div>
@@ -471,11 +471,11 @@ _SPLASH_HTML = _build_splash_html()
 
 def _app_icon_path() -> str | None:
     if sys.platform == "win32":
-        filename = "TextbookScanner.ico"
+        filename = "FolioScan.ico"
     elif sys.platform == "darwin":
-        filename = "TextbookScanner.icns"
+        filename = "FolioScan.icns"
     else:
-        filename = "TextbookScanner.png"
+        filename = "FolioScan.png"
     candidates = []
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         candidates.append(Path(sys._MEIPASS) / "assets" / filename)
@@ -488,7 +488,7 @@ def _app_icon_path() -> str | None:
 
 
 def _autoclose_seconds() -> float | None:
-    raw = os.environ.get("TEXTBOOK_SCANNER_AUTOCLOSE")
+    raw = os.environ.get("FOLIOSCAN_AUTOCLOSE")
     if not raw:
         return None
     try:
@@ -507,16 +507,16 @@ def _serve_in_browser(
 ) -> None:
     """Serve the UI in the system default browser until interrupted."""
     _wait_for_server(url, server_done, server_errors)
-    if not os.environ.get("TEXTBOOK_SCANNER_NO_BROWSER"):
+    if not os.environ.get("FOLIOSCAN_NO_BROWSER"):
         try:
             webbrowser.open(url, new=1)
         except Exception:  # noqa: BLE001
             pass
     try:
-        print(f"Textbook Scanner is running at {url} (Ctrl+C to stop)", flush=True)
+        print(f"FolioScan is running at {url} (Ctrl+C to stop)", flush=True)
     except Exception:  # noqa: BLE001
         pass
-    shutdown_raw = os.environ.get("TEXTBOOK_SCANNER_SHUTDOWN_FILE", "").strip()
+    shutdown_raw = os.environ.get("FOLIOSCAN_SHUTDOWN_FILE", "").strip()
     shutdown_file = Path(shutdown_raw) if shutdown_raw else None
 
     def shutdown_requested() -> bool:
@@ -553,20 +553,20 @@ def main() -> None:
         _ensure_streams()
         settings.ensure_dirs()
         _configure_logging()
-        if os.environ.get("TEXTBOOK_SCANNER_PORT", "").strip():
+        if os.environ.get("FOLIOSCAN_PORT", "").strip():
             requested_port = _configured_port()
         app_lock = _acquire_instance_lock()
     except (OSError, RuntimeError, ValueError) as exc:
         _message_box(
-            f"Textbook Scanner could not start.\n\n{exc}\n\nUse a writable app folder, and close any other instance first."
+            f"FolioScan could not start.\n\n{exc}\n\nUse a writable app folder, and close any other instance first."
         )
         return
     if app_lock is None:
         # Another launch is already starting or running. Activate the existing
         # window instead of failing later with a misleading startup error.
-        _log("another Textbook Scanner instance is already starting or running")
+        _log("another FolioScan instance is already starting or running")
         if _focus_existing_window():
-            _log("focused the existing Textbook Scanner window")
+            _log("focused the existing FolioScan window")
         else:
             _log("existing window not ready yet; duplicate launch exits")
         return
@@ -599,7 +599,7 @@ def _run_desktop(requested_port: int | None) -> None:
             except OSError:
                 pass
         _message_box(
-            f"Textbook Scanner could not start.\n\n{exc}\n\nUse a writable app folder, and close any other instance first."
+            f"FolioScan could not start.\n\n{exc}\n\nUse a writable app folder, and close any other instance first."
         )
         return
     url = f"http://127.0.0.1:{port}"
@@ -654,7 +654,7 @@ def _run_desktop(requested_port: int | None) -> None:
     def stop_camera() -> None:
         """Stop camera preview / restore camera props before tearing down the server."""
         try:
-            from textbook_scanner.routes import camera as camera_routes
+            from folioscan.routes import camera as camera_routes
 
             camera_routes.shutdown_camera()
         except Exception:  # noqa: BLE001
@@ -716,7 +716,7 @@ def _run_desktop(requested_port: int | None) -> None:
         except Exception as exc:  # noqa: BLE001
             _log("desktop server wait failed:\n" + traceback.format_exc())
             _message_box(
-                "Textbook Scanner could not start its local service.\n\n"
+                "FolioScan could not start its local service.\n\n"
                 f"{exc}\n\nDetails: {_log_path()}"
             )
             stop_server()
@@ -743,7 +743,7 @@ def _run_desktop(requested_port: int | None) -> None:
 
             api = DesktopAPI(url)
             window = webview.create_window(
-                "Textbook Scanner",
+                "FolioScan",
                 html=_SPLASH_HTML,
                 width=1440,
                 height=1000,
@@ -762,7 +762,7 @@ def _run_desktop(requested_port: int | None) -> None:
             if sys.platform == "win32" and not use_browser:
                 _log("desktop startup failed:\n" + traceback.format_exc())
                 _message_box(
-                    "Textbook Scanner could not open its window.\n\n"
+                    "FolioScan could not open its window.\n\n"
                     f"{exc}\n\nDetails: {_log_path()}"
                 )
                 stop_server()
@@ -775,7 +775,7 @@ def _run_desktop(requested_port: int | None) -> None:
                 stop_server()
                 return
     else:
-        _log("browser mode requested via TEXTBOOK_SCANNER_BROWSER")
+        _log("browser mode requested via FOLIOSCAN_BROWSER")
 
     try:
         start_server()
@@ -783,7 +783,7 @@ def _run_desktop(requested_port: int | None) -> None:
     except Exception as exc:  # noqa: BLE001
         _log("browser fallback failed:\n" + traceback.format_exc())
         _message_box(
-            "Textbook Scanner could not start its local service.\n\n"
+            "FolioScan could not start its local service.\n\n"
             f"{exc}\n\nDetails: {_log_path()}"
         )
         raise
@@ -798,7 +798,7 @@ if __name__ == "__main__":
         if len(sys.argv) < 3:
             print("Usage: desktop.py --ocr-worker <request.json>", file=sys.stderr)
             raise SystemExit(2)
-        from textbook_scanner.ocr_worker import main as ocr_worker
+        from folioscan.ocr_worker import main as ocr_worker
 
         raise SystemExit(ocr_worker(sys.argv[2]))
     if len(sys.argv) > 1 and sys.argv[1] == "--ocrmypdf":

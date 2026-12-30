@@ -15,15 +15,15 @@ from fpdf import FPDF
 from PIL import Image
 from pypdf import PdfReader
 
-from textbook_scanner import db, settings
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.compare import compare_ocr
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.ocr import run_ocr
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.provenance import file_hash
-from textbook_scanner.qa import dehyphenate_text, phrase_check, split_sidecar_pages
+from folioscan import db, settings
+from folioscan.main import app
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.compare import compare_ocr
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.ocr import run_ocr
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.provenance import file_hash
+from folioscan.qa import dehyphenate_text, phrase_check, split_sidecar_pages
 
 
 class QuietCtx:
@@ -117,7 +117,7 @@ class Phase4Tests(unittest.TestCase):
         calls: list = []
         texts = ["eins", ""]
         with patch(
-            "textbook_scanner.pipeline.ocr.ocr_document",
+            "folioscan.pipeline.ocr.ocr_document",
             side_effect=fake_ocr(texts, calls),
         ):
             run_ocr(pid, self.ctx)
@@ -217,7 +217,7 @@ class Phase4Tests(unittest.TestCase):
             (out / "report.json").unlink()
             previous_pdf = (out / "book.pdf").read_bytes()
             with patch(
-                "textbook_scanner.pipeline.ocr.ocr_document",
+                "folioscan.pipeline.ocr.ocr_document",
                 side_effect=RuntimeError("engine failed"),
             ):
                 with self.assertRaisesRegex(RuntimeError, "engine failed"):
@@ -274,7 +274,7 @@ class Phase4Tests(unittest.TestCase):
         db.update_page(db.list_pages(pid)[0]["id"], expected_phrases='["1. März"]')
         db.update_page(db.list_pages(pid)[1]["id"], expected_phrases="[]")
         with patch(
-            "textbook_scanner.pipeline.ocr.ocr_document",
+            "folioscan.pipeline.ocr.ocr_document",
             side_effect=fake_ocr(["1.März", "zweite Seite"]),
         ):
             run_ocr(pid, self.ctx)
@@ -290,7 +290,7 @@ class Phase4Tests(unittest.TestCase):
         if comparison.is_file():
             comparison.unlink()
         with patch(
-            "textbook_scanner.pipeline.compare.ocr_document",
+            "folioscan.pipeline.compare.ocr_document",
             side_effect=fake_ocr(["1.März", "zweite Seite"]),
         ):
             compare_ocr(pid, self.ctx, selected=[1, 2])
@@ -321,7 +321,7 @@ class Phase4Tests(unittest.TestCase):
             "Page three\r\n\f\r\nPage one\r\n", encoding="utf-8"
         )
         with patch(
-            "textbook_scanner.routes.pages.PdfReader",
+            "folioscan.routes.pages.PdfReader",
             side_effect=AssertionError("valid sidecar must not parse PDF"),
         ):
             third = self.client.get(f"/api/projects/{pid}/pages/3").json()
@@ -333,13 +333,101 @@ class Phase4Tests(unittest.TestCase):
 
     def test_compare_job_saves_pending_settings_and_calibration_before_start(self):
         source = (
-            Path(__file__).resolve().parents[1] / "src/textbook_scanner/static/app.js"
+            Path(__file__).resolve().parents[1] / "src/folioscan/static/app.js"
         ).read_text(encoding="utf-8")
         self.assertIn(
             "['process', 'import', 'preprocess', 'pdf', 'ocr', 'compare']",
             source,
         )
         self.assertIn("['process', 'preprocess', 'compare']", source)
+
+    def test_per_page_ocr_cache_reuses_unchanged_pages_after_single_page_edit(self):
+        pid = self.prepare_book("IncrementalCache")
+        book = Path(db.get_project(pid)["root_dir"])
+        out = book / "out"
+        cache_dir = out / "ocr_cache"
+        calls: list[tuple[Path, int]] = []
+
+        def recording_ocr(texts_by_call: list[list[str]]):
+            def engine(source, destination, sidecar, *_args, **_kwargs):
+                count = len(PdfReader(source).pages)
+                idx = len(calls)
+                calls.append((Path(source), count))
+                texts = (
+                    texts_by_call[idx]
+                    if idx < len(texts_by_call)
+                    else [f"p{i}" for i in range(count)]
+                )
+                pdf = FPDF()
+                pdf.set_font("Helvetica", size=12)
+                for i in range(count):
+                    pdf.add_page()
+                    if texts[i]:
+                        pdf.text(20, 20, texts[i])
+                pdf.output(str(destination))
+                Path(sidecar).write_text("\f".join(texts[:count]), encoding="utf-8")
+
+            return engine
+
+        with patch(
+            "folioscan.pipeline.ocr.ocr_document",
+            side_effect=recording_ocr(
+                [
+                    ["eins", "zwei"],
+                    ["zwei-fixed"],
+                    ["zwei-repaired"],
+                ]
+            ),
+        ):
+            # Initial run OCRs both pages and populates per-page cache.
+            run_ocr(pid, self.ctx)
+            self.assertEqual([count for _, count in calls], [2])
+            self.assertEqual(len(list(cache_dir.glob("*.json"))), 2)
+
+            # Changing first_printed_page invalidates ocr_revision without
+            # changing any page image: all pages hit cache and OCR is skipped.
+            db.update_project(pid, first_printed_page=10)
+            run_ocr(pid, self.ctx)
+            self.assertEqual([count for _, count in calls], [2])
+            self.assertEqual(
+                split_sidecar_pages((out / "book.txt").read_text(encoding="utf-8")),
+                ["eins", "zwei"],
+            )
+
+            # Simulating a glare fix on page 2 only changes page 2's work image.
+            Image.new("RGB", (160, 200), (200, 210, 220)).save(self.camera / "02.jpg")
+            pages = db.list_pages(pid)
+            Image.new("RGB", (160, 200), (200, 210, 220)).save(
+                Path(pages[1]["source_path"])
+            )
+            preprocess_project(pid, self.ctx)
+            build_pdf(pid, self.ctx)
+            run_ocr(pid, self.ctx)
+            self.assertEqual([count for _, count in calls], [2, 1])
+            self.assertEqual(
+                split_sidecar_pages((out / "book.txt").read_text(encoding="utf-8")),
+                ["eins", "zwei-fixed"],
+            )
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["page_count"], 2)
+            self.assertEqual(report["pages"][0]["missing_phrases"], [])
+            self.assertTrue((out / "book.md").is_file())
+
+            # Corrupting one cached page entry only re-OCRs that single page.
+            cache_metas = sorted(cache_dir.glob("*.json"))
+            page2_meta = next(
+                p
+                for p in cache_metas
+                if json.loads(p.read_text(encoding="utf-8")).get("text") == "zwei-fixed"
+            )
+            page2_meta.write_text("{corrupt", encoding="utf-8")
+            db.update_project(pid, first_printed_page=11)
+            run_ocr(pid, self.ctx)
+            self.assertEqual([count for _, count in calls], [2, 1, 1])
+            self.assertEqual(
+                split_sidecar_pages((out / "book.txt").read_text(encoding="utf-8")),
+                ["eins", "zwei-repaired"],
+            )
 
 
 if __name__ == "__main__":

@@ -14,24 +14,24 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfReader
 
-from textbook_scanner import db, settings
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.calibration import (
+from folioscan import db, settings
+from folioscan.main import app
+from folioscan.pipeline.calibration import (
     geometry_path,
     page_reference,
     reference_covers_page,
     reference_wb_gains,
     save_geometry,
 )
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.preprocess import (
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.preprocess import (
     apply_flatfield,
     level_page_lighting,
     preprocess_project,
 )
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.spread import warp_spread_page
-from textbook_scanner.pipeline.smart_dewarp import SmartDewarpResult
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.spread import warp_spread_page
+from folioscan.pipeline.smart_dewarp import SmartDewarpResult
 
 
 def image_bytes(size=(400, 300), colour=(220, 210, 190)):
@@ -103,7 +103,7 @@ class CalibrationTests(unittest.TestCase):
     def test_accepted_curl_correction_has_before_preview_and_report(self):
         import_images(self.pid, QuietContext())
         with patch(
-            "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+            "folioscan.pipeline.preprocess.smart_dewarp_page",
             side_effect=lambda image, *_: SmartDewarpResult(
                 image.copy(), "accepted", "test", {"curl_reduction": 0.4}
             ),
@@ -121,7 +121,7 @@ class CalibrationTests(unittest.TestCase):
         self.assertIn("data-before=", view)
         db.update_project(self.pid, smart_dewarp=0)
         with patch(
-            "textbook_scanner.pipeline.preprocess.smart_dewarp_page"
+            "folioscan.pipeline.preprocess.smart_dewarp_page"
         ) as correction:
             preprocess_project(self.pid, QuietContext())
             correction.assert_not_called()
@@ -134,7 +134,7 @@ class CalibrationTests(unittest.TestCase):
     def test_rejected_or_failed_curl_check_never_drops_a_page(self):
         import_images(self.pid, QuietContext())
         with patch(
-            "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+            "folioscan.pipeline.preprocess.smart_dewarp_page",
             side_effect=lambda image, *_: SmartDewarpResult(
                 np.zeros_like(image), "review", "unsafe_test"
             ),
@@ -146,7 +146,7 @@ class CalibrationTests(unittest.TestCase):
         with Image.open(page["work_path"]) as work:
             self.assertGreater(float(np.asarray(work).mean()), 220)
         with patch(
-            "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+            "folioscan.pipeline.preprocess.smart_dewarp_page",
             side_effect=RuntimeError("test failure"),
         ):
             preprocess_project(self.pid, QuietContext())
@@ -231,7 +231,7 @@ class CalibrationTests(unittest.TestCase):
             self.assertEqual(getattr(stored, "n_frames", 1), 1)
 
     def test_oversize_upload_rejected(self):
-        with patch("textbook_scanner.main.MAX_UPLOAD_BYTES", 10):
+        with patch("folioscan.main.MAX_UPLOAD_BYTES", 10):
             response = self.upload()
         # The route rejects the oversized upload before decoding it.
         self.assertIn("level=error", response.headers["location"])
@@ -283,7 +283,7 @@ class CalibrationTests(unittest.TestCase):
         import_images(self.pid, QuietContext())
         self.upload()
         with patch(
-            "textbook_scanner.pipeline.preprocess.detect_rotation", return_value=0
+            "folioscan.pipeline.preprocess.detect_rotation", return_value=0
         ):
             preprocess_project(self.pid, QuietContext())
         pages = db.list_pages(self.pid)

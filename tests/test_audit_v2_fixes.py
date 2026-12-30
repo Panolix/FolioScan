@@ -14,13 +14,13 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-from textbook_scanner import db, settings
-from textbook_scanner.jobs import JobCancelled, JobContext, manager
-from textbook_scanner.main import app
-from textbook_scanner.pipeline import build_pdf, dewarp, glare, ocr, preprocess, syntheticdoc
-from textbook_scanner.pipeline.import_images import import_images, resplit_spread_page
-from textbook_scanner.qa import dehyphenate_text, fix_ocr_pipe_pronoun
-from textbook_scanner.routes import pages as pages_route
+from folioscan import db, settings
+from folioscan.jobs import JobCancelled, JobContext, manager
+from folioscan.main import app
+from folioscan.pipeline import build_pdf, dewarp, glare, ocr, preprocess, syntheticdoc
+from folioscan.pipeline.import_images import import_images, resplit_spread_page
+from folioscan.qa import dehyphenate_text, fix_ocr_pipe_pronoun
+from folioscan.routes import pages as pages_route
 
 
 class _QuietCtx(JobContext):
@@ -117,7 +117,7 @@ class AuditV2FixesTests(unittest.TestCase):
             gate.wait(timeout=5)
 
         try:
-            with patch("textbook_scanner.routes.pages.reprocess_page", side_effect=slow_reprocess):
+            with patch("folioscan.routes.pages.reprocess_page", side_effect=slow_reprocess):
                 r1 = self.client.post(f"/api/projects/{pid}/pages/1/reprocess")
                 self.assertEqual(r1.status_code, 200)
                 self.assertTrue(entered.wait(timeout=5))

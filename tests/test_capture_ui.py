@@ -11,9 +11,9 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from textbook_scanner import settings
-from textbook_scanner.main import app
-from textbook_scanner.routes import camera as camera_routes
+from folioscan import settings
+from folioscan.main import app
+from folioscan.routes import camera as camera_routes
 
 
 def _isolate_settings(root: Path):
@@ -86,7 +86,7 @@ class CaptureUITests(unittest.TestCase):
                     self.assertNotIn("Spread mode", selected.text)
 
     def test_capture_new_book_split_spreads_parsing(self):
-        from textbook_scanner import db
+        from folioscan import db
 
         with tempfile.TemporaryDirectory() as tmp:
             with _isolate_settings(Path(tmp)):
@@ -168,7 +168,7 @@ class CaptureUITests(unittest.TestCase):
         self.assertIn("Missing pinned Tesseract asset", source)
 
     def test_capture_config_persists_split_mode_and_snap_marks_needs_import(self):
-        from textbook_scanner import db
+        from folioscan import db
 
         calls = []
 
@@ -243,7 +243,7 @@ class CaptureUITests(unittest.TestCase):
         from fuji_tether import CameraError, CameraManager
         from PIL import Image
 
-        from textbook_scanner import db
+        from folioscan import db
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -343,7 +343,7 @@ class CaptureUITests(unittest.TestCase):
         self.assertGreaterEqual(version, (1, 0, 2))
 
     def test_frozen_bundled_fuji_tether_models_resolve_from_meipass(self):
-        from textbook_scanner import settings
+        from folioscan import settings
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -365,8 +365,8 @@ class CaptureUITests(unittest.TestCase):
     def test_capture_tab_pins_and_bundles_fuji_tether_models(self):
         import os
 
-        from textbook_scanner import settings
-        from textbook_scanner.models import manifest, model_path
+        from folioscan import settings
+        from folioscan.models import manifest, model_path
 
         entries = [e for e in manifest()["files"] if e["folder"] == "fuji_tether"]
         self.assertEqual(

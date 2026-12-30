@@ -7,7 +7,7 @@ const {test} = require('node:test');
 const vm = require('node:vm');
 
 const scriptSource = fs.readFileSync(
-  path.join(__dirname, '../src/textbook_scanner/static/app.js'), 'utf8'
+  path.join(__dirname, '../src/folioscan/static/app.js'), 'utf8'
 );
 
 function fakeClassList() {

@@ -1,16 +1,16 @@
 # Windows, macOS and Linux installers and release assets
 
 Each tagged release publishes installers and packages for Windows, macOS and Linux
-(see [Releases](https://github.com/Panolix/Textbook-Scanner/releases)). Asset names
+(see [Releases](https://github.com/Panolix/FolioScan/releases)). Asset names
 follow the version being released:
 
-- **Windows:** `TextbookScanner-<version>-windows-x64-setup.exe` (per-user Inno Setup
+- **Windows:** `FolioScan-<version>-windows-x64-setup.exe` (per-user Inno Setup
   wizard), built by `.github/workflows/release.yml`.
-- **macOS 15+ (Apple Silicon / arm64):** `TextbookScanner-<version>-macos-arm64.dmg`
-  — drag `Textbook Scanner.app` to Applications; a single native arm64 (CoreML)
+- **macOS 15+ (Apple Silicon / arm64):** `FolioScan-<version>-macos-arm64.dmg`
+  — drag `FolioScan.app` to Applications; a single native arm64 (CoreML)
   app bundle, built by `.github/workflows/release-unix.yml`. Intel Macs are not
   supported.
-- **Linux x86_64 (Debian/Ubuntu):** `TextbookScanner-<version>-linux-amd64.deb`, built by
+- **Linux x86_64 (Debian/Ubuntu):** `FolioScan-<version>-linux-amd64.deb`, built by
   the same workflow. Local builds can also produce AppImage, RPM and tarball
   packages with `scripts/build_linux.sh`.
 
@@ -39,25 +39,25 @@ code or data changes are involved.
 
 ## Install, upgrade and uninstall
 
-The default is `%LOCALAPPDATA%\Programs\Textbook Scanner`. Setup is per-user
+The default is `%LOCALAPPDATA%\Programs\FolioScan`. Setup is per-user
 (`PrivilegesRequired=lowest`) and does not request administrator rights; the
 directory selection page allows another writable folder on a local Windows
 drive. Close the scanner before upgrading; Setup also prompts to close running
-instances (`CloseApplications=yes`, filter `Textbook Scanner.exe`, which also
+instances (`CloseApplications=yes`, filter `FolioScan.exe`, which also
 covers frozen OCR worker processes) and checks `HKCU`/`HKLM` uninstall entries
 to remove an earlier install when installing into a different directory.
 
-The Start Menu folder is `Programs\Textbook Scanner\` with **Textbook Scanner**
-and **Uninstall Textbook Scanner** shortcuts; the Desktop shortcut is optional.
+The Start Menu folder is `Programs\FolioScan\` with **FolioScan**
+and **Uninstall FolioScan** shortcuts; the Desktop shortcut is optional.
 The Add/Remove Programs entry shows publisher **Panagiotis Smponias**, with
 project/support/release URLs, copyright `© 2025-2026 Panagiotis Smponias`, and
-the installer/uninstaller and application use `assets\TextbookScanner.ico`.
+the installer/uninstaller and application use `assets\FolioScan.ico`.
 
 For an existing portable app, choose its existing directory to continue using
 its `data/` and `projects/`. Alternatively, export backups and restore them in a
 fresh installation. Setup does not guess an old portable location or migrate
 books silently. Existing files not owned by Setup are left alone. The stable
-`AppId` is `Panolix.TextbookScanner` across releases (test mode uses a unique
+`AppId` is `Panolix.FolioScan` across releases (test mode uses a unique
 temporary ID), so future publisher display changes do not create a duplicate
 Windows Apps & Features entry; only explicit test mode uses a temporary AppId.
 
@@ -99,28 +99,28 @@ uv run --locked python -m unittest discover -s tests -v
 
 # Build the one-folder payload (fast native startup: nothing is unpacked to %TEMP%
 # on launch) and refresh the verified manifest hash
-uv run --locked pyinstaller --noconfirm --clean TextbookScanner.spec
+uv run --locked pyinstaller --noconfirm --clean FolioScan.spec
 uv run --locked python scripts\refresh_release_manifest.py `
-  --dir 'dist\Textbook Scanner'
+  --dir 'dist\FolioScan'
 uv run --locked python scripts\packaged_regression.py `
-  --exe 'dist\Textbook Scanner\Textbook Scanner.exe'
+  --exe 'dist\FolioScan\FolioScan.exe'
 
 # Build the Inno Setup installer + portable ZIP + SHA256SUMS.txt
 uv run --locked python scripts\build_installer.py `
-  --dir 'dist\Textbook Scanner' `
+  --dir 'dist\FolioScan' `
   --compiler "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" `
   --webview2-bootstrapper "$env:TEMP\MicrosoftEdgeWebview2Setup.exe" `
   --output dist\release
 
 # Isolated install/upgrade/native startup/uninstall smoke
 uv run --locked python scripts\test_installer.py `
-  --installer 'dist\release\TextbookScanner-<version>-windows-x64-setup.exe'
+  --installer 'dist\release\FolioScan-<version>-windows-x64-setup.exe'
 ```
 
 The app hash and source version must match `packaging/release-manifest.json`.
 Both release archives contain only an explicit list of app/docs/legal files;
 there is no recursive copy of `data/` or `projects/`. The installer output name
-is `TextbookScanner-<version>-windows-x64-setup.exe`; the portable ZIP is an
+is `FolioScan-<version>-windows-x64-setup.exe`; the portable ZIP is an
 explicit extra.
 
 ## GitHub Actions release workflow
@@ -143,12 +143,12 @@ The workflow:
    mode (version, bundled model integrity, tiny-book import, frozen RapidOCR
    worker and PDF text, clean shutdown);
 7. installs pinned Inno Setup 6.7.3 and the Microsoft WebView2 bootstrapper;
-8. builds `TextbookScanner-<version>-windows-x64-setup.exe` (plus a local portable
+8. builds `FolioScan-<version>-windows-x64-setup.exe` (plus a local portable
    ZIP for smoke testing);
 9. runs the silent install/upgrade/uninstall smoke without the native window
    (`--skip-native`);
 10. uploads only the installer to the GitHub release titled
-    `Textbook Scanner v<version>`.
+    `FolioScan v<version>`.
 
 `release-unix.yml` runs the same frozen browser-mode OCR smoke for the macOS
 arm64 app and Linux x64 executable after freezing and before publishing.
@@ -169,7 +169,7 @@ macOS and Linux, and native window startup can be run locally with
 
 ```powershell
 uv run --locked python scripts\test_installer.py `
-  --installer 'dist\release\TextbookScanner-<version>-windows-x64-setup.exe'
+  --installer 'dist\release\FolioScan-<version>-windows-x64-setup.exe'
 ```
 
 The test uses a new approved temp folder and a unique test AppId. Production

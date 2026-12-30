@@ -7,17 +7,17 @@ import unittest
 import cv2
 import numpy as np
 
-from textbook_scanner import ocr_layout
-from textbook_scanner.pipeline import doclayout
-from textbook_scanner.pipeline.doclayout import LayoutBlock
-from textbook_scanner.pipeline.import_images import _is_full_frame_page_scan
-from textbook_scanner.pipeline.ocr import (
+from folioscan import ocr_layout
+from folioscan.pipeline import doclayout
+from folioscan.pipeline.doclayout import LayoutBlock
+from folioscan.pipeline.import_images import _is_full_frame_page_scan
+from folioscan.pipeline.ocr import (
     _clean_heading_text,
     _extract_pdf_bookmarks,
     _header_is_page_title,
     _build_structured_markdown,
 )
-from textbook_scanner.qa import dehyphenate_text
+from folioscan.qa import dehyphenate_text
 
 
 class ReadingOrderFixTests(unittest.TestCase):
@@ -359,8 +359,8 @@ class ReadingOrderFixTests(unittest.TestCase):
             return tree, "\n".join(s[4] for s in specs)
 
         with tempfile.TemporaryDirectory() as td:
-            old_env = os.environ.get("TEXTBOOK_SCANNER_STRUCTURED_DIR")
-            os.environ["TEXTBOOK_SCANNER_STRUCTURED_DIR"] = td
+            old_env = os.environ.get("FOLIOSCAN_STRUCTURED_DIR")
+            os.environ["FOLIOSCAN_STRUCTURED_DIR"] = td
             try:
                 with (
                     patch.object(ocr_layout, "_read_page_image", return_value=(bgr, 300.0)),
@@ -400,9 +400,9 @@ class ReadingOrderFixTests(unittest.TestCase):
                 )
             finally:
                 if old_env is None:
-                    os.environ.pop("TEXTBOOK_SCANNER_STRUCTURED_DIR", None)
+                    os.environ.pop("FOLIOSCAN_STRUCTURED_DIR", None)
                 else:
-                    os.environ["TEXTBOOK_SCANNER_STRUCTURED_DIR"] = old_env
+                    os.environ["FOLIOSCAN_STRUCTURED_DIR"] = old_env
 
     def test_body_ocr_groups_refuses_to_swallow_sibling_inside_union_bbox(self):
         # Block 5 (image) sits inside the convex union bbox of blocks 0..3 even
@@ -534,7 +534,7 @@ class ReadingOrderFixTests(unittest.TestCase):
         self.assertIn("Ungrouped", " ".join(rendered_texts))
 
     def test_neural_displacement_base_matches_scaled_exactly(self):
-        from textbook_scanner.pipeline import smart_dewarp
+        from folioscan.pipeline import smart_dewarp
 
         gy, gx = np.meshgrid(
             np.linspace(-1.0, 1.0, 31, dtype=np.float32),
@@ -551,7 +551,7 @@ class ReadingOrderFixTests(unittest.TestCase):
 
     def test_glare_plan_exits_early_on_clipped_white_page_without_blur(self):
         from unittest.mock import patch
-        from textbook_scanner.pipeline import glare
+        from folioscan.pipeline import glare
 
         white = np.full((800, 600, 3), 255, np.uint8)
         with patch.object(glare.cv2, "GaussianBlur", side_effect=AssertionError("should exit early")):
@@ -636,8 +636,8 @@ class ReadingOrderFixTests(unittest.TestCase):
         self.assertEqual(rows[2], ["1948", "122,7", "113,0"])
 
     def test_german_am_pipe_separator_preserved_and_table_md_dehyphenated(self):
-        from textbook_scanner.pipeline.ocr import _format_table_md
-        from textbook_scanner.qa import fix_ocr_pipe_pronoun
+        from folioscan.pipeline.ocr import _format_table_md
+        from folioscan.qa import fix_ocr_pipe_pronoun
 
         self.assertEqual(
             fix_ocr_pipe_pronoun("Termin | am Montag um 8 Uhr"),
@@ -865,8 +865,8 @@ class ScanFrameAndDehyphenationTests(unittest.TestCase):
     def test_find_page_boundary_skips_legacy_quad_when_curved(self):
         from unittest.mock import patch
 
-        from textbook_scanner.pipeline import page_geometry
-        from textbook_scanner.pipeline.page_boundary import BoundaryCurves
+        from folioscan.pipeline import page_geometry
+        from folioscan.pipeline.page_boundary import BoundaryCurves
 
         top = np.array([[100, 100], [500, 130], [900, 100]], dtype=np.float32)
         right = np.array([[900, 100], [900, 1300]], dtype=np.float32)
@@ -893,7 +893,7 @@ class ScanFrameAndDehyphenationTests(unittest.TestCase):
         from unittest.mock import patch
         from PIL import Image
 
-        from textbook_scanner.pipeline import import_images
+        from folioscan.pipeline import import_images
 
         img = Image.new("RGB", (600, 800), (240, 240, 240))
         with tempfile.TemporaryDirectory() as td:

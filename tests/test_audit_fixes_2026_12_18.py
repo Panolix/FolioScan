@@ -13,13 +13,13 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import db, settings
-from textbook_scanner.jobs import JobContext, StageContext
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.ocr import _build_structured_markdown
-from textbook_scanner.pipeline.prepare import ensure_import
-from textbook_scanner.pipeline.smart_dewarp import mesh_is_safe
+from folioscan import db, settings
+from folioscan.jobs import JobContext, StageContext
+from folioscan.main import app
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.ocr import _build_structured_markdown
+from folioscan.pipeline.prepare import ensure_import
+from folioscan.pipeline.smart_dewarp import mesh_is_safe
 
 
 class QuietCtx:
@@ -83,7 +83,7 @@ class AuditDecember2026Tests(unittest.TestCase):
         Image.new("RGB", (300, 400), "white").save(other / "1.jpg")
         db.update_project(self.pid, source_dir=str(other))
         with patch(
-            "textbook_scanner.pipeline.prepare.import_images"
+            "folioscan.pipeline.prepare.import_images"
         ) as mocked_import:
             fake_ctx = SimpleNamespace(
                 job_id="job-1",

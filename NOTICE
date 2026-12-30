@@ -2,9 +2,9 @@
 
 ## Work
 
-- **Title:** Textbook Scanner
+- **Title:** FolioScan
 - **Author:** Panagiotis Smponias
-- **Original source:** https://github.com/Panolix/Textbook-Scanner
+- **Original source:** https://github.com/Panolix/FolioScan
 - **Website:** https://cityframe-photography.com
 - **License:** CC BY-NC-SA 4.0 — see [LICENSE](LICENSE)
 
@@ -21,16 +21,16 @@ Copy, share, fork, modify, remix and redistribute this work for
 When you share this work or anything derived from it, you must:
 
 1. credit the original author, **Panagiotis Smponias**, and the original
-   project name **Textbook Scanner**;
+   project name **FolioScan**;
 2. link to the original source,
-   https://github.com/Panolix/Textbook-Scanner, and to the license;
+   https://github.com/Panolix/FolioScan, and to the license;
 3. clearly state what you changed;
 4. keep this NOTICE and the copyright notice intact.
 
 A clear way to do it:
 
-> This is a fork of Textbook Scanner by Panagiotis Smponias
-> (https://github.com/Panolix/Textbook-Scanner), modified by <your name>.
+> This is a fork of FolioScan by Panagiotis Smponias
+> (https://github.com/Panolix/FolioScan), modified by <your name>.
 
 ## Share-alike
 
@@ -56,7 +56,7 @@ If you are unsure whether your use counts as commercial, ask before shipping.
 ## Trademarks
 
 The license grants copyright and similar rights only. It does not grant
-trademark, name or logo rights. "Textbook Scanner", "City Frame Photography" and
+trademark, name or logo rights. "FolioScan", "City Frame Photography" and
 the project logo remain the property of Panagiotis Smponias. Forks must use a
 different name, must not use the logo, and must not imply endorsement by or
 affiliation with the original author.

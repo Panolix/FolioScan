@@ -13,14 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: node --check src/textbook_scanner/static/app.js
+      - run: node --check src/folioscan/static/app.js
       - run: node --test tests/job_controls.test.cjs
 
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
     env:
-      TEXTBOOK_SCANNER_CORPUS: "1"
+      FOLIOSCAN_CORPUS: "1"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +33,7 @@ jobs:
         run: uv tool run ruff check src tests desktop.py
       - name: Dependency vulnerability scan (pip-audit)
         # CVE-2026-137940 (Pillow ImageMath divide/modulo) has no fixed Pillow
-        # release yet (13.0.0 is still last_affected) and Textbook Scanner never
+        # release yet (13.0.0 is still last_affected) and FolioScan never
         # imports or uses PIL.ImageMath. Remove this ignore once Pillow ships a
         # patched version and bump the pillow pin instead.
         run: uv tool run pip-audit --ignore-vuln CVE-2026-137940 --path .venv/Lib/site-packages
@@ -55,7 +55,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
-      TEXTBOOK_SCANNER_CORPUS: "1"
+      FOLIOSCAN_CORPUS: "1"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,7 +68,7 @@ jobs:
         run: uv tool run ruff check src tests desktop.py
       - name: Dependency vulnerability scan (pip-audit)
         # CVE-2026-137940 (Pillow ImageMath divide/modulo) has no fixed Pillow
-        # release yet (13.0.0 is still last_affected) and Textbook Scanner never
+        # release yet (13.0.0 is still last_affected) and FolioScan never
         # imports or uses PIL.ImageMath. Remove this ignore once Pillow ships a
         # patched version and bump the pillow pin instead.
         run: uv tool run pip-audit --ignore-vuln CVE-2026-137940 --path "$(uv run --locked python -c 'import site; print(site.getsitepackages()[0])')"
@@ -87,7 +87,7 @@ jobs:
         run: |
           uv run --locked python - <<'PY'
           import platform
-          from textbook_scanner import gpu
+          from folioscan import gpu
 
           print("platform:", platform.system(), platform.machine())
           providers = gpu.available_onnx_providers()

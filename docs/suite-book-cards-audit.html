@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Textbook Scanner × Lore — Current State &amp; Card Parity Library</title>
+<title>FolioScan × Lore — Current State &amp; Card Parity Library</title>
 <style>
   @font-face {
     font-family: "Inter";
-    src: url("../src/textbook_scanner/static/fonts/InterVariable.woff2") format("woff2");
+    src: url("../src/folioscan/static/fonts/InterVariable.woff2") format("woff2");
     font-weight: 100 900;
     font-style: normal;
     font-display: swap;
@@ -309,7 +309,7 @@
     <div style="display:flex;align-items:center;gap:10px;">
       <span class="brand-dot"></span>
       <div>
-        <strong style="font-size:14px;">Textbook Scanner × Lore — Card &amp; UI Parity Audit</strong>
+        <strong style="font-size:14px;">FolioScan × Lore — Card &amp; UI Parity Audit</strong>
         <span style="color:var(--t-3);font-size:12.5px;"> · Current state vs. recommended unified design</span>
       </div>
     </div>
@@ -336,8 +336,8 @@
     <h1>Top-right corner conflict: status badge vs. quick-actions <code>⋯</code></h1>
     <p class="sub">
       In <strong>Lore</strong>, the status pill (<code>• BEREIT</code>) owns the top-right corner and there is no <code>⋯</code> menu on the card.
-      In <strong>Textbook Scanner</strong>, the <code>⋯</code> menu was placed in the top-right (and previously broke into the bottom-left due to a CSS cascade bug), pushing the status pill to the left.
-      Both apps share the exact same <strong>Charcoal Studio</strong> palette (<code>#141414</code> / <code>#1a1a1a</code> / <code>#212121</code> / <code>#38aee6</code>) — and the Textbook Scanner bootup splash screen has now been updated to match <code>#141414</code> too.
+      In <strong>FolioScan</strong>, the <code>⋯</code> menu was placed in the top-right (and previously broke into the bottom-left due to a CSS cascade bug), pushing the status pill to the left.
+      Both apps share the exact same <strong>Charcoal Studio</strong> palette (<code>#141414</code> / <code>#1a1a1a</code> / <code>#212121</code> / <code>#38aee6</code>) — and the FolioScan bootup splash screen has now been updated to match <code>#141414</code> too.
     </p>
     <div class="swatches">
       <div class="swatch-box">
@@ -365,7 +365,7 @@
     <div class="panel">
       <div class="panel-head">
         <div>
-          <div class="kicker is-bad">Before · Textbook Scanner (Broken)</div>
+          <div class="kicker is-bad">Before · FolioScan (Broken)</div>
           <p class="sub"><code>.row-menu</code> overrode <code>.book-card-menu</code>, dropping <code>⋯</code> outside the bottom-left. Lowercase <code>Needs pdf</code>, cramped 260 px width.</p>
         </div>
       </div>
@@ -389,7 +389,7 @@
     <div class="panel">
       <div class="panel-head">
         <div>
-          <div class="kicker is-good">Now · Textbook Scanner (Fixed Today)</div>
+          <div class="kicker is-good">Now · FolioScan (Fixed Today)</div>
           <p class="sub"><code>⋯</code> properly pinned top-right, <code>Needs PDF</code> casing + cyan tint, 320 px min width, full title width.</p>
         </div>
       </div>
@@ -460,9 +460,9 @@
     </div>
 
     <div class="grid-2">
-      <!-- Option A: Textbook Scanner -->
+      <!-- Option A: FolioScan -->
       <div style="background:var(--bg);padding:14px;border-radius:8px;border:1px solid var(--b-1);">
-        <div class="kicker" style="margin-bottom:10px;">Textbook Scanner with Option A</div>
+        <div class="kicker" style="margin-bottom:10px;">FolioScan with Option A</div>
         <div class="card-demo">
           <div class="card-top">
             <div class="cover">EuV</div>
@@ -536,7 +536,7 @@
       <div class="panel-head">
         <div>
           <div class="kicker">Option B — Pure Lore (No <code>⋯</code> on Cards)</div>
-          <p class="sub">Remove quick-action menus from cards in Textbook Scanner too. Delete/backup live only inside the book workspace. Simplest look, 1 extra click for common actions.</p>
+          <p class="sub">Remove quick-action menus from cards in FolioScan too. Delete/backup live only inside the book workspace. Simplest look, 1 extra click for common actions.</p>
         </div>
       </div>
       <div class="card-demo">
@@ -595,14 +595,14 @@
     <div class="panel-head">
       <div>
         <div class="kicker">Exact Code Comparison</div>
-        <h2>Textbook Scanner vs. Lore</h2>
+        <h2>FolioScan vs. Lore</h2>
       </div>
     </div>
     <table>
       <thead>
         <tr>
           <th style="width:20%;">Detail</th>
-          <th style="width:30%;">Textbook Scanner (after today's fixes)</th>
+          <th style="width:30%;">FolioScan (after today's fixes)</th>
           <th style="width:28%;">Lore (current)</th>
           <th style="width:22%;">Recommended Target</th>
         </tr>

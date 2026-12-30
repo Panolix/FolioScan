@@ -14,18 +14,18 @@ import numpy as np
 from PIL import Image
 from pypdf import PdfReader
 
-from textbook_scanner import db, settings
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.calibration import (
+from folioscan import db, settings
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.calibration import (
     geometry_path,
     page_reference,
     store_reference,
 )
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.orientation import apply_rotation
-from textbook_scanner.pipeline.page_geometry import find_page_quad
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.pipeline.spread import quad_aspect, warp_spread_page
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.orientation import apply_rotation
+from folioscan.pipeline.page_geometry import find_page_quad
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.pipeline.spread import quad_aspect, warp_spread_page
 
 
 class QuietContext:
@@ -142,8 +142,8 @@ class SinglePageTests(unittest.TestCase):
         self.assertIn("page_rectified", page["flags"])
         self.assertTrue(geometry_path(Path(page["source_path"])).exists())
         with (
-            patch("textbook_scanner.pipeline.preprocess.dewarp_page") as dewarp,
-            patch("textbook_scanner.pipeline.preprocess.deskew") as deskew,
+            patch("folioscan.pipeline.preprocess.dewarp_page") as dewarp,
+            patch("folioscan.pipeline.preprocess.deskew") as deskew,
         ):
             preprocess_project(pid, QuietContext())
             first = Path(db.list_pages(pid)[0]["work_path"]).read_bytes()
@@ -170,7 +170,7 @@ class SinglePageTests(unittest.TestCase):
                 pid = self.make_book()
                 db.update_project(pid, auto_rotate=1)
                 with patch(
-                    "textbook_scanner.pipeline.import_images.detect_rotation",
+                    "folioscan.pipeline.import_images.detect_rotation",
                     return_value=angle,
                 ):
                     import_images(pid, QuietContext())
@@ -200,7 +200,7 @@ class SinglePageTests(unittest.TestCase):
                 )
                 db.update_project(pid, flatfield_path=str(reference_path))
                 with patch(
-                    "textbook_scanner.pipeline.preprocess.detect_rotation"
+                    "folioscan.pipeline.preprocess.detect_rotation"
                 ) as rotation_check:
                     preprocess_project(pid, QuietContext())
                     rotation_check.assert_not_called()
@@ -214,12 +214,12 @@ class SinglePageTests(unittest.TestCase):
         db.update_project(pid, smart_crop=0)
         with (
             patch(
-                "textbook_scanner.pipeline.import_images.find_page_quad"
+                "folioscan.pipeline.import_images.find_page_quad"
             ) as import_quad,
             patch(
-                "textbook_scanner.pipeline.preprocess.find_page_quad"
+                "folioscan.pipeline.preprocess.find_page_quad"
             ) as process_quad,
-            patch("textbook_scanner.pipeline.preprocess.deskew") as deskew,
+            patch("folioscan.pipeline.preprocess.deskew") as deskew,
         ):
             import_images(pid, QuietContext())
             preprocess_project(pid, QuietContext())
@@ -280,9 +280,9 @@ class SinglePageTests(unittest.TestCase):
         db.update_project(pid, auto_rotate=1, dewarp=1, import_config="")
         with (
             patch(
-                "textbook_scanner.pipeline.preprocess.detect_rotation", return_value=0
+                "folioscan.pipeline.preprocess.detect_rotation", return_value=0
             ) as rotation,
-            patch("textbook_scanner.pipeline.preprocess.dewarp_page") as dewarp,
+            patch("folioscan.pipeline.preprocess.dewarp_page") as dewarp,
         ):
             preprocess_project(pid, QuietContext())
             first = Path(db.list_pages(pid)[0]["work_path"]).read_bytes()

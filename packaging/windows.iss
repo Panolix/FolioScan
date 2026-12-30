@@ -15,16 +15,16 @@
 [Setup]
 AppId={code:GetAppId}
 UsePreviousLanguage=no
-AppName=Textbook Scanner
+AppName=FolioScan
 AppVersion={#AppVersion}
-AppVerName=Textbook Scanner {#AppVersion}
+AppVerName=FolioScan {#AppVersion}
 AppPublisher=Panagiotis Smponias
-AppPublisherURL=https://github.com/Panolix/Textbook-Scanner
-AppSupportURL=https://github.com/Panolix/Textbook-Scanner/issues
-AppUpdatesURL=https://github.com/Panolix/Textbook-Scanner/releases
+AppPublisherURL=https://github.com/Panolix/FolioScan
+AppSupportURL=https://github.com/Panolix/FolioScan/issues
+AppUpdatesURL=https://github.com/Panolix/FolioScan/releases
 AppCopyright=Copyright © 2025-2026 Panagiotis Smponias. Licensed under CC BY-NC-SA 4.0.
-DefaultDirName={localappdata}\Programs\Textbook Scanner
-DefaultGroupName=Textbook Scanner
+DefaultDirName={localappdata}\Programs\FolioScan
+DefaultGroupName=FolioScan
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -34,19 +34,19 @@ DisableProgramGroupPage=yes
 AllowNoIcons=yes
 WizardStyle=modern
 LicenseFile=..\LICENSE
-UninstallDisplayIcon={app}\Textbook Scanner.exe
-SetupIconFile=..\assets\TextbookScanner.ico
+UninstallDisplayIcon={app}\FolioScan.exe
+SetupIconFile=..\assets\FolioScan.ico
 OutputDir={#OutputDirectory}
-OutputBaseFilename=TextbookScanner-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=FolioScan-{#AppVersion}-windows-x64-setup
 VersionInfoVersion={#AppVersion}.0
 VersionInfoCompany=Panagiotis Smponias
-VersionInfoDescription=Textbook Scanner - camera pages to searchable PDF
-VersionInfoProductName=Textbook Scanner
+VersionInfoDescription=FolioScan - camera pages to searchable PDF
+VersionInfoProductName=FolioScan
 VersionInfoCopyright=Copyright © 2025-2026 Panagiotis Smponias. Licensed under CC BY-NC-SA 4.0.
 Compression=lzma2/ultra64
 SolidCompression=yes
 CloseApplications=yes
-CloseApplicationsFilter=Textbook Scanner.exe
+CloseApplicationsFilter=FolioScan.exe
 RestartApplications=no
 Uninstallable=yes
 
@@ -68,17 +68,17 @@ Source: "..\CLA.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_LICENSES.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "licenses\*"; DestDir: "{app}\docs\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "qt-linux-notice.txt"; DestDir: "{app}\docs"; Flags: ignoreversion
-Source: "..\src\textbook_scanner\static\fonts\LICENSE.txt"; DestDir: "{app}\docs\fonts"; DestName: "Inter-LICENSE.txt"; Flags: ignoreversion
+Source: "..\src\folioscan\static\fonts\LICENSE.txt"; DestDir: "{app}\docs\fonts"; DestName: "Inter-LICENSE.txt"; Flags: ignoreversion
 Source: "..\docs\RELEASE_{#AppVersion}.md"; DestDir: "{app}\docs"; DestName: "RELEASE_NOTES.md"; Flags: ignoreversion
 Source: "{#Bootstrapper}"; DestDir: "{tmp}"; DestName: "MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
 
 [Icons]
-Name: "{group}\Textbook Scanner"; Filename: "{app}\Textbook Scanner.exe"; WorkingDir: "{app}"; AppUserModelID: "Panolix.TextbookScanner"; Check: not IsTestMode
-Name: "{group}\Uninstall Textbook Scanner"; Filename: "{uninstallexe}"; WorkingDir: "{app}"; Check: not IsTestMode
-Name: "{autodesktop}\Textbook Scanner"; Filename: "{app}\Textbook Scanner.exe"; WorkingDir: "{app}"; AppUserModelID: "Panolix.TextbookScanner"; Tasks: desktopicon; Check: not IsTestMode
+Name: "{group}\FolioScan"; Filename: "{app}\FolioScan.exe"; WorkingDir: "{app}"; AppUserModelID: "Panolix.FolioScan"; Check: not IsTestMode
+Name: "{group}\Uninstall FolioScan"; Filename: "{uninstallexe}"; WorkingDir: "{app}"; Check: not IsTestMode
+Name: "{autodesktop}\FolioScan"; Filename: "{app}\FolioScan.exe"; WorkingDir: "{app}"; AppUserModelID: "Panolix.FolioScan"; Tasks: desktopicon; Check: not IsTestMode
 
 [Run]
-Filename: "{app}\Textbook Scanner.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Textbook Scanner}"; Flags: nowait postinstall skipifsilent; Check: not IsTestMode
+Filename: "{app}\FolioScan.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,FolioScan}"; Flags: nowait postinstall skipifsilent; Check: not IsTestMode
 
 [Code]
 function IsTestMode: Boolean;
@@ -89,9 +89,9 @@ end;
 function GetAppId(Param: String): String;
 begin
   if IsTestMode then
-    Result := 'Panolix.TextbookScanner.Test.' + ExpandConstant('{param:TESTID|manual}')
+    Result := 'Panolix.FolioScan.Test.' + ExpandConstant('{param:TESTID|manual}')
   else
-    Result := 'Panolix.TextbookScanner';
+    Result := 'Panolix.FolioScan';
 end;
 
 function RuntimeAt(RootKey: Integer): Boolean;
@@ -144,7 +144,7 @@ var
   SubKey, OldDir, NewDir, UninstallCmd, Uninstaller: String;
   ExitCode: Integer;
 begin
-  SubKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Panolix.TextbookScanner_is1';
+  SubKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Panolix.Folio_is1';
   if not RegQueryStringValue(RootKey, SubKey, 'UninstallString', UninstallCmd) then
     Exit;
   Uninstaller := ExtractExePath(UninstallCmd);
@@ -156,7 +156,7 @@ begin
   if (not ForceDifferentScope) and (NormalizedDir(OldDir) = NewDir) then
     Exit;
   if WizardSilent or (MsgBox(
-    'An earlier installation of Textbook Scanner was found at:' + #13#10 +
+    'An earlier installation of FolioScan was found at:' + #13#10 +
     OldDir + #13#10#13#10 +
     'Remove the old program files before installing here? (Your books and data folders are preserved.)',
     mbConfirmation, MB_YESNO) = IDYES) then

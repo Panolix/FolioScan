@@ -16,10 +16,10 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import db, doctor, maintenance, provenance, settings
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.preprocess import preprocess_project
+from folioscan import db, doctor, maintenance, provenance, settings
+from folioscan.main import app
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.preprocess import preprocess_project
 
 
 class Quiet:
@@ -155,7 +155,7 @@ class AuditFixTests(unittest.TestCase):
     def test_manifest_failure_after_page_approval_is_a_warning(self):
         self.prepare()
         with patch(
-            "textbook_scanner.main.save_manifest",
+            "folioscan.main.save_manifest",
             side_effect=PermissionError("project.json is locked"),
         ):
             response = self.client.post(
@@ -168,7 +168,7 @@ class AuditFixTests(unittest.TestCase):
     def test_manifest_failure_does_not_fail_completed_preprocess(self):
         import_images(self.pid, self.ctx)
         with patch(
-            "textbook_scanner.provenance.save_manifest",
+            "folioscan.provenance.save_manifest",
             side_effect=PermissionError("project.json is locked"),
         ):
             preprocess_project(self.pid, self.ctx)

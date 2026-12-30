@@ -1,5 +1,5 @@
 import unittest
-from textbook_scanner.qa import (
+from folioscan.qa import (
     dehyphenate_text,
     error_rates,
     fix_ocr_pipe_pronoun,

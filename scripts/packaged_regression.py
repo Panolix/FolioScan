@@ -16,7 +16,7 @@ from pathlib import Path
 
 import requests
 from pypdf import PdfReader
-from textbook_scanner.provenance import file_hash, write_json
+from folioscan.provenance import file_hash, write_json
 
 
 def owned_windows(exe: Path, close=False):
@@ -50,7 +50,7 @@ def owned_windows(exe: Path, close=False):
                 ):
                     title = ctypes.create_unicode_buffer(512)
                     ctypes.windll.user32.GetWindowTextW(hwnd, title, 512)
-                    if title.value == "Textbook Scanner":
+                    if title.value == "FolioScan":
                         found.append(pid.value)
                         if close:
                             ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)
@@ -91,7 +91,7 @@ def main():
     )
     if args.output:
         root.mkdir(parents=True, exist_ok=False)
-    exe = root / "Textbook Scanner.exe"
+    exe = root / "FolioScan.exe"
     shutil.copy2(args.exe.resolve(), exe)
     if (args.exe.parent / "_internal").is_dir():
         shutil.copytree(args.exe.parent / "_internal", root / "_internal")
@@ -101,8 +101,8 @@ def main():
     base = f"http://127.0.0.1:{port}"
     env = os.environ.copy()
     env.update(
-        TEXTBOOK_SCANNER_PORT=str(port),
-        TEXTBOOK_SCANNER_AUTOCLOSE="900",
+        FOLIOSCAN_PORT=str(port),
+        FOLIOSCAN_AUTOCLOSE="900",
         PYTHONUTF8="1",
     )
     process = subprocess.Popen([str(exe)], cwd=root, env=env)

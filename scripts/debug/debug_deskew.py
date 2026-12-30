@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from textbook_scanner.pipeline.preprocess import deskew
+from folioscan.pipeline.preprocess import deskew
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"

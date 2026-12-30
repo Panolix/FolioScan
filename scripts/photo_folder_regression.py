@@ -12,13 +12,13 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 
-from textbook_scanner import db, settings
-from textbook_scanner.backups import export_project, restore_project
-from textbook_scanner.jobs import JobContext
-from textbook_scanner.main import app, run_full_pipeline
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.compare import compare_ocr
-from textbook_scanner.provenance import file_hash, write_json
+from folioscan import db, settings
+from folioscan.backups import export_project, restore_project
+from folioscan.jobs import JobContext
+from folioscan.main import app, run_full_pipeline
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.compare import compare_ocr
+from folioscan.provenance import file_hash, write_json
 
 
 def main():

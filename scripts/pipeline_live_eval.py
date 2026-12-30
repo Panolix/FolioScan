@@ -1,4 +1,4 @@
-"""Live pipeline evaluation for Textbook Scanner.
+"""Live pipeline evaluation for FolioScan.
 
 Runs live checks, objective quality metrics and A/B comparisons of the
 processing pipeline on real captured book photos.
@@ -265,7 +265,7 @@ def text_geometry(small: np.ndarray) -> dict:
     baselines) and span-normalized angle metrics so narrow/sidebar columns
     cannot be silently missed by the old strict detector blind spot.
     """
-    from textbook_scanner.pipeline import smart_dewarp as sd
+    from folioscan.pipeline import smart_dewarp as sd
 
     sample = sd.analysis_image(small)
     lines = sd.inclusive_text_lines(sample)
@@ -549,7 +549,7 @@ def _resolve(root: Path, value: str | None) -> Path | None:
 
 
 def analyze_page(root: Path, page: dict) -> dict:
-    from textbook_scanner.pipeline import spread as spread_mod
+    from folioscan.pipeline import spread as spread_mod
 
     page_no = int(page["page_no"])
     source = _resolve(root, page.get("source_path"))
@@ -663,7 +663,7 @@ def analyze_photos(
     source_dir: Path | None,
 ) -> list[dict]:
     """Per-photo geometry: spine, coverage, aspect consistency, boundary probes."""
-    from textbook_scanner.pipeline.orientation import apply_rotation
+    from folioscan.pipeline.orientation import apply_rotation
 
     by_photo: dict[str, list[dict]] = {}
     for p in pages:
@@ -982,7 +982,7 @@ def make_overlay_sheets(
     tile_w=680,
 ) -> list[str]:
     """Contact sheets of all source photos with detected boundaries + spine."""
-    from textbook_scanner.pipeline.orientation import apply_rotation
+    from folioscan.pipeline.orientation import apply_rotation
 
     if source_dir is None:
         return []
@@ -1840,7 +1840,7 @@ def _variant_metrics(work_path: Path) -> dict:
 
 def _ocr_tokens(image_small: np.ndarray) -> tuple[str, float]:
     """Cheap readability probe via the pipeline's RapidOCR readability helper."""
-    from textbook_scanner.pipeline.smart_dewarp import _rapid_readability
+    from folioscan.pipeline.smart_dewarp import _rapid_readability
 
     try:
         r = _rapid_readability(image_small)
@@ -1869,7 +1869,7 @@ def _detail_crops(image: np.ndarray) -> dict[str, np.ndarray]:
 
 
 def cmd_ab(args) -> int:
-    from textbook_scanner.pipeline import preprocess as prep
+    from folioscan.pipeline import preprocess as prep
 
     project_dir = Path(args.project).resolve()
     out_dir = Path(args.out).resolve()
@@ -2153,10 +2153,10 @@ def cmd_live_run(args) -> int:
 
     from fastapi.testclient import TestClient
 
-    from textbook_scanner import db, settings
-    from textbook_scanner.jobs import JobContext
-    from textbook_scanner.main import app, run_full_pipeline
-    from textbook_scanner.pipeline.import_images import import_images
+    from folioscan import db, settings
+    from folioscan.jobs import JobContext
+    from folioscan.main import app, run_full_pipeline
+    from folioscan.pipeline.import_images import import_images
 
     source = Path(args.source).resolve()
     out_dir = Path(args.out).resolve()
@@ -2235,7 +2235,7 @@ def cmd_live_run(args) -> int:
                 timings["full_pipeline"] = run(run_full_pipeline, "full")
             else:
                 timings["import"] = run(import_images, "import")
-                from textbook_scanner.pipeline.preprocess import preprocess_project
+                from folioscan.pipeline.preprocess import preprocess_project
 
                 timings["preprocess"] = run(preprocess_project, "preprocess")
             pages = db.list_pages(pid)

@@ -28,8 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from textbook_scanner.pipeline import smart_dewarp as sd  # noqa: E402
-from textbook_scanner.pipeline.smart_dewarp import Readability  # noqa: E402
+from folioscan.pipeline import smart_dewarp as sd  # noqa: E402
+from folioscan.pipeline.smart_dewarp import Readability  # noqa: E402
 
 PAPER = (247, 246, 242)
 INK = (28, 28, 30)
@@ -635,7 +635,7 @@ def evaluate(out: Path, use_ocr: bool = False) -> dict:
                     f"{item['layout']}/{item['field']} column {ci} worse: dev {bc['dev_p90']:.2f}->{ac['dev_p90']:.2f}, tilt {bc['abs_med']:.2f}->{ac['abs_med']:.2f}"
                 )
         if use_ocr:
-            from textbook_scanner.pipeline.smart_dewarp import readability_score
+            from folioscan.pipeline.smart_dewarp import readability_score
 
             flat_img = sd.analysis_image(cv2.imread(corpus["flat"][item["layout"]]))
             flat_r = readability_score(flat_img, "deu")

@@ -19,16 +19,16 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
 
-from textbook_scanner import app_lock, db, gpu, ocr_layout, qa, settings, versions
-from textbook_scanner.main import app
-from textbook_scanner.pipeline import dewarp, doclayout
-from textbook_scanner.pipeline import ocr as ocr_pipeline
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.orientation import apply_rotation, detect_rotation
-from textbook_scanner.pipeline.page_geometry import measure_page_quality
-from textbook_scanner.pipeline.preprocess import level_page_lighting
-from textbook_scanner.pipeline.spread import spread_page_quads
-from textbook_scanner.pipeline.smart_dewarp import (
+from folioscan import app_lock, db, gpu, ocr_layout, qa, settings, versions
+from folioscan.main import app
+from folioscan.pipeline import dewarp, doclayout
+from folioscan.pipeline import ocr as ocr_pipeline
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.orientation import apply_rotation, detect_rotation
+from folioscan.pipeline.page_geometry import measure_page_quality
+from folioscan.pipeline.preprocess import level_page_lighting
+from folioscan.pipeline.spread import spread_page_quads
+from folioscan.pipeline.smart_dewarp import (
     Readability,
     baseline_mesh,
     curl_score,
@@ -165,11 +165,11 @@ class AuditHardeningTests(unittest.TestCase):
             local_app = Path(tmp) / "LocalApp"
             with (
                 patch.object(settings, "_is_writable_dir", return_value=False),
-                patch("textbook_scanner.settings.sys.platform", "win32"),
+                patch("folioscan.settings.sys.platform", "win32"),
                 patch.dict(os.environ, {"LOCALAPPDATA": str(local_app)}),
             ):
                 chosen = settings._frozen_app_root()
-                self.assertEqual(chosen, local_app / "Textbook Scanner")
+                self.assertEqual(chosen, local_app / "FolioScan")
 
     def test_pdf_history_is_pruned_to_five_newest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -316,7 +316,7 @@ class ImprovementTests(unittest.TestCase):
         self.assertIn("Software.", cleaned)
 
     def test_gpu_force_cpu_override_and_summary(self):
-        with patch.dict(os.environ, {"TEXTBOOK_SCANNER_FORCE_CPU": "1"}):
+        with patch.dict(os.environ, {"FOLIOSCAN_FORCE_CPU": "1"}):
             self.assertEqual(gpu.onnx_providers(), ["CPUExecutionProvider"])
             self.assertFalse(gpu.is_gpu_onnx_active())
         summary = gpu.acceleration_summary()
@@ -338,7 +338,7 @@ class ImprovementTests(unittest.TestCase):
         fake_rapidocr = SimpleNamespace(
             OCRVersion=lambda v: v, ModelType=lambda v: v, LangRec=lambda v: v
         )
-        with patch.dict(os.environ, {"TEXTBOOK_SCANNER_FORCE_CPU": "1"}):
+        with patch.dict(os.environ, {"FOLIOSCAN_FORCE_CPU": "1"}):
             params_cpu = sample.rapidocr_params(fake_rapidocr)
         self.assertEqual(params_cpu["Det.box_thresh"], 0.3)
         self.assertEqual(params_cpu["Det.model_type"], "small")
@@ -585,20 +585,20 @@ class ImprovementTests(unittest.TestCase):
         )
         with (
             patch(
-                "textbook_scanner.pipeline.orientation._rapid_detect_rotation",
+                "folioscan.pipeline.orientation._rapid_detect_rotation",
                 return_value=None,
             ),
             patch(
-                "textbook_scanner.settings.find_tesseract",
+                "folioscan.settings.find_tesseract",
                 return_value=Path("tesseract.exe"),
             ),
             patch(
-                "textbook_scanner.settings.tesseract_languages",
+                "folioscan.settings.tesseract_languages",
                 return_value={"deu", "eng"},
             ),
             patch("subprocess.run", return_value=fake_osd),
             patch(
-                "textbook_scanner.pipeline.orientation._score_rotation",
+                "folioscan.pipeline.orientation._score_rotation",
                 side_effect=lambda _im, angle, _td, _lang: (
                     1800.0 if angle == 0 else 250.0
                 ),
@@ -671,7 +671,7 @@ class ImprovementTests(unittest.TestCase):
                 self.assertIn("page_rectified", pages[2]["flags"])
 
     def test_titled_pdf_naming_settings_auto_export_save_and_delete(self):
-        from textbook_scanner.desktop_bridge import DesktopAPI
+        from folioscan.desktop_bridge import DesktopAPI
 
         self.assertEqual(
             db.pdf_filename_for("Geschichte: Band 9/10"), "Geschichte Band 9 10.pdf"
@@ -834,11 +834,11 @@ class ImprovementTests(unittest.TestCase):
                 self.assertTrue((cam / "01.jpg").is_file())
 
     def test_supersampled_dewarp_order_and_restore_text_crispness(self):
-        from textbook_scanner.pipeline.preprocess import (
+        from folioscan.pipeline.preprocess import (
             preprocess_project,
             restore_text_crispness,
         )
-        from textbook_scanner.pipeline.smart_dewarp import SmartDewarpResult
+        from folioscan.pipeline.smart_dewarp import SmartDewarpResult
 
         # Restore clarity sharpens text edges while preserving smooth low-variance regions
         canvas = np.full((1200, 1000, 3), 238, np.uint8)
@@ -919,7 +919,7 @@ class ImprovementTests(unittest.TestCase):
                 import_images(pid, ctx)
                 imported = db.list_pages(pid)[0]
                 with patch(
-                    "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+                    "folioscan.pipeline.preprocess.smart_dewarp_page",
                     side_effect=fake_dewarp,
                 ):
                     preprocess_project(pid, ctx)
@@ -975,13 +975,13 @@ class ImprovementTests(unittest.TestCase):
                 )
                 with (
                     patch(
-                        "textbook_scanner.pipeline.import_images._orientation_executor",
+                        "folioscan.pipeline.import_images._orientation_executor",
                         side_effect=lambda max_workers: ThreadPoolExecutor(
                             max_workers=max_workers
                         ),
                     ),
                     patch(
-                        "textbook_scanner.pipeline.import_images.detect_rotation",
+                        "folioscan.pipeline.import_images.detect_rotation",
                         side_effect=mock_orient,
                     ),
                 ):
@@ -1054,30 +1054,30 @@ class ImprovementTests(unittest.TestCase):
         import desktop
 
         repo_root = Path(__file__).resolve().parents[1]
-        font = repo_root / "src/textbook_scanner/static/fonts/InterVariable.woff2"
+        font = repo_root / "src/folioscan/static/fonts/InterVariable.woff2"
         self.assertTrue(font.is_file())
         self.assertEqual(font.read_bytes()[:4], b"wOF2")
-        favicon = repo_root / "src/textbook_scanner/static/favicon.svg"
+        favicon = repo_root / "src/folioscan/static/favicon.svg"
         self.assertTrue(favicon.is_file())
         self.assertIn("scan-beam", favicon.read_text(encoding="utf-8"))
         self.assertIn("url(#beam)", favicon.read_text(encoding="utf-8"))
         self.assertNotIn("M2 5.5", favicon.read_text(encoding="utf-8"))
-        ico = repo_root / "assets/TextbookScanner.ico"
+        ico = repo_root / "assets/FolioScan.ico"
         self.assertTrue(ico.is_file())
         with Image.open(ico) as icon_img:
             sizes = icon_img.info.get("sizes", set())
             self.assertIn((256, 256), sizes)
             self.assertIn((16, 16), sizes)
         self.assertIsNotNone(desktop._app_icon_path())
-        css = (repo_root / "src/textbook_scanner/static/style.css").read_text(
+        css = (repo_root / "src/folioscan/static/style.css").read_text(
             encoding="utf-8"
         )
         self.assertIn("/static/fonts/InterVariable.woff2", css)
-        app_icon = repo_root / "src/textbook_scanner/static/app-icon.png"
+        app_icon = repo_root / "src/folioscan/static/app-icon.png"
         self.assertTrue(app_icon.is_file())
         with Image.open(app_icon) as app_icon_img:
             self.assertEqual(app_icon_img.size, (256, 256))
-        base_html = (repo_root / "src/textbook_scanner/templates/base.html").read_text(
+        base_html = (repo_root / "src/folioscan/templates/base.html").read_text(
             encoding="utf-8"
         )
         self.assertIn("/static/app-icon.png", base_html)
@@ -1131,17 +1131,17 @@ class ImprovementTests(unittest.TestCase):
                 )
                 with (
                     patch(
-                        "textbook_scanner.pipeline.import_images._orientation_executor",
+                        "folioscan.pipeline.import_images._orientation_executor",
                         side_effect=lambda max_workers: ThreadPoolExecutor(
                             max_workers=max_workers
                         ),
                     ),
                     patch(
-                        "textbook_scanner.pipeline.import_images.detect_rotation",
+                        "folioscan.pipeline.import_images.detect_rotation",
                         side_effect=fake_full,
                     ),
                     patch(
-                        "textbook_scanner.pipeline.import_images.quick_verify_rotation",
+                        "folioscan.pipeline.import_images.quick_verify_rotation",
                         side_effect=fake_quick,
                     ),
                 ):
@@ -1154,7 +1154,7 @@ class ImprovementTests(unittest.TestCase):
                 self.assertTrue(any("rotated:180" in p["flags"] for p in pages))
 
     def test_glare_reduction_and_extended_settings_persistence(self):
-        from textbook_scanner.pipeline.preprocess import reduce_glare
+        from folioscan.pipeline.preprocess import reduce_glare
 
         # Synthesize a glossy page with dark text whose black level was washed up by overhead glare
         img = np.full((240, 320, 3), 245, dtype=np.uint8)
@@ -1210,10 +1210,10 @@ class ImprovementTests(unittest.TestCase):
         from ocrmypdf.hocrtransform import BoundingBox, OcrClass, OcrElement
         from pypdf import PdfReader
         from pypdf import PdfWriter
-        from textbook_scanner.ocr_layout import _extract_table_rows
-        from textbook_scanner.pipeline import ocr as ocr_mod
-        from textbook_scanner.pipeline.build_pdf import build_pdf
-        from textbook_scanner.pipeline.preprocess import preprocess_project
+        from folioscan.ocr_layout import _extract_table_rows
+        from folioscan.pipeline import ocr as ocr_mod
+        from folioscan.pipeline.build_pdf import build_pdf
+        from folioscan.pipeline.preprocess import preprocess_project
 
         # Verify table cell reconstruction from OCR word boxes
         table_tree = OcrElement(
@@ -1325,10 +1325,10 @@ class ImprovementTests(unittest.TestCase):
 
                 with (
                     patch(
-                        "textbook_scanner.pipeline.ocr.ocr_document",
+                        "folioscan.pipeline.ocr.ocr_document",
                         side_effect=fake_ocr_document,
                     ),
-                    patch("textbook_scanner.pipeline.ocr._read_ocr_pdf") as mock_read,
+                    patch("folioscan.pipeline.ocr._read_ocr_pdf") as mock_read,
                 ):
 
                     def read_with_text(pdf_path, count):
@@ -1365,8 +1365,8 @@ class ImprovementTests(unittest.TestCase):
 
     def test_compare_ocr_side_by_side_viewer(self):
         from pypdf import PdfReader, PdfWriter
-        from textbook_scanner.jobs import JobContext
-        from textbook_scanner.pipeline.compare import compare_ocr
+        from folioscan.jobs import JobContext
+        from folioscan.pipeline.compare import compare_ocr
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1416,11 +1416,11 @@ class ImprovementTests(unittest.TestCase):
 
                 with (
                     patch(
-                        "textbook_scanner.pipeline.compare.ocr_document",
+                        "folioscan.pipeline.compare.ocr_document",
                         side_effect=fake_cmp_ocr,
                     ),
                     patch(
-                        "textbook_scanner.pipeline.compare.PdfReader",
+                        "folioscan.pipeline.compare.PdfReader",
                         side_effect=fake_cmp_reader,
                     ),
                 ):
@@ -1437,21 +1437,21 @@ class ImprovementTests(unittest.TestCase):
     def test_review_fixes_atomic_delete_orientation_gate_collision_and_gpu_fallback(
         self,
     ):
-        from textbook_scanner import gpu
-        from textbook_scanner.pipeline import doclayout, ocr as ocr_mod, orientation
+        from folioscan import gpu
+        from folioscan.pipeline import doclayout, ocr as ocr_mod, orientation
 
         # REV-02: quick_verify_rotation requires >= 30 chars & >= 0.85 conf before skipping full check
         with (
             patch(
-                "textbook_scanner.pipeline.orientation._get_rapid_orient_engine",
+                "folioscan.pipeline.orientation._get_rapid_orient_engine",
                 return_value=object(),
             ),
             patch(
-                "textbook_scanner.pipeline.orientation._rapid_score",
+                "folioscan.pipeline.orientation._rapid_score",
                 return_value=(4.0, 12, 0.90),
             ),
             patch(
-                "textbook_scanner.pipeline.orientation.detect_rotation",
+                "folioscan.pipeline.orientation.detect_rotation",
                 return_value={"angle": 180, "status": "checked"},
             ) as mock_full,
         ):
@@ -1468,10 +1468,10 @@ class ImprovementTests(unittest.TestCase):
 
         with (
             patch(
-                "textbook_scanner.pipeline.doclayout.is_available", return_value=True
+                "folioscan.pipeline.doclayout.is_available", return_value=True
             ),
             patch(
-                "textbook_scanner.pipeline.doclayout._session",
+                "folioscan.pipeline.doclayout._session",
                 return_value=BrokenSess(),
             ),
         ):
@@ -1491,9 +1491,9 @@ class ImprovementTests(unittest.TestCase):
         with (
             patch.object(gpu, "_RUNTIME_CPU_FALLBACK", None),
             patch.object(gpu, "_MODEL_CPU_FALLBACK", {}),
-            patch("textbook_scanner.gpu.onnx_providers", wraps=gpu.onnx_providers),
+            patch("folioscan.gpu.onnx_providers", wraps=gpu.onnx_providers),
             patch(
-                "textbook_scanner.gpu.available_onnx_providers",
+                "folioscan.gpu.available_onnx_providers",
                 return_value=("DmlExecutionProvider", "CPUExecutionProvider"),
             ),
             patch("onnxruntime.InferenceSession", side_effect=fake_session),

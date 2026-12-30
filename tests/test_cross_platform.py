@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from textbook_scanner import gpu, settings
-from textbook_scanner.pipeline import ocr as ocr_pipeline
+from folioscan import gpu, settings
+from folioscan.pipeline import ocr as ocr_pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,8 +21,8 @@ class CoreMLProviderTests(unittest.TestCase):
         self.env = patch.dict(
             os.environ,
             {
-                "TEXTBOOK_SCANNER_COREML_CACHE_DIR": str(self.cache),
-                "TEXTBOOK_SCANNER_COREML_COMPUTE_UNITS": "ALL",
+                "FOLIOSCAN_COREML_CACHE_DIR": str(self.cache),
+                "FOLIOSCAN_COREML_COMPUTE_UNITS": "ALL",
             },
         )
         self.env.start()
@@ -79,26 +79,26 @@ class CoreMLProviderTests(unittest.TestCase):
             patch.object(gpu.sys, "platform", "darwin"),
             patch.object(gpu, "available_onnx_providers", return_value=available),
             patch.object(gpu, "_cuda_runtime_usable", return_value=False),
-            patch.dict(os.environ, {"TEXTBOOK_SCANNER_FORCE_CPU": "1"}),
+            patch.dict(os.environ, {"FOLIOSCAN_FORCE_CPU": "1"}),
         ):
             self.assertEqual(gpu.onnx_providers(), ["CPUExecutionProvider"])
             self.assertEqual(gpu.onnx_provider_args(), ["CPUExecutionProvider"])
 
     def test_coreml_compute_units_override_is_validated(self):
         with patch.dict(
-            os.environ, {"TEXTBOOK_SCANNER_COREML_COMPUTE_UNITS": "all"}
+            os.environ, {"FOLIOSCAN_COREML_COMPUTE_UNITS": "all"}
         ):
             self.assertEqual(gpu.coreml_compute_units(), "ALL")
         with patch.dict(
-            os.environ, {"TEXTBOOK_SCANNER_COREML_COMPUTE_UNITS": "cpuandgpu"}
+            os.environ, {"FOLIOSCAN_COREML_COMPUTE_UNITS": "cpuandgpu"}
         ):
             self.assertEqual(gpu.coreml_compute_units(), "CPUAndGPU")
         with patch.dict(
-            os.environ, {"TEXTBOOK_SCANNER_COREML_COMPUTE_UNITS": "nonsense"}
+            os.environ, {"FOLIOSCAN_COREML_COMPUTE_UNITS": "nonsense"}
         ):
             self.assertEqual(gpu.coreml_compute_units(), "CPUAndGPU")
         with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("TEXTBOOK_SCANNER_COREML_COMPUTE_UNITS", None)
+            os.environ.pop("FOLIOSCAN_COREML_COMPUTE_UNITS", None)
             self.assertEqual(gpu.coreml_compute_units(), "CPUAndGPU")
 
     def test_coreml_session_init_failure_falls_back_to_cpu(self):
@@ -142,7 +142,7 @@ class CoreMLProviderTests(unittest.TestCase):
             patch.object(gpu, "_cuda_runtime_usable", return_value=False),
             patch.object(gpu, "apple_gpu_name", return_value="Apple M2"),
             patch.dict(
-                os.environ, {"TEXTBOOK_SCANNER_COREML_COMPUTE_UNITS": "CPUAndGPU"}
+                os.environ, {"FOLIOSCAN_COREML_COMPUTE_UNITS": "CPUAndGPU"}
             ),
         ):
             params = gpu.rapidocr_provider_params()
@@ -282,7 +282,7 @@ class CoreMLProviderTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as cache_tmp,
             patch.dict(
-                os.environ, {"TEXTBOOK_SCANNER_COREML_CACHE_DIR": ""}
+                os.environ, {"FOLIOSCAN_COREML_CACHE_DIR": ""}
             ),
             patch.object(gpu.sys, "platform", "darwin"),
             patch.object(gpu, "_coreml_available", return_value=True),
@@ -352,7 +352,7 @@ class OrientationExecutorTests(unittest.TestCase):
         from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
         from types import SimpleNamespace
 
-        from textbook_scanner.pipeline import import_images as import_mod
+        from folioscan.pipeline import import_images as import_mod
 
         for platform in ("darwin", "win32"):
             with patch.object(import_mod, "sys", SimpleNamespace(platform=platform)):
@@ -374,7 +374,7 @@ class OrientationExecutorTests(unittest.TestCase):
                 pool.shutdown(wait=True)
 
     def test_orientation_worker_plan_windows_vram_and_batch_gates(self):
-        from textbook_scanner.pipeline.import_images import orientation_worker_plan
+        from folioscan.pipeline.import_images import orientation_worker_plan
 
         # macOS keeps its existing three-process CoreML pool.
         self.assertEqual(orientation_worker_plan(22, 16, platform="darwin"), (3, True))
@@ -411,7 +411,7 @@ class OrientationExecutorTests(unittest.TestCase):
         )
 
     def test_dedicated_gpu_memory_is_none_off_windows(self):
-        from textbook_scanner import gpu
+        from folioscan import gpu
 
         with patch.object(gpu.sys, "platform", "linux"):
             self.assertIsNone(gpu.dedicated_gpu_memory_mb())
@@ -424,21 +424,21 @@ class PlatformSettingsTests(unittest.TestCase):
             settings._platform_user_data_dir(
                 "win32", {"LOCALAPPDATA": "/win/local"}, home
             ),
-            Path("/win/local") / "Textbook Scanner",
+            Path("/win/local") / "FolioScan",
         )
         self.assertEqual(
             settings._platform_user_data_dir("darwin", {}, home),
-            home / "Library" / "Application Support" / "Textbook Scanner",
+            home / "Library" / "Application Support" / "FolioScan",
         )
         self.assertEqual(
             settings._platform_user_data_dir(
                 "linux", {"XDG_DATA_HOME": "/xdg/data"}, home
             ),
-            Path("/xdg/data") / "textbook-scanner",
+            Path("/xdg/data") / "folioscan",
         )
         self.assertEqual(
             settings._platform_user_data_dir("linux", {}, home),
-            home / ".local" / "share" / "textbook-scanner",
+            home / ".local" / "share" / "folioscan",
         )
 
     def test_frozen_darwin_always_uses_application_support(self):
@@ -448,13 +448,13 @@ class PlatformSettingsTests(unittest.TestCase):
         ):
             chosen = settings._frozen_app_root()
             expected = (
-                Path.home() / "Library" / "Application Support" / "Textbook Scanner"
+                Path.home() / "Library" / "Application Support" / "FolioScan"
             )
             self.assertEqual(chosen, expected)
             writable.assert_not_called()
 
     def test_frozen_linux_prefers_writable_install_then_xdg(self):
-        exe = Path("/opt/TextbookScanner/textbook-scanner")
+        exe = Path("/opt/FolioScan/folioscan")
         with (
             patch.object(settings.sys, "platform", "linux"),
             patch.object(settings, "_is_writable_dir", return_value=True),
@@ -465,11 +465,11 @@ class PlatformSettingsTests(unittest.TestCase):
             with (
                 patch.object(settings.sys, "platform", "linux"),
                 patch.object(settings, "_is_writable_dir", return_value=False),
-                patch.object(settings.sys, "executable", "/usr/bin/textbook-scanner"),
+                patch.object(settings.sys, "executable", "/usr/bin/folioscan"),
                 patch.dict(os.environ, {"XDG_DATA_HOME": tmp}),
             ):
                 self.assertEqual(
-                    settings._frozen_app_root(), Path(tmp) / "textbook-scanner"
+                    settings._frozen_app_root(), Path(tmp) / "folioscan"
                 )
 
     def test_tesseract_candidates_are_platform_specific_in_module(self):
@@ -531,24 +531,24 @@ class DesktopCrossPlatformTests(unittest.TestCase):
         import desktop
 
         for platform, filename in (
-            ("win32", "TextbookScanner.ico"),
-            ("darwin", "TextbookScanner.icns"),
-            ("linux", "TextbookScanner.png"),
+            ("win32", "FolioScan.ico"),
+            ("darwin", "FolioScan.icns"),
+            ("linux", "FolioScan.png"),
         ):
             with patch.object(desktop.sys, "platform", platform):
                 icon = desktop._app_icon_path()
                 self.assertIsNotNone(icon)
                 self.assertTrue(icon.endswith(filename))
                 self.assertTrue(Path(icon).is_file())
-        icns = ROOT / "assets" / "TextbookScanner.icns"
+        icns = ROOT / "assets" / "FolioScan.icns"
         self.assertEqual(icns.read_bytes()[:4], b"icns")
 
     def test_browser_mode_env_and_fallback(self):
         import desktop
 
-        with patch.dict(os.environ, {"TEXTBOOK_SCANNER_BROWSER": "1"}):
+        with patch.dict(os.environ, {"FOLIOSCAN_BROWSER": "1"}):
             self.assertTrue(desktop._browser_mode_requested())
-        with patch.dict(os.environ, {"TEXTBOOK_SCANNER_BROWSER": ""}):
+        with patch.dict(os.environ, {"FOLIOSCAN_BROWSER": ""}):
             self.assertFalse(desktop._browser_mode_requested())
 
         done = desktop.threading.Event()
@@ -558,8 +558,8 @@ class DesktopCrossPlatformTests(unittest.TestCase):
             patch.dict(
                 os.environ,
                 {
-                    "TEXTBOOK_SCANNER_AUTOCLOSE": "0.05",
-                    "TEXTBOOK_SCANNER_NO_BROWSER": "",
+                    "FOLIOSCAN_AUTOCLOSE": "0.05",
+                    "FOLIOSCAN_NO_BROWSER": "",
                 },
             ),
         ):
@@ -574,8 +574,8 @@ class DesktopCrossPlatformTests(unittest.TestCase):
             patch.dict(
                 os.environ,
                 {
-                    "TEXTBOOK_SCANNER_AUTOCLOSE": "0.05",
-                    "TEXTBOOK_SCANNER_NO_BROWSER": "1",
+                    "FOLIOSCAN_AUTOCLOSE": "0.05",
+                    "FOLIOSCAN_NO_BROWSER": "1",
                 },
             ),
         ):
@@ -603,14 +603,14 @@ class DesktopCrossPlatformTests(unittest.TestCase):
 
 class PackagingCrossPlatformTests(unittest.TestCase):
     def test_macos_and_linux_specs_and_scripts_exist(self):
-        mac_spec = (ROOT / "TextbookScannerMac.spec").read_text(encoding="utf-8")
+        mac_spec = (ROOT / "FolioScanMac.spec").read_text(encoding="utf-8")
         self.assertIn("BUNDLE(", mac_spec)
-        self.assertIn("TextbookScanner.icns", mac_spec)
+        self.assertIn("FolioScan.icns", mac_spec)
         self.assertIn("LSMinimumSystemVersion", mac_spec)
         self.assertIn("NSLocalNetworkUsageDescription", mac_spec)
-        linux_spec = (ROOT / "TextbookScannerLinux.spec").read_text(encoding="utf-8")
+        linux_spec = (ROOT / "FolioScanLinux.spec").read_text(encoding="utf-8")
         self.assertIn("COLLECT(", linux_spec)
-        self.assertIn('name="textbook-scanner"', linux_spec)
+        self.assertIn('name="folioscan"', linux_spec)
         for script in (
             "scripts/setup_macos.sh",
             "scripts/setup_linux.sh",
@@ -633,8 +633,8 @@ class PackagingCrossPlatformTests(unittest.TestCase):
         self.assertIn("webview.platforms.cocoa", source)
         self.assertIn("webview.platforms.gtk", source)
         self.assertIn("PySide6.QtWebEngineWidgets", source)
-        self.assertIn("TextbookScanner.icns", source)
-        self.assertIn("TextbookScanner.png", source)
+        self.assertIn("FolioScan.icns", source)
+        self.assertIn("FolioScan.png", source)
 
     def test_linux_native_extra_and_frozen_sandbox_setting(self):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
@@ -668,7 +668,7 @@ class PackagingCrossPlatformTests(unittest.TestCase):
         setup = (ROOT / "scripts" / "setup_macos.sh").read_text(encoding="utf-8")
         self.assertIn('if [[ "$(uname -m)" != "arm64" ]]; then', setup)
         self.assertIn("exit 1", setup)
-        spec = (ROOT / "TextbookScannerMac.spec").read_text(encoding="utf-8")
+        spec = (ROOT / "FolioScanMac.spec").read_text(encoding="utf-8")
         self.assertIn('target_arch="arm64"', spec)
         workflow = (ROOT / ".github" / "workflows" / "release-unix.yml").read_text(
             encoding="utf-8"
@@ -678,12 +678,115 @@ class PackagingCrossPlatformTests(unittest.TestCase):
         self.assertNotIn("x86_64.zip", workflow)
         self.assertNotIn("universal.dmg", workflow)
         self.assertIn("make_macos_dmg.sh", workflow)
-        self.assertIn("TextbookScanner-${VERSION}-macos-arm64.dmg", workflow)
+        self.assertIn("FolioScan-${VERSION}-macos-arm64.dmg", workflow)
         self.assertIn("SHA256SUMS-macos-arm64.txt", workflow)
-        gpu_source = (ROOT / "src" / "textbook_scanner" / "gpu.py").read_text(
+        gpu_source = (ROOT / "src" / "folioscan" / "gpu.py").read_text(
             encoding="utf-8"
         )
         self.assertNotIn("platform.machine", gpu_source)
+
+
+class WindowsConsoleSuppressionTests(unittest.TestCase):
+    def test_with_no_window_flags_behavior(self):
+        with patch.object(settings.sys, "platform", "win32"):
+            self.assertEqual(
+                settings._with_no_window_flags(0), settings._WIN32_CREATE_NO_WINDOW
+            )
+            self.assertEqual(
+                settings._with_no_window_flags(None), settings._WIN32_CREATE_NO_WINDOW
+            )
+            self.assertEqual(
+                settings._with_no_window_flags(0x00000200),
+                0x00000200 | settings._WIN32_CREATE_NO_WINDOW,
+            )
+            self.assertEqual(
+                settings._with_no_window_flags(settings._WIN32_CREATE_NEW_CONSOLE),
+                settings._WIN32_CREATE_NEW_CONSOLE,
+            )
+            self.assertEqual(
+                settings._with_no_window_flags(settings._WIN32_DETACHED_PROCESS),
+                settings._WIN32_DETACHED_PROCESS,
+            )
+        with patch.object(settings.sys, "platform", "linux"):
+            self.assertEqual(settings._with_no_window_flags(0), 0)
+
+    def test_suppress_windows_console_popups_patches_ocrmypdf_idempotently(self):
+        from ocrmypdf.subprocess import _run as ocrmypdf_run
+
+        captured_run: list[dict] = []
+        captured_popen: list[dict] = []
+
+        def fake_run(*_args, **kwargs):
+            captured_run.append(kwargs)
+            return Mock(returncode=0)
+
+        def fake_popen(*_args, **kwargs):
+            captured_popen.append(kwargs)
+            return Mock()
+
+        with (
+            patch.object(settings.sys, "platform", "win32"),
+            patch.object(ocrmypdf_run, "subprocess_run", fake_run),
+            patch.object(ocrmypdf_run, "Popen", fake_popen),
+        ):
+            settings.suppress_windows_console_popups()
+            wrapped_run = ocrmypdf_run.subprocess_run
+            wrapped_popen = ocrmypdf_run.Popen
+            # Calling twice must stay idempotent.
+            settings.suppress_windows_console_popups()
+            self.assertIs(ocrmypdf_run.subprocess_run, wrapped_run)
+            self.assertIs(ocrmypdf_run.Popen, wrapped_popen)
+
+            ocrmypdf_run.subprocess_run(["tesseract", "--version"])
+            ocrmypdf_run.Popen(["gswin64c"], creationflags=0x00000200)
+
+        self.assertEqual(
+            captured_run[0]["creationflags"], settings._WIN32_CREATE_NO_WINDOW
+        )
+        self.assertEqual(
+            captured_popen[0]["creationflags"],
+            0x00000200 | settings._WIN32_CREATE_NO_WINDOW,
+        )
+
+    def test_nowindow_winapi_proxy_adds_flag_without_mutating_real_module(self):
+        real_winapi = Mock()
+        real_winapi.CreateProcess.return_value = (1, 2, 3, 4)
+        real_winapi.CloseHandle.return_value = None
+        proxy = settings._NoWindowWinApiProxy(real_winapi)
+
+        with patch.object(settings.sys, "platform", "win32"):
+            result = proxy.CreateProcess(
+                "python.exe", "python.exe -c pass", None, None, False, 0, None, None, None
+            )
+            proxy.CloseHandle(1)
+
+        self.assertEqual(result, (1, 2, 3, 4))
+        called_args = real_winapi.CreateProcess.call_args.args
+        self.assertEqual(called_args[5], settings._WIN32_CREATE_NO_WINDOW)
+        real_winapi.CloseHandle.assert_called_once_with(1)
+
+    def test_tesseract_fallback_title_passes_create_no_window_on_windows(self):
+        from PIL import Image
+        from folioscan import ocr_layout
+
+        img = Image.new("RGB", (64, 32), (255, 255, 255))
+        options = Mock(languages=["eng"])
+        fake_run = Mock(return_value=Mock(returncode=1))
+        with (
+            patch.object(ocr_layout.sys, "platform", "win32"),
+            patch.object(ocr_layout.settings, "find_tesseract", return_value=Path("tesseract.exe")),
+            patch.object(ocr_layout.settings, "tesseract_languages", return_value=["eng"]),
+            patch.object(ocr_layout.settings, "ensure_tessdata"),
+            patch.object(ocr_layout.settings, "tesseract_env", return_value={}),
+            patch.object(ocr_layout.subprocess, "run", fake_run),
+        ):
+            ocr_layout._tesseract_fallback_title(img, options, 1, 300.0)
+
+        fake_run.assert_called_once()
+        self.assertEqual(
+            fake_run.call_args.kwargs.get("creationflags"),
+            settings._WIN32_CREATE_NO_WINDOW,
+        )
 
 
 if __name__ == "__main__":

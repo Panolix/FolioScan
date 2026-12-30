@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 
-from textbook_scanner.pipeline.preprocess import restore_text_crispness
-from textbook_scanner.pipeline.smart_dewarp import (
+from folioscan.pipeline.preprocess import restore_text_crispness
+from folioscan.pipeline.smart_dewarp import (
     _line_chord_stats,
     _remap_displacement,
     warp_with_mesh,

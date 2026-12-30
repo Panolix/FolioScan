@@ -9,11 +9,11 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-from textbook_scanner import db, settings
-from textbook_scanner.jobs import JobContext, manager
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.preprocess import preprocess_project
+from folioscan import db, settings
+from folioscan.jobs import JobContext, manager
+from folioscan.main import app
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.preprocess import preprocess_project
 
 
 class QuietCtx(JobContext):
@@ -149,7 +149,7 @@ class PageLiveEditsTests(unittest.TestCase):
             Path(sidecar).write_text("Hallo Welt von Seite 1", encoding="utf-8")
             Path(output).write_bytes(Path(source).read_bytes())
 
-        with patch("textbook_scanner.pipeline.ocr.ocr_document", side_effect=fake_ocr):
+        with patch("folioscan.pipeline.ocr.ocr_document", side_effect=fake_ocr):
             started = self.client.post(
                 f"/api/projects/{pid}/pages/1/ocr",
                 json={"engine": "tesseract"},

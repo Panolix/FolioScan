@@ -1,6 +1,6 @@
-TEXTBOOK SCANNER - THIRD-PARTY COMPONENTS
+FOLIOSCAN - THIRD-PARTY COMPONENTS
 
-Textbook Scanner © 2025-2026 Panagiotis Smponias.
+FolioScan © 2025-2026 Panagiotis Smponias.
 Licensed under CC BY-NC-SA 4.0 (see LICENSE and NOTICE in docs).
 
 Embedded packages, fonts and models retain their upstream licences and

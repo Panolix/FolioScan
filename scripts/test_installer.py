@@ -64,7 +64,7 @@ def main():
         )
     expected = {path: sha256(path) for path in (marker, original, database)}
     if args.previous_exe:
-        shutil.copy2(args.previous_exe.resolve(), install / "Textbook Scanner.exe")
+        shutil.copy2(args.previous_exe.resolve(), install / "FolioScan.exe")
     test_id = uuid.uuid4().hex
     options = [
         "/VERYSILENT",
@@ -102,13 +102,13 @@ def main():
         assert all(sha256(path) == digest for path, digest in expected.items()), (
             f"{phase} changed user data"
         )
-    exe = install / "Textbook Scanner.exe"
+    exe = install / "FolioScan.exe"
     if not args.skip_native:
         with socket.socket() as connection:
             connection.bind(("127.0.0.1", 0))
             port = connection.getsockname()[1]
         env = os.environ.copy()
-        env.update(TEXTBOOK_SCANNER_PORT=str(port), TEXTBOOK_SCANNER_AUTOCLOSE="120")
+        env.update(FOLIOSCAN_PORT=str(port), FOLIOSCAN_AUTOCLOSE="120")
         app = subprocess.Popen([str(exe)], cwd=install, env=env)
         try:
             deadline = time.monotonic() + 45

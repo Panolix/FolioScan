@@ -1,6 +1,6 @@
 [project]
-name = "textbook-scanner"
-version = "1.4.12"
+name = "folioscan"
+version = "1.4.13"
 description = "Local-first desktop app (Windows, macOS Apple Silicon, Linux) that turns camera photos of textbook pages into searchable, bookmarked PDFs."
 readme = "README.md"
 license = "CC-BY-NC-SA-4.0"
@@ -33,13 +33,13 @@ dependencies = [
 linux-native = ["pywebview[pyside6]>=6.2.1; sys_platform == 'linux'"]
 
 [project.scripts]
-textbook-scanner = "textbook_scanner:main"
+folioscan = "folioscan:main"
 
 [project.urls]
-Homepage = "https://github.com/Panolix/Textbook-Scanner"
-Repository = "https://github.com/Panolix/Textbook-Scanner"
-Releases = "https://github.com/Panolix/Textbook-Scanner/releases"
-Issues = "https://github.com/Panolix/Textbook-Scanner/issues"
+Homepage = "https://github.com/Panolix/FolioScan"
+Repository = "https://github.com/Panolix/FolioScan"
+Releases = "https://github.com/Panolix/FolioScan/releases"
+Issues = "https://github.com/Panolix/FolioScan/issues"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]

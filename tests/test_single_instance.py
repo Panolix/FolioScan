@@ -15,8 +15,8 @@ from unittest.mock import MagicMock, Mock, patch
 from fastapi.testclient import TestClient
 
 import desktop
-from textbook_scanner import app_lock, settings
-from textbook_scanner.main import app
+from folioscan import app_lock, settings
+from folioscan.main import app
 
 
 def _isolate(root: Path):
@@ -51,7 +51,7 @@ class SingleInstanceTests(unittest.TestCase):
             root = Path(tmp)
             with (
                 _isolate(root),
-                patch.dict(desktop.os.environ, {"TEXTBOOK_SCANNER_PORT": ""}),
+                patch.dict(desktop.os.environ, {"FOLIOSCAN_PORT": ""}),
                 patch.object(desktop, "_configure_logging"),
                 patch.object(desktop, "_log") as log,
                 patch.object(desktop, "_message_box") as box,
@@ -84,7 +84,7 @@ class SingleInstanceTests(unittest.TestCase):
             patch.object(desktop.ctypes, "windll", windll, create=True),
         ):
             self.assertTrue(desktop._focus_existing_window(retries=1, delay=0))
-        user32.FindWindowW.assert_called_once_with(None, "Textbook Scanner")
+        user32.FindWindowW.assert_called_once_with(None, "FolioScan")
         user32.ShowWindow.assert_called_once_with(4242, 9)
         user32.SetForegroundWindow.assert_called_once_with(4242)
 
@@ -163,7 +163,7 @@ class SingleInstanceTests(unittest.TestCase):
             _isolate(Path(tmp)),
             patch.dict(
                 desktop.os.environ,
-                {"TEXTBOOK_SCANNER_AUTOCLOSE": "", "TEXTBOOK_SCANNER_BROWSER": ""},
+                {"FOLIOSCAN_AUTOCLOSE": "", "FOLIOSCAN_BROWSER": ""},
             ),
             patch.dict(sys.modules, {"webview": fake_webview, "uvicorn": fake_uvicorn}),
             patch.object(desktop, "_configure_logging"),

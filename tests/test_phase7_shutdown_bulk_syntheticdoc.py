@@ -13,9 +13,9 @@ import cv2
 import numpy as np
 
 import desktop
-from textbook_scanner import db, settings
-from textbook_scanner.jobs import manager
-from textbook_scanner.pipeline import syntheticdoc
+from folioscan import db, settings
+from folioscan.jobs import manager
+from folioscan.pipeline import syntheticdoc
 
 
 class Phase7Tests(unittest.TestCase):
@@ -64,7 +64,7 @@ class Phase7Tests(unittest.TestCase):
                 _log=lambda *_: None,
                 _message_box=lambda *_: None,
             ),
-            patch.dict(desktop.os.environ, {"TEXTBOOK_SCANNER_PORT": ""}),
+            patch.dict(desktop.os.environ, {"FOLIOSCAN_PORT": ""}),
             patch.object(
                 settings,
                 "ensure_dirs",
@@ -125,7 +125,7 @@ class Phase7Tests(unittest.TestCase):
             calls.append(1)
             return real_connect()
 
-        with patch("textbook_scanner.db.connect", side_effect=counting_connect):
+        with patch("folioscan.db.connect", side_effect=counting_connect):
             updated = db.approve_all_pages(pid)
         self.assertEqual(updated, expected)
         self.assertEqual(len(calls), 1)
@@ -142,7 +142,7 @@ class Phase7Tests(unittest.TestCase):
 
     def test_bulk_approval_route_uses_single_batched_update(self):
         from fastapi.testclient import TestClient
-        from textbook_scanner.main import app
+        from folioscan.main import app
 
         pid = db.create_project("Bulk route", "", "")
         db.replace_pages(
@@ -166,7 +166,7 @@ class Phase7Tests(unittest.TestCase):
         )
         with TestClient(app) as client:
             with patch(
-                "textbook_scanner.db.update_page",
+                "folioscan.db.update_page",
                 side_effect=AssertionError(
                     "bulk approval must not update page by page"
                 ),

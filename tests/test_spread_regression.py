@@ -13,18 +13,18 @@ import numpy as np
 from PIL import Image, ImageOps
 from pypdf import PdfReader
 
-from textbook_scanner import db, settings
-from textbook_scanner.jobs import JobContext
-from textbook_scanner.main import run_full_pipeline
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.spread import spread_page_quads
+from folioscan import db, settings
+from folioscan.jobs import JobContext
+from folioscan.main import run_full_pipeline
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.spread import spread_page_quads
 
 FIXTURE = Path(__file__).resolve().parents[1] / "testdata" / "spread" / "DSCF3529.JPG"
 
 
 @unittest.skipUnless(
-    os.environ.get("TEXTBOOK_SCANNER_REGRESSION") == "1" and FIXTURE.is_file(),
-    "Set TEXTBOOK_SCANNER_REGRESSION=1 with the local spread fixture present",
+    os.environ.get("FOLIOSCAN_REGRESSION") == "1" and FIXTURE.is_file(),
+    "Set FOLIOSCAN_REGRESSION=1 with the local spread fixture present",
 )
 class SpreadRegressionTests(unittest.TestCase):
     def test_full_fixture_pipeline_retains_geometry_and_searchable_text(self):

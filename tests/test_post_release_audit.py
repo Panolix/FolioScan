@@ -13,10 +13,10 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import db, settings, versions
-from textbook_scanner.main import app
-from textbook_scanner.pipeline import dewarp
-from textbook_scanner.pipeline.import_images import import_images
+from folioscan import db, settings, versions
+from folioscan.main import app
+from folioscan.pipeline import dewarp
+from folioscan.pipeline.import_images import import_images
 
 
 class Quiet:
@@ -155,7 +155,7 @@ class PostReleaseAuditTests(unittest.TestCase):
         (out / "book.txt").write_text("Third page OCR text", encoding="utf-8")
 
         with patch(
-            "textbook_scanner.routes.pages.PdfReader",
+            "folioscan.routes.pages.PdfReader",
             side_effect=AssertionError("PDF should not be parsed"),
         ):
             third = self.client.get(f"/api/projects/{self.pid}/pages/3").json()
@@ -188,7 +188,7 @@ class PostReleaseAuditTests(unittest.TestCase):
             ]
         )
         with patch(
-            "textbook_scanner.routes.pages.PdfReader", return_value=fake_reader
+            "folioscan.routes.pages.PdfReader", return_value=fake_reader
         ) as reader_cls:
             second = self.client.get(f"/api/projects/{self.pid}/pages/2").json()
         self.assertEqual(second["ocr_text"], "second PDF page")
@@ -246,7 +246,7 @@ class PostReleaseAuditTests(unittest.TestCase):
             self.assertEqual(response.status_code, 400)
             self.assertIn("positive", response.json()["detail"])
         with patch(
-            "textbook_scanner.routes.jobs.manager.start", return_value="job-1"
+            "folioscan.routes.jobs.manager.start", return_value="job-1"
         ) as start:
             ok = self.client.post(
                 f"/api/projects/{self.pid}/compare", json={"pages": [1, 3]}
@@ -304,10 +304,10 @@ class ReleaseConsistencyTests(unittest.TestCase):
         notice = (self.root / "NOTICE").read_text(encoding="utf-8")
         license_text = (self.root / "LICENSE").read_text(encoding="utf-8")
         self.assertIn("© 2025-2026 Panagiotis Smponias", notice)
-        self.assertIn("Textbook Scanner", license_text)
+        self.assertIn("FolioScan", license_text)
         self.assertIn("SPDX-License-Identifier: CC-BY-NC-SA-4.0", license_text)
         font_license = (
-            self.root / "src/textbook_scanner/static/fonts/LICENSE.txt"
+            self.root / "src/folioscan/static/fonts/LICENSE.txt"
         ).read_text(encoding="utf-8")
         self.assertIn("SIL OPEN FONT LICENSE Version 1.1", font_license)
         self.assertIn("Inter Project Authors", font_license)
@@ -326,22 +326,22 @@ class ReleaseConsistencyTests(unittest.TestCase):
         for needle in (
             "AppPublisher=Panagiotis Smponias",
             "AppCopyright=Copyright © 2025-2026 Panagiotis Smponias. Licensed under CC BY-NC-SA 4.0.",
-            "AppUpdatesURL=https://github.com/Panolix/Textbook-Scanner/releases",
+            "AppUpdatesURL=https://github.com/Panolix/FolioScan/releases",
             "LicenseFile=..\\LICENSE",
-            "OutputBaseFilename=TextbookScanner-{#AppVersion}-windows-x64-setup",
-            'Name: "{group}\\Uninstall Textbook Scanner"; Filename: "{uninstallexe}"',
+            "OutputBaseFilename=FolioScan-{#AppVersion}-windows-x64-setup",
+            'Name: "{group}\\Uninstall FolioScan"; Filename: "{uninstallexe}"',
             'Source: "..\\LICENSE"; DestDir: "{app}\\docs"',
             'Source: "..\\THIRD_PARTY_LICENSES.md"; DestDir: "{app}\\docs"',
         ):
             self.assertIn(needle, iss)
-        self.assertIn("Result := 'Panolix.TextbookScanner'", iss)
-        self.assertIn('AppUserModelID: "Panolix.TextbookScanner"', iss)
+        self.assertIn("Result := 'Panolix.FolioScan'", iss)
+        self.assertIn('AppUserModelID: "Panolix.FolioScan"', iss)
 
         build_installer = (self.root / "scripts/build_installer.py").read_text(
             encoding="utf-8"
         )
         self.assertIn(
-            'installer = output / f"TextbookScanner-{version}-windows-x64-setup.exe"',
+            'installer = output / f"FolioScan-{version}-windows-x64-setup.exe"',
             build_installer,
         )
         self.assertIn('"THIRD_PARTY_LICENSES.md"', build_installer)
@@ -362,13 +362,13 @@ class ReleaseConsistencyTests(unittest.TestCase):
         workflow = (self.root / ".github/workflows/release.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("TextbookScanner-$env:VERSION-windows-x64-setup.exe", workflow)
-        self.assertIn('--title "Textbook Scanner v$env:VERSION"', workflow)
-        self.assertNotIn("TextbookScanner-$env:VERSION-Setup.exe", workflow)
+        self.assertIn("FolioScan-$env:VERSION-windows-x64-setup.exe", workflow)
+        self.assertIn('--title "FolioScan v$env:VERSION"', workflow)
+        self.assertNotIn("FolioScan-$env:VERSION-Setup.exe", workflow)
 
     def test_process_ui_uses_explicit_full_rebuild_action(self):
         template = (
-            self.root / "src/textbook_scanner/templates/project.html"
+            self.root / "src/folioscan/templates/project.html"
         ).read_text(encoding="utf-8")
         self.assertNotIn('id="force-process"', template)
         self.assertIn('data-force="true"', template)
@@ -382,7 +382,7 @@ class ReleaseConsistencyTests(unittest.TestCase):
         self.assertLess(
             template.index('id="process-tools"'), template.index('id="pages"')
         )
-        app_js = (self.root / "src/textbook_scanner/static/app.js").read_text(
+        app_js = (self.root / "src/folioscan/static/app.js").read_text(
             encoding="utf-8"
         )
         self.assertNotIn("force-process", app_js)
@@ -391,10 +391,10 @@ class ReleaseConsistencyTests(unittest.TestCase):
         self.assertIn("['done', 'cancelled'].includes(data.status)", app_js)
 
     def test_dialogs_lock_background_scroll(self):
-        app_js = (self.root / "src/textbook_scanner/static/app.js").read_text(
+        app_js = (self.root / "src/folioscan/static/app.js").read_text(
             encoding="utf-8"
         )
-        css = (self.root / "src/textbook_scanner/static/style.css").read_text(
+        css = (self.root / "src/folioscan/static/style.css").read_text(
             encoding="utf-8"
         )
         self.assertIn("function syncModalScrollLock()", app_js)

@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 import cv2
 import numpy as np
-from textbook_scanner.pipeline.smart_dewarp import readability_score
-from textbook_scanner import settings
+from folioscan.pipeline.smart_dewarp import readability_score
+from folioscan import settings
 
-from textbook_scanner.pipeline.smart_dewarp import (
+from folioscan.pipeline.smart_dewarp import (
     Readability,
     baseline_mesh,
     curl_score,
@@ -195,7 +195,7 @@ class SmartDewarpTests(unittest.TestCase):
                 settings, "find_tesseract", return_value=Path("tesseract.exe")
             ),
             patch(
-                "textbook_scanner.pipeline.smart_dewarp._rapid_readability",
+                "folioscan.pipeline.smart_dewarp._rapid_readability",
                 return_value=PROFILE,
             ) as rapid,
         ):
@@ -219,7 +219,7 @@ class SmartDewarpTests(unittest.TestCase):
             self.assertNotIn("tsv", command)
 
     def test_rapid_guard_caps_ocr_image_and_engine_resolution(self):
-        from textbook_scanner.pipeline import smart_dewarp as sd
+        from folioscan.pipeline import smart_dewarp as sd
 
         captured = {}
 
@@ -265,7 +265,7 @@ class SmartDewarpTests(unittest.TestCase):
             return rapid_profile
 
         with patch(
-            "textbook_scanner.pipeline.smart_dewarp.readability_score",
+            "folioscan.pipeline.smart_dewarp.readability_score",
             side_effect=fake_readability,
         ) as mock_score:
             # Because smart_dewarp_page checks `scorer is readability_score`, patch module attribute

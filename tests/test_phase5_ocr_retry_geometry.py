@@ -14,12 +14,12 @@ from fpdf import FPDF
 from PIL import Image
 from pypdf import PdfReader
 
-from textbook_scanner import db, settings
-from textbook_scanner.pipeline.build_pdf import build_pdf, write_image_pdf
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.ocr import run_ocr
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.provenance import dewarp_paths, file_hash, write_json
+from folioscan import db, settings
+from folioscan.pipeline.build_pdf import build_pdf, write_image_pdf
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.ocr import run_ocr
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.provenance import dewarp_paths, file_hash, write_json
 
 
 class QuietCtx:
@@ -165,7 +165,7 @@ class Phase5Tests(unittest.TestCase):
 
         calls: list = []
         engine = self.preserving_engine(["wrong phrase"], ["search phrase"], calls)
-        with patch("textbook_scanner.pipeline.ocr.ocr_document", side_effect=engine):
+        with patch("folioscan.pipeline.ocr.ocr_document", side_effect=engine):
             run_ocr(pid, self.ctx)
         self.assertEqual([call[0] for call in calls], [False, True])
         target_box = calls[0][4][0]
@@ -208,7 +208,7 @@ class Phase5Tests(unittest.TestCase):
         )
         calls: list = []
         engine = self.preserving_engine(["wrong phrase"], ["search phrase"], calls)
-        with patch("textbook_scanner.pipeline.ocr.ocr_document", side_effect=engine):
+        with patch("folioscan.pipeline.ocr.ocr_document", side_effect=engine):
             run_ocr(pid, self.ctx)
         retry_box = calls[1][1][0]
         retry_page = calls[1][2].pages[0]
@@ -232,7 +232,7 @@ class Phase5Tests(unittest.TestCase):
 
         # Retry returns text but still misses the expected phrase.
         with patch(
-            "textbook_scanner.pipeline.ocr.ocr_document",
+            "folioscan.pipeline.ocr.ocr_document",
             side_effect=self.preserving_engine(["wrong phrase"], ["still wrong"], []),
         ):
             with self.assertRaisesRegex(RuntimeError, "Expected phrases are missing"):
@@ -241,7 +241,7 @@ class Phase5Tests(unittest.TestCase):
 
         # Retry page geometry changes despite the request: publication stays blocked.
         with patch(
-            "textbook_scanner.pipeline.ocr.ocr_document",
+            "folioscan.pipeline.ocr.ocr_document",
             side_effect=self.preserving_engine(
                 ["wrong phrase"], ["search phrase"], [], wrong_retry_box=True
             ),

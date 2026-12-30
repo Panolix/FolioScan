@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Set up Textbook Scanner from source on Linux.
+# Set up FolioScan from source on Linux.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -69,7 +69,7 @@ uv run --locked python scripts/models.py --download
 
 echo ""
 echo "Checking imports..."
-uv run --locked python -c "from textbook_scanner.main import app; from textbook_scanner import gpu; print('OK:', app.title); print('ONNX providers:', gpu.available_onnx_providers())"
+uv run --locked python -c "from folioscan.main import app; from folioscan import gpu; print('OK:', app.title); print('ONNX providers:', gpu.available_onnx_providers())"
 
 echo ""
 echo "If the native window does not start, install the usual Qt/WebEngine system libraries, e.g.:"

@@ -18,7 +18,7 @@ uv pip uninstall --python $Py onnxruntime
 uv pip install --python $Py "onnxruntime-gpu[cuda,cudnn]<1.25"
 
 Write-Host "Verifying GPU acceleration..."
-& $Py -c "from textbook_scanner import gpu; print(gpu.acceleration_summary())"
+& $Py -c "from folioscan import gpu; print(gpu.acceleration_summary())"
 Write-Host ""
 Write-Host "Done! Launch GPU Studio Mode with:"
 Write-Host "  .venv-gpu\Scripts\python.exe desktop.py"

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Suite Windows Showcase — TeacherPro · Lore · Textbook Scanner</title>
+<title>Suite Windows Showcase — TeacherPro · Lore · FolioScan</title>
 <style>
   @font-face {
     font-family: "Inter";
-    src: url("../src/textbook_scanner/static/fonts/InterVariable.woff2") format("woff2");
+    src: url("../src/folioscan/static/fonts/InterVariable.woff2") format("woff2");
     font-weight: 100 900;
     font-style: normal;
     font-display: swap;
@@ -15,7 +15,7 @@
 
   /* =====================================================================
      REFINED CHARCOAL STUDIO — SINGLE SOURCE OF TRUTH (TeacherPro v4)
-     Identical across TeacherPro, Lore (theme.rs), and Textbook Scanner (style.css)
+     Identical across TeacherPro, Lore (theme.rs), and FolioScan (style.css)
      ===================================================================== */
   :root {
     color-scheme: dark;
@@ -306,7 +306,7 @@
   .lore-hit:hover { border-color: var(--b-3); }
   .lore-hit mark { background: var(--accent-soft); color: var(--accent-hover); padding: 0 3px; border-radius: 3px; }
 
-  /* ---------- 3. TEXTBOOK SCANNER WINDOW INTERNALS ---------- */
+  /* ---------- 3. FOLIOSCAN WINDOW INTERNALS ---------- */
   .tb-body { flex: 1; background: var(--bg); padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
   .tb-hero {
     padding: 10px 12px; border-radius: 8px;
@@ -373,7 +373,7 @@
         <button class="is-active" data-view="all" type="button">All 3 Side-by-Side</button>
         <button data-view="tp" type="button">TeacherPro</button>
         <button data-view="lore" type="button">Lore</button>
-        <button data-view="tb" type="button">Textbook Scanner</button>
+        <button data-view="tb" type="button">FolioScan</button>
       </div>
     </div>
   </header>
@@ -529,11 +529,11 @@
         </div>
       </article>
 
-      <!-- 3. TEXTBOOK SCANNER (UPDATED style.css -> CHARCOAL STUDIO) -->
+      <!-- 3. FOLIOSCAN (UPDATED style.css -> CHARCOAL STUDIO) -->
       <article class="app-window" data-win="tb">
         <div class="win-caption">
           <div class="traffic"><span class="t-r"></span><span class="t-y"></span><span class="t-g"></span></div>
-          <span>Textbook Scanner · Web / Desktop</span>
+          <span>FolioScan · Web / Desktop</span>
           <span class="s-pill c-accent" style="height:18px; font-size:10.5px;">Synced</span>
         </div>
         <div class="app-topbar">
@@ -606,7 +606,7 @@
     <section class="congruency">
       <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
         <h2 style="margin:0;font-size:15px;">Unified Suite Congruency Check (Identical Across All 3 Apps)</h2>
-        <span style="color:var(--t-3);font-size:12.5px;">TeacherPro untouched · Lore <code>theme.rs</code> synced · Textbook Scanner <code>style.css</code> synced</span>
+        <span style="color:var(--t-3);font-size:12.5px;">TeacherPro untouched · Lore <code>theme.rs</code> synced · FolioScan <code>style.css</code> synced</span>
       </div>
       <div class="cong-grid">
         <div class="cong-box">
@@ -713,7 +713,7 @@
     });
   });
 
-  // Live glare clearing inside Textbook Scanner window
+  // Live glare clearing inside FolioScan window
   function syncGlareCount() {
     const left = document.querySelectorAll('#tb-grid .tb-tile[data-tb-glare="1"]:not(.fixed)').length;
     const pill = document.getElementById('tb-flag-pill');

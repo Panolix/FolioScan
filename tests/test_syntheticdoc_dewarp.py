@@ -14,12 +14,12 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import db, settings
-from textbook_scanner.main import app
-from textbook_scanner.pipeline import syntheticdoc
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.pipeline.smart_dewarp import SmartDewarpResult
+from folioscan import db, settings
+from folioscan.main import app
+from folioscan.pipeline import syntheticdoc
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.pipeline.smart_dewarp import SmartDewarpResult
 
 
 class QuietContext:
@@ -77,8 +77,8 @@ def raw_span_grid(
 
 class SyntheticDocEngineTests(unittest.TestCase):
     def test_model_manifest_pins_syntheticdoc_asset(self):
-        from textbook_scanner import settings
-        from textbook_scanner.models import manifest, model_path
+        from folioscan import settings
+        from folioscan.models import manifest, model_path
 
         entries = [
             entry for entry in manifest()["files"] if entry["folder"] == "syntheticdoc"
@@ -435,14 +435,14 @@ class SyntheticDocWiringTests(unittest.TestCase):
 
                 with (
                     patch(
-                        "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+                        "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
                         side_effect=fake_synth,
                     ) as synth,
                     patch(
-                        "textbook_scanner.pipeline.preprocess.smart_dewarp_page"
+                        "folioscan.pipeline.preprocess.smart_dewarp_page"
                     ) as smart,
                     patch(
-                        "textbook_scanner.pipeline.preprocess.neural_dewarp_page"
+                        "folioscan.pipeline.preprocess.neural_dewarp_page"
                     ) as neural,
                 ):
                     preprocess_project(pid, ctx)
@@ -472,13 +472,13 @@ class SyntheticDocWiringTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 with (
                     patch(
-                        "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page"
+                        "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page"
                     ) as synth_off,
                     patch(
-                        "textbook_scanner.pipeline.preprocess.smart_dewarp_page"
+                        "folioscan.pipeline.preprocess.smart_dewarp_page"
                     ) as smart_off,
                     patch(
-                        "textbook_scanner.pipeline.preprocess.neural_dewarp_page"
+                        "folioscan.pipeline.preprocess.neural_dewarp_page"
                     ) as neural_off,
                 ):
                     preprocess_project(pid, ctx)
@@ -505,7 +505,7 @@ class SyntheticDocWiringTests(unittest.TestCase):
                 # Unavailable primary engine falls back to the old guarded path.
                 with (
                     patch(
-                        "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+                        "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
                         return_value=SmartDewarpResult(
                             np.zeros((1, 1, 3), np.uint8),
                             "review",
@@ -514,7 +514,7 @@ class SyntheticDocWiringTests(unittest.TestCase):
                         ),
                     ),
                     patch(
-                        "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+                        "folioscan.pipeline.preprocess.smart_dewarp_page",
                         return_value=SmartDewarpResult(
                             np.zeros((1, 1, 3), np.uint8),
                             "flat",
@@ -523,7 +523,7 @@ class SyntheticDocWiringTests(unittest.TestCase):
                         ),
                     ) as smart,
                     patch(
-                        "textbook_scanner.pipeline.preprocess.neural_dewarp_page"
+                        "folioscan.pipeline.preprocess.neural_dewarp_page"
                     ) as neural,
                 ):
                     preprocess_project(pid, ctx)
@@ -536,7 +536,7 @@ class SyntheticDocWiringTests(unittest.TestCase):
                 # and does not run the legacy engines.
                 with (
                     patch(
-                        "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+                        "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
                         return_value=SmartDewarpResult(
                             np.zeros((1, 1, 3), np.uint8),
                             "flat",
@@ -545,10 +545,10 @@ class SyntheticDocWiringTests(unittest.TestCase):
                         ),
                     ),
                     patch(
-                        "textbook_scanner.pipeline.preprocess.smart_dewarp_page"
+                        "folioscan.pipeline.preprocess.smart_dewarp_page"
                     ) as smart2,
                     patch(
-                        "textbook_scanner.pipeline.preprocess.neural_dewarp_page"
+                        "folioscan.pipeline.preprocess.neural_dewarp_page"
                     ) as neural2,
                 ):
                     # Force a cache miss so the engine is exercised again.

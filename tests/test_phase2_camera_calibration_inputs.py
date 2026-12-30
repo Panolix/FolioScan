@@ -11,14 +11,14 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import db, settings
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.calibration import geometry_path
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.provenance import file_hash, output_pages, read_json
-from textbook_scanner.routes import camera as camera_routes
+from folioscan import db, settings
+from folioscan.main import app
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.calibration import geometry_path
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.provenance import file_hash, output_pages, read_json
+from folioscan.routes import camera as camera_routes
 
 
 class QuietCtx:
@@ -182,7 +182,7 @@ class Phase2Tests(unittest.TestCase):
         photo = self.camera / "old.tiff"
         self._write_multipage_tiff(photo, 2)
         with patch(
-            "textbook_scanner.pipeline.import_images.tiff_frame_count", return_value=1
+            "folioscan.pipeline.import_images.tiff_frame_count", return_value=1
         ):
             import_images(pid, self.ctx)
         photo.unlink()

@@ -6,7 +6,7 @@ import time
 
 import requests
 
-from textbook_scanner.models import manifest, ensure_file, status
+from folioscan.models import manifest, ensure_file, status
 
 
 def download_model(folder: str, name: str) -> None:

@@ -64,7 +64,7 @@ jobs:
       - name: Packaged OCR smoke (frozen browser mode)
         run: |
           uv run --locked --extra linux-native python scripts/packaged_ocr_smoke.py \
-            --exe dist/linux-stage/TextbookScanner/textbook-scanner \
+            --exe dist/linux-stage/FolioScan/folioscan \
             --output "${RUNNER_TEMP}/packaged-ocr-smoke-${GITHUB_RUN_ID}"
 
       - name: Publish Linux packages to release
@@ -80,7 +80,7 @@ jobs:
           done
           gh release view "$TAG" >/dev/null
           gh release upload "$TAG" \
-            "dist/release/TextbookScanner-${VERSION}-linux-amd64.deb" \
+            "dist/release/FolioScan-${VERSION}-linux-amd64.deb" \
             --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name'
 
@@ -106,13 +106,13 @@ jobs:
 
       - run: node --test tests/job_controls.test.cjs
 
-      - name: Build arm64 Textbook Scanner.app payload
+      - name: Build arm64 FolioScan.app payload
         run: bash scripts/build_macos.sh
 
       - name: Packaged OCR smoke (frozen browser mode)
         run: |
           uv run --locked python scripts/packaged_ocr_smoke.py \
-            --exe "dist/Textbook Scanner.app/Contents/MacOS/Textbook Scanner" \
+            --exe "dist/FolioScan.app/Contents/MacOS/FolioScan" \
             --output "${RUNNER_TEMP}/packaged-ocr-smoke-${GITHUB_RUN_ID}"
 
       - name: Upload arm64 app artifact
@@ -120,7 +120,7 @@ jobs:
         with:
           name: macos-arm64-app
           path: |
-            dist/release/TextbookScanner-*-macOS-arm64.zip
+            dist/release/FolioScan-*-macOS-arm64.zip
             dist/release/SHA256SUMS-macos-arm64.txt
           if-no-files-found: error
           retention-days: 2
@@ -152,7 +152,7 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           bash scripts/make_macos_dmg.sh "$VERSION" \
-            "artifacts/arm64/TextbookScanner-${VERSION}-macOS-arm64.zip"
+            "artifacts/arm64/FolioScan-${VERSION}-macOS-arm64.zip"
 
       - name: Publish Apple Silicon DMG to release
         env:
@@ -167,6 +167,6 @@ jobs:
           done
           gh release view "$TAG" >/dev/null
           gh release upload "$TAG" \
-            "dist/release/TextbookScanner-${VERSION}-macos-arm64.dmg" \
+            "dist/release/FolioScan-${VERSION}-macos-arm64.dmg" \
             --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name'

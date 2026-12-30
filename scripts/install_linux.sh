@@ -13,9 +13,9 @@ usage() {
   cat <<'EOF'
 Usage: scripts/install_linux.sh [--source DIR] [--prefix DIR] [--uninstall]
 
-  --source DIR   Built textbook-scanner folder (defaults to the newest
-                 dist/release/TextbookScanner-*-Linux-*/TextbookScanner or
-                 dist/TextbookScanner produced by scripts/build_linux.sh).
+  --source DIR   Built folioscan folder (defaults to the newest
+                 dist/release/FolioScan-*-Linux-*/FolioScan or
+                 dist/FolioScan produced by scripts/build_linux.sh).
   --prefix DIR   Install prefix (default: $HOME/.local).
   --uninstall    Remove the executable, symlink, icon and menu entry while
                  keeping data/ and projects/ untouched.
@@ -32,17 +32,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-APP_DIR="$PREFIX/opt/TextbookScanner"
-BIN_LINK="$PREFIX/bin/textbook-scanner"
+APP_DIR="$PREFIX/opt/FolioScan"
+BIN_LINK="$PREFIX/bin/folioscan"
 DESKTOP_DIR="$PREFIX/share/applications"
-DESKTOP_FILE="$DESKTOP_DIR/textbook-scanner.desktop"
+DESKTOP_FILE="$DESKTOP_DIR/folioscan.desktop"
 
 if [[ "$MODE" == "uninstall" ]]; then
   rm -f "$BIN_LINK" "$DESKTOP_FILE"
   if [[ -d "$APP_DIR" ]]; then
     rm -rf "$APP_DIR/_internal"
-    rm -f "$APP_DIR/textbook-scanner" "$APP_DIR/textbook-scanner.png"
-    echo "Removed Textbook Scanner from $APP_DIR (data/ and projects/ kept)."
+    rm -f "$APP_DIR/folioscan" "$APP_DIR/folioscan.png"
+    echo "Removed FolioScan from $APP_DIR (data/ and projects/ kept)."
   fi
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
@@ -51,27 +51,27 @@ if [[ "$MODE" == "uninstall" ]]; then
 fi
 
 if [[ -z "$SOURCE" ]]; then
-  if compgen -G "dist/release/TextbookScanner-*-Linux-*/TextbookScanner/textbook-scanner" >/dev/null; then
-    SOURCE="$(ls -d dist/release/TextbookScanner-*-Linux-*/TextbookScanner | sort -V | tail -n 1)"
-  elif [[ -x "dist/TextbookScanner/textbook-scanner" ]]; then
-    SOURCE="dist/TextbookScanner"
+  if compgen -G "dist/release/FolioScan-*-Linux-*/FolioScan/folioscan" >/dev/null; then
+    SOURCE="$(ls -d dist/release/FolioScan-*-Linux-*/FolioScan | sort -V | tail -n 1)"
+  elif [[ -x "dist/FolioScan/folioscan" ]]; then
+    SOURCE="dist/FolioScan"
   fi
 fi
-if [[ -z "$SOURCE" || ! -x "$SOURCE/textbook-scanner" ]]; then
-  echo "No built textbook-scanner found. Run scripts/build_linux.sh first or pass --source DIR." >&2
+if [[ -z "$SOURCE" || ! -x "$SOURCE/folioscan" ]]; then
+  echo "No built folioscan found. Run scripts/build_linux.sh first or pass --source DIR." >&2
   exit 1
 fi
 
 mkdir -p "$APP_DIR" "$PREFIX/bin" "$DESKTOP_DIR"
-cp -a "$SOURCE/textbook-scanner" "$APP_DIR/"
+cp -a "$SOURCE/folioscan" "$APP_DIR/"
 if [[ -d "$SOURCE/_internal" ]]; then
   rm -rf "$APP_DIR/_internal"
   cp -a "$SOURCE/_internal" "$APP_DIR/"
 fi
-if [[ -f "$SOURCE/textbook-scanner.png" ]]; then
-  cp -a "$SOURCE/textbook-scanner.png" "$APP_DIR/textbook-scanner.png"
-elif [[ -f "assets/TextbookScanner.png" ]]; then
-  cp -a "assets/TextbookScanner.png" "$APP_DIR/textbook-scanner.png"
+if [[ -f "$SOURCE/folioscan.png" ]]; then
+  cp -a "$SOURCE/folioscan.png" "$APP_DIR/folioscan.png"
+elif [[ -f "assets/FolioScan.png" ]]; then
+  cp -a "assets/FolioScan.png" "$APP_DIR/folioscan.png"
 fi
 for doc in LICENSE NOTICE COMMERCIAL.md CLA.md THIRD_PARTY_LICENSES.md; do
   if [[ -f "$ROOT/$doc" ]]; then
@@ -86,15 +86,15 @@ if [[ -f "$ROOT/packaging/licenses/LGPL-3.0.txt" ]]; then
   cp -a "$ROOT/packaging/licenses/LGPL-3.0.txt" "$APP_DIR/licenses/"
 fi
 
-ln -sf "$APP_DIR/textbook-scanner" "$BIN_LINK"
+ln -sf "$APP_DIR/folioscan" "$BIN_LINK"
 
 cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Textbook Scanner
+Name=FolioScan
 Comment=Turn camera photos of textbook pages into searchable PDFs
-Exec=$APP_DIR/textbook-scanner
-Icon=$APP_DIR/textbook-scanner.png
+Exec=$APP_DIR/folioscan
+Icon=$APP_DIR/folioscan.png
 Terminal=false
 Categories=Office;Graphics;Scanning;
 StartupNotify=true
@@ -104,9 +104,9 @@ if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 fi
 
-echo "Installed Textbook Scanner to $APP_DIR"
+echo "Installed FolioScan to $APP_DIR"
 echo "Launcher: $BIN_LINK (menu entry: $DESKTOP_FILE)"
 echo "Books and settings stay in $APP_DIR/data and $APP_DIR/projects."
 if [[ ":$PATH:" != *":$PREFIX/bin:"* ]]; then
-  echo "Add $PREFIX/bin to PATH to launch 'textbook-scanner' from a terminal."
+  echo "Add $PREFIX/bin to PATH to launch 'folioscan' from a terminal."
 fi

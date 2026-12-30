@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from textbook_scanner.pipeline.spread import (
+from folioscan.pipeline.spread import (
     spread_page_quads,
     warp_spread_page,
     page_aspect,

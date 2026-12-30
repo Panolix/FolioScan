@@ -13,12 +13,12 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import db, settings
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.ocr import run_ocr
+from folioscan import db, settings
+from folioscan.main import app
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.ocr import run_ocr
 
 
 class Quiet:
@@ -60,7 +60,7 @@ class ReliabilityTests(unittest.TestCase):
     def tearDown(self):
         # Never let a background job from one test outlive its isolated DB;
         # slower CI disks can otherwise keep the temp app.db locked.
-        from textbook_scanner.jobs import manager
+        from folioscan.jobs import manager
 
         manager.cancel_all()
         manager.wait_idle(timeout=30.0)
@@ -135,7 +135,7 @@ class ReliabilityTests(unittest.TestCase):
         self.assertTrue(self.client.get(f"/api/jobs/{job}").json()["cancel_requested"])
 
     def test_running_preprocess_job_can_be_cancelled_cleanly(self):
-        from textbook_scanner.pipeline import preprocess as preprocess_mod
+        from folioscan.pipeline import preprocess as preprocess_mod
 
         import_images(self.pid, self.ctx)
         started = threading.Event()
@@ -226,7 +226,7 @@ class ReliabilityTests(unittest.TestCase):
     def test_ocr_retries_only_the_affected_page_and_keeps_printed_labels(self):
         from fpdf import FPDF
         from pypdf import PdfReader
-        from textbook_scanner.provenance import dewarp_paths, file_hash, write_json
+        from folioscan.provenance import dewarp_paths, file_hash, write_json
 
         import_images(self.pid, self.ctx)
         preprocess_project(self.pid, self.ctx)
@@ -255,7 +255,7 @@ class ReliabilityTests(unittest.TestCase):
                     pdf.text(20, 20, "wrong phrase")
             pdf.output(destination)
 
-        with patch("textbook_scanner.pipeline.ocr.ocr_document", side_effect=engine):
+        with patch("folioscan.pipeline.ocr.ocr_document", side_effect=engine):
             run_ocr(self.pid, self.ctx)
         self.assertEqual(calls, [2, 1])
         searchable = PdfReader(self.book / "out/book.pdf")
@@ -287,9 +287,9 @@ class ReliabilityTests(unittest.TestCase):
     def test_portable_install_reports_unavailable_orientation_instead_of_checked(self):
         db.update_project(self.pid, auto_rotate=1, split_spreads=1)
         with (
-            patch("textbook_scanner.settings.find_tesseract", return_value=None),
+            patch("folioscan.settings.find_tesseract", return_value=None),
             patch(
-                "textbook_scanner.settings.RAPIDOCR_DIR", self.root / "missing-rapidocr"
+                "folioscan.settings.RAPIDOCR_DIR", self.root / "missing-rapidocr"
             ),
         ):
             import_images(self.pid, self.ctx)
@@ -588,7 +588,7 @@ class ReliabilityTests(unittest.TestCase):
         new_id = int(response.headers["location"].split("?")[0].split("/")[-1])
         project = db.get_project(new_id)
         self.assertEqual(project["title"], self.camera.name)
-        from textbook_scanner.jobs import manager
+        from folioscan.jobs import manager
 
         manager.cancel_all()
         manager.wait_idle(timeout=30.0)

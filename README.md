@@ -1,35 +1,47 @@
-# Textbook Scanner
+# FolioScan
 
 <p align="center">
-  <img src="assets/TextbookScanner.png" width="120" alt="Textbook Scanner icon">
+  <img src="assets/FolioScan.png" width="120" alt="FolioScan icon">
 </p>
 
-Textbook Scanner turns photos of textbook pages into clean, searchable PDFs offline. It runs on Windows, macOS and Linux and works on any ordinary folder of camera photos.
+FolioScan *(formerly Textbook Scanner)* turns photos of textbook pages into clean, searchable PDFs offline. It runs on Windows, macOS and Linux and works on any ordinary folder of camera photos.
 
-[![Scanner regressions](https://github.com/Panolix/Textbook-Scanner/actions/workflows/regression.yml/badge.svg)](https://github.com/Panolix/Textbook-Scanner/actions/workflows/regression.yml)
+[![Scanner regressions](https://github.com/Panolix/FolioScan/actions/workflows/regression.yml/badge.svg)](https://github.com/Panolix/FolioScan/actions/workflows/regression.yml)
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-blue.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 ![Platform](https://img.shields.io/badge/Platform-Windows_%7C_macOS_%7C_Linux-blue.svg)
 
-**[Download the latest release](https://github.com/Panolix/Textbook-Scanner/releases/latest)**
+**[Download the latest release](https://github.com/Panolix/FolioScan/releases/latest)**
+
+**Current release: v1.4.13** — [release notes](docs/RELEASE_1.4.13.md)
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/books.png" width="880" alt="FolioScan Books library showing Ready, Needs review and Imported demo books">
+</p>
+<p align="center">
+  <img src="docs/screenshots/project-review.png" width="880" alt="FolioScan project review screen with processed page thumbnails and glare/low-text flags">
+</p>
 
 ## Features
 
-- **Book workflow.** Setup (title, author, spread splitting, page size, DPI, cleanup options and an optional white-sheet light reference), process and review, then export a searchable PDF with clickable bookmarks, a plain-text sidecar (`book.txt`) and optional structured Markdown.
+- **Book workflow.** Setup (title with live PDF filename validation, author, spread splitting, page size, DPI, cleanup options and an optional white-sheet light reference), process and review, then export a searchable PDF with clickable bookmarks, a plain-text sidecar (`book.txt`) and optional structured Markdown.
 - **Review tools.** Live progress and activity log, flagged-page filter, approve/rotate/compare shortcuts, draggable margin crop, four-corner re-crop, spread-split overrides and a side-by-side **Compare OCR** view.
-- **Built-in camera capture.** The **Camera** tab uses the bundled `fuji-tether` engine for **Create new book** / **Add to existing book** workflows, connection modes (Auto, HDMI + USB, USB, Wi-Fi with optional camera IP), live page-quad and spine overlays, readiness checks (Page, Focus, Light, Steady, Hands, Glare), Manual lens, auto-refocus, live analysis and auto-capture toggles (with bundled palm/handpose/corner live-vision models in packaged builds). Overlays and live checks appear only while a page is confidently detected in frame, so setting up or moving the camera stays clear. Single pages and two-page spreads are recognised automatically, so there is no Spread mode switch to set.
-- **Geometry and cleanup.** Curved-boundary cropping, spine/gutter splitting, Coons mesh rectification, curl flattening with guarded SyntheticDoc neural page unwarping (legacy smart/UVDoc fallback), illumination leveling, glare reduction and orientation consensus.
-- **Offline OCR.** Bundled RapidOCR (PP-OCRv6) with DirectML on Windows, CoreML on Apple Silicon, optional CUDA where `onnxruntime-gpu` is installed, and CPU fallback, plus optional Tesseract 5 (`deu`, `eng`, `deu+eng`).
-- **Safe by default.** Original photos are never modified or deleted; cached pages survive restarts; failed pages block PDF replacement; the newest five PDFs stay in `history/pdf/`; ZIP backup/restore is checksum-verified.
+- **Built-in camera capture.** The **Camera** tab uses the bundled `fuji-tether` engine (v1.1.9) for **Create new book** / **Add to existing book** workflows, connection modes (Auto, HDMI capture + USB, USB, Wi-Fi with optional camera IP), live page-quad and spine overlays, readiness checks (Page, Focus with reblur acutance check, Light, Steady, Hands, Glare), Manual lens, auto-refocus, live analysis and auto-capture toggles (with bundled palm/handpose/corner live-vision models in packaged builds). Overlays and live checks appear only while a page is confidently detected in frame, so setting up or moving the camera stays clear. Single pages and two-page spreads are recognised automatically, so there is no Spread mode switch to set.
+- **Geometry and cleanup.** Curved-boundary cropping, spine/gutter splitting, Coons mesh rectification, curl flattening with guarded SyntheticDoc neural page unwarping (legacy smart/UVDoc fallback), verified warp telemetry, flat-panel text recovery, illumination leveling, glare reduction and orientation consensus.
+- **Offline OCR.** Bundled RapidOCR (PP-OCRv6) with provider-aware routing (DirectML on Windows, CoreML on Apple Silicon with small/tiny recognition routed to CPU, optional CUDA where `onnxruntime-gpu` is installed, and CPU fallback), RAM-aware macOS worker caps, quiet console-free Windows worker execution, plus optional Tesseract 5 (`deu`, `eng`, `deu+eng`).
+- **Safe by default.** Original photos are never modified or deleted; cached pages survive restarts; failed pages block PDF replacement; the newest five PDFs stay in `history/pdf/`; ZIP backup/restore is checksum-verified; existing `Textbook Scanner` user-data folders are detected automatically.
+- **Charcoal Studio suite UI.** Shares the same dark palette, full Inter v4 variable font (`opsz`, `cv02/03/04`), borderless 6px/24px tags, compact 28px buttons, and motion tokens with Lore and TeacherPro.
 
 ## Installation
 
-Prebuilt installers are available on [GitHub Releases](https://github.com/Panolix/Textbook-Scanner/releases/latest):
+Prebuilt installers are available on [GitHub Releases](https://github.com/Panolix/FolioScan/releases/latest):
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | `TextbookScanner-<version>-windows-x64-setup.exe` — per-user Inno Setup wizard |
-| macOS 15+ (Apple Silicon) | `TextbookScanner-<version>-macos-arm64.dmg` — drag **Textbook Scanner.app** to Applications |
-| Linux x64 (Debian/Ubuntu) | `TextbookScanner-<version>-linux-amd64.deb` |
+| Windows x64 | `FolioScan-<version>-windows-x64-setup.exe` — per-user Inno Setup wizard |
+| macOS 15+ (Apple Silicon) | `FolioScan-<version>-macos-arm64.dmg` — drag **FolioScan.app** to Applications |
+| Linux x64 (Debian/Ubuntu) | `FolioScan-<version>-linux-amd64.deb` |
 
 ### Windows
 
@@ -38,10 +50,10 @@ SmartScreen may show an "Unknown publisher" prompt; choose **More info → Run a
 
 ### macOS
 
-Open the DMG and drag **Textbook Scanner.app** to **Applications**. The app runs natively on Apple Silicon (CoreML) in a native WKWebView window; Intel Macs are not supported. Builds are ad-hoc signed, so right-click → **Open** on first launch, or run:
+Open the DMG and drag **FolioScan.app** to **Applications**. The app runs natively on Apple Silicon (CoreML) in a native WKWebView window; Intel Macs are not supported. Builds are ad-hoc signed, so right-click → **Open** on first launch, or run:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/Textbook Scanner.app"
+xattr -dr com.apple.quarantine "/Applications/FolioScan.app"
 ```
 
 ### Linux
@@ -49,17 +61,17 @@ xattr -dr com.apple.quarantine "/Applications/Textbook Scanner.app"
 Install the Debian package with:
 
 ```bash
-sudo apt install ./TextbookScanner-<version>-linux-amd64.deb
+sudo apt install ./FolioScan-<version>-linux-amd64.deb
 ```
 
-App data (`projects/` and `data/`) lives in the OS user-data directory (`%LOCALAPPDATA%\Textbook Scanner`, `~/Library/Application Support/Textbook Scanner`, `$XDG_DATA_HOME/textbook-scanner`) for installed/macOS bundles. See [docs/PLATFORMS.md](docs/PLATFORMS.md) for platform details.
+App data (`projects/` and `data/`) lives in the OS user-data directory (`%LOCALAPPDATA%\FolioScan`, `~/Library/Application Support/FolioScan`, `$XDG_DATA_HOME/folioscan`) for installed/macOS bundles. When upgrading from an earlier **Textbook Scanner** install, existing legacy folders (`Textbook Scanner` / `textbook-scanner`) are detected automatically when the new folder does not exist yet. See [docs/PLATFORMS.md](docs/PLATFORMS.md) for platform details.
 
 ## Quick start
 
 1. **Add photos.** Create a book from **Books** with a camera photo folder, or capture directly into a new or existing book from the **Camera** tab.
 2. **Configure.** Check **1. Setup & options** (spread splitting, page proportions, 300 DPI, auto-rotate, Auto-crop to paper edges, curl correction, 75% lighting leveling) and optionally add a blank white-sheet reference photo.
 3. **Process and review.** Click **Start processing**. For flagged pages, drag corners, adjust splits, rotate, exclude or add expected OCR phrases, then **Reprocess changes** (cached pages are reused).
-4. **Export.** Open or **Save PDF…** from **3. Ready output**, or set a **Finished PDF output folder** in **Settings** for automatic non-overwriting exports.
+4. **Export.** Open or **Save PDF…** from the **Latest PDF ready** card, or set a **Finished PDF output folder** in **Settings** for automatic non-overwriting exports.
 
 ## Build from source
 
@@ -86,7 +98,7 @@ bash scripts/make_macos_dmg.sh              # Apple Silicon macOS DMG
 bash scripts/build_linux.sh                 # local Linux packages (.deb / .AppImage / .rpm / .tar.gz)
 ```
 
-Useful environment variables: `TEXTBOOK_SCANNER_HOME` (isolated app state), `TEXTBOOK_SCANNER_MODELS` (shared model cache), `TEXTBOOK_SCANNER_BROWSER=1` (force browser mode), `TEXTBOOK_SCANNER_FORCE_CPU=1`. Windows executable and Inno Setup steps are in [docs/INSTALLER.md](docs/INSTALLER.md).
+Useful environment variables: `FOLIOSCAN_HOME` (isolated app state), `FOLIOSCAN_MODELS` (shared model cache), `FOLIOSCAN_BROWSER=1` (force browser mode), `FOLIOSCAN_FORCE_CPU=1`. Windows executable and Inno Setup steps are in [docs/INSTALLER.md](docs/INSTALLER.md).
 
 ## Scope and limitations
 
@@ -96,13 +108,13 @@ Useful environment variables: `TEXTBOOK_SCANNER_HOME` (isolated app state), `TEX
 
 ## Documentation
 
-- [Platforms and limits](docs/PLATFORMS.md) · [Windows installer](docs/INSTALLER.md) · [Release notes for 1.4.12](docs/RELEASE_1.4.12.md) · [Release history](https://github.com/Panolix/Textbook-Scanner/releases)
+- [Platforms and limits](docs/PLATFORMS.md) · [Windows installer](docs/INSTALLER.md) · [Release notes for 1.4.13](docs/RELEASE_1.4.13.md) · [Release history](https://github.com/Panolix/FolioScan/releases)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 
 ## Contributing
 
-Bug reports, reproducible sample cases and pull requests are welcome via [GitHub Issues](https://github.com/Panolix/Textbook-Scanner/issues). Run `uv run --locked python -m unittest discover -s tests -v` and `uv tool run ruff check src tests desktop.py` before opening a PR; contributions are accepted under [CLA.md](CLA.md).
+Bug reports, reproducible sample cases and pull requests are welcome via [GitHub Issues](https://github.com/Panolix/FolioScan/issues). Run `uv run --locked python -m unittest discover -s tests -v` and `uv tool run ruff check src tests desktop.py` before opening a PR; contributions are accepted under [CLA.md](CLA.md).
 
 ## License
 
-Textbook Scanner is source-available under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — see [LICENSE](LICENSE). Copyright © 2025–2026 Panagiotis Smponias. Non-commercial use requires attribution, a link back to this repository, disclosure of changes and share-alike licensing. Commercial use requires a paid license — see [COMMERCIAL.md](COMMERCIAL.md). See [NOTICE](NOTICE) and [CLA.md](CLA.md). Bundled third-party components keep their own licenses (including LGPL-3.0 for `fpdf2`, `img2pdf` and Linux Qt/PySide6); full texts and notices are documented in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and shipped in `docs/licenses/` in every release.
+FolioScan is source-available under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — see [LICENSE](LICENSE). Copyright © 2025–2026 Panagiotis Smponias. Non-commercial use requires attribution, a link back to this repository, disclosure of changes and share-alike licensing. Commercial use requires a paid license — see [COMMERCIAL.md](COMMERCIAL.md). See [NOTICE](NOTICE) and [CLA.md](CLA.md). Bundled third-party components keep their own licenses (including LGPL-3.0 for `fpdf2`, `img2pdf` and Linux Qt/PySide6); full texts and notices are documented in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and shipped in `docs/licenses/` in every release.

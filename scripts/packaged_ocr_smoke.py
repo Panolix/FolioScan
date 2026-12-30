@@ -1,6 +1,6 @@
 """Frozen-build OCR smoke test using the desktop browser-mode launch path.
 
-Runs an isolated copy-free instance via ``TEXTBOOK_SCANNER_HOME``, verifies the
+Runs an isolated copy-free instance via ``FOLIOSCAN_HOME``, verifies the
 public health/version page, checks bundled model integrity, imports a generated
 tiny book, runs RapidOCR through the frozen OCR worker, validates the published
 PDF text, and asks the app to shut down cleanly.
@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_PHRASES = ("TEXTBOOK SCANNER", "FROZEN SAMPLE PAGE")
+EXPECTED_PHRASES = ("FOLIOSCAN", "FROZEN SAMPLE PAGE")
 
 
 def project_version() -> str:
@@ -254,15 +254,15 @@ def run_smoke(exe: Path, root: Path, timeout: float, version: str) -> dict:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     env = os.environ.copy()
-    env.pop("TEXTBOOK_SCANNER_MODELS", None)
-    env.pop("TEXTBOOK_SCANNER_SYNTHETICDOC_MODEL", None)
+    env.pop("FOLIOSCAN_MODELS", None)
+    env.pop("FOLIOSCAN_SYNTHETICDOC_MODEL", None)
     env.update(
-        TEXTBOOK_SCANNER_HOME=str(home),
-        TEXTBOOK_SCANNER_BROWSER="1",
-        TEXTBOOK_SCANNER_NO_BROWSER="1",
-        TEXTBOOK_SCANNER_PORT=str(port),
-        TEXTBOOK_SCANNER_AUTOCLOSE="900",
-        TEXTBOOK_SCANNER_SHUTDOWN_FILE=str(shutdown_file),
+        FOLIOSCAN_HOME=str(home),
+        FOLIOSCAN_BROWSER="1",
+        FOLIOSCAN_NO_BROWSER="1",
+        FOLIOSCAN_PORT=str(port),
+        FOLIOSCAN_AUTOCLOSE="900",
+        FOLIOSCAN_SHUTDOWN_FILE=str(shutdown_file),
         PYTHONUTF8="1",
     )
     startup_log = None
@@ -280,7 +280,7 @@ def run_smoke(exe: Path, root: Path, timeout: float, version: str) -> dict:
             home_page = requests.get(base + "/", timeout=30)
             home_page.raise_for_status()
             html = home_page.text
-            if version not in html or "Textbook Scanner" not in html:
+            if version not in html or "FolioScan" not in html:
                 raise RuntimeError(
                     f"Expected app version {version!r} on packaged home page"
                 )

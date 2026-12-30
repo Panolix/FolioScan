@@ -15,29 +15,29 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from textbook_scanner import db, gpu, provenance, settings
-from textbook_scanner.jobs import JobContext, JobCancelled, StageContext
-from textbook_scanner.pipeline import calibration, dewarp, layout_guard, orientation
-from textbook_scanner.pipeline import page_boundary as pb
-from textbook_scanner.pipeline import page_geometry
-from textbook_scanner.pipeline import preprocess, smart_dewarp
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.import_images import (
+from folioscan import db, gpu, provenance, settings
+from folioscan.jobs import JobContext, JobCancelled, StageContext
+from folioscan.pipeline import calibration, dewarp, layout_guard, orientation
+from folioscan.pipeline import page_boundary as pb
+from folioscan.pipeline import page_geometry
+from folioscan.pipeline import preprocess, smart_dewarp
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.import_images import (
     _estimated_import_bytes,
     import_images,
 )
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.pipeline.ocr import (
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.pipeline.ocr import (
     _build_structured_markdown,
     _clean_heading_text,
     _extract_pdf_bookmarks,
 )
-from textbook_scanner.pipeline.prepare import ensure_import
-from textbook_scanner import ocr_layout
-from textbook_scanner.ocr_layout import (
+from folioscan.pipeline.prepare import ensure_import
+from folioscan import ocr_layout
+from folioscan.ocr_layout import (
     _structure_items_from_tree,
 )
-from textbook_scanner.pipeline import doclayout
+from folioscan.pipeline import doclayout
 from ocrmypdf.hocrtransform import BoundingBox, OcrClass, OcrElement
 
 
@@ -97,7 +97,7 @@ class PrepareAndImportAuditTests(unittest.TestCase):
                 # Emulate a migrated/legacy project with empty catalog + config.
                 db.update_project(pid, original_catalog="", import_config="")
                 with patch(
-                    "textbook_scanner.pipeline.prepare.import_images"
+                    "folioscan.pipeline.prepare.import_images"
                 ) as mocked_import:
                     ensure_import(pid, ctx)
                 self.assertTrue(mocked_import.called)
@@ -571,7 +571,7 @@ class OrientationJobsAndOcrAuditTests(unittest.TestCase):
         self.assertEqual(items[1]["confidence"], 0.82)
 
     def test_is_ocr_garbage_block_filters_noise_and_preserves_content(self):
-        from textbook_scanner.ocr_layout import is_ocr_garbage_block
+        from folioscan.ocr_layout import is_ocr_garbage_block
 
         # Noise that must be dropped
         self.assertTrue(is_ocr_garbage_block({"label": "text", "text": "| > > |"}))
@@ -618,7 +618,7 @@ class OrientationJobsAndOcrAuditTests(unittest.TestCase):
 
     def test_write_lore_sidecar_exports_flags_and_review_markers(self):
         import json
-        from textbook_scanner.pipeline.build_pdf import write_lore_sidecar
+        from folioscan.pipeline.build_pdf import write_lore_sidecar
 
         with tempfile.TemporaryDirectory() as tmp:
             pdf_path = Path(tmp) / "book_raw.pdf"
@@ -674,7 +674,7 @@ class OrientationJobsAndOcrAuditTests(unittest.TestCase):
     def test_macos_rapidocr_uses_threads_on_cpu_fallback(self):
         from unittest.mock import patch
 
-        from textbook_scanner.pipeline import ocr
+        from folioscan.pipeline import ocr
 
         cpu_opts = ocr.ocr_options(
             "rapidocr",
@@ -900,7 +900,7 @@ class SecondRoundAuditTests(unittest.TestCase):
         self.assertTrue(np.array_equal(out[20:100, :], glare[20:100, :]))
 
     def test_glare_detection_marks_flagged_page_but_not_glare_reduced(self):
-        from textbook_scanner.routes import shared
+        from folioscan.routes import shared
 
         attention = shared.templates.env.tests["attention"]
         self.assertTrue(
@@ -915,7 +915,7 @@ class SecondRoundAuditTests(unittest.TestCase):
         pages_tpl = (
             Path(__file__).resolve().parents[1]
             / "src"
-            / "textbook_scanner"
+            / "folioscan"
             / "templates"
             / "partials"
             / "pages.html"
@@ -925,7 +925,7 @@ class SecondRoundAuditTests(unittest.TestCase):
 
     def test_books_overview_shows_review_count_until_approved(self):
         from fastapi.testclient import TestClient
-        from textbook_scanner.main import app
+        from folioscan.main import app
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -947,7 +947,7 @@ class SecondRoundAuditTests(unittest.TestCase):
                     flags="single_page,glare_clipped,glare_reduced",
                 )
                 with (
-                    patch("textbook_scanner.routes.projects.doctor_status", return_value=[]),
+                    patch("folioscan.routes.projects.doctor_status", return_value=[]),
                     TestClient(app) as client,
                 ):
                     html = client.get("/").text
@@ -984,7 +984,7 @@ class SecondRoundAuditTests(unittest.TestCase):
         self.assertTrue(np.array_equal(out, page))
 
     def test_localized_donut_hole_detects_core_and_flags_clipped(self):
-        from textbook_scanner.pipeline import glare as glare_mod
+        from folioscan.pipeline import glare as glare_mod
 
         h, w = 800, 1000
         page = np.full((h, w, 3), 246, dtype=np.uint8)
@@ -1029,7 +1029,7 @@ class SecondRoundAuditTests(unittest.TestCase):
         self.assertTrue(np.array_equal(out[:50], glare[:50]))
 
     def test_shadowed_clean_page_is_exact_noop(self):
-        from textbook_scanner.pipeline import glare as glare_mod
+        from folioscan.pipeline import glare as glare_mod
 
         page = np.full((1300, 1000, 3), 246, dtype=np.uint8)
         for i in range(30):
@@ -1051,7 +1051,7 @@ class SecondRoundAuditTests(unittest.TestCase):
         self.assertTrue(np.array_equal(preprocess.reduce_glare(shadowed), shadowed))
 
     def test_color_diagram_under_veil_restores_saturation_without_hue_shift(self):
-        from textbook_scanner.pipeline import glare as glare_mod
+        from folioscan.pipeline import glare as glare_mod
 
         base = np.full((900, 1200, 3), 230, dtype=np.uint8)
         for i in range(14):
@@ -1094,7 +1094,7 @@ class SecondRoundAuditTests(unittest.TestCase):
         self.assertLess(int(out[colored].max()), 250)
 
     def test_enhance_text_contrast_noop_and_faint_preservation(self):
-        from textbook_scanner.pipeline import glare as glare_mod
+        from folioscan.pipeline import glare as glare_mod
 
         h, w = 1300, 900
         yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -1389,7 +1389,7 @@ class SecondRoundAuditTests(unittest.TestCase):
             self.assertIsNone(gpu.dedicated_gpu_memory_mb())
 
     def test_qa_dehyphenate_handles_lore_textclean_rules(self):
-        from textbook_scanner import qa
+        from folioscan import qa
 
         self.assertEqual(qa.dehyphenate_text("ﬁnd ﬂow \x07\ue101"), "find flow")
         self.assertEqual(

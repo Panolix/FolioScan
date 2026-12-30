@@ -1,17 +1,17 @@
 # Platform support: Windows, macOS (Apple Silicon) and Linux
 
-Textbook Scanner keeps one local-first Python core (FastAPI + SQLite + OpenCV +
+FolioScan keeps one local-first Python core (FastAPI + SQLite + OpenCV +
 OCRmyPDF/RapidOCR + ONNX Runtime) and opens it in a **native desktop window on
 every supported OS**:
 
 | Platform | Native window | Inference acceleration | Packaged output |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | WebView2 via pywebview/WinForms (already required by the installer) | DirectML by default; CUDA optional (`scripts/setup_gpu_studio.ps1`) | Single-file `Textbook Scanner.exe`, installer |
-| macOS 15+ on Apple Silicon (M1 or newer) | WKWebView via pywebview/PyObjC | **CoreML** execution provider (GPU, Neural Engine, CPU; automatic CPU fallback) | `dist/release/TextbookScanner_<version>_arm64.dmg` (single arm64 app bundle with CoreML) |
-| Linux x86_64 (glibc 2.34+) | Qt WebEngine via pywebview + PySide6 (bundled in the packaged build) | CPU (ONNX Runtime CPU EP) | `TextbookScanner_<version>_amd64.deb` (local builds can also create AppImage, RPM and tarball) |
+| Windows 10/11 x64 | WebView2 via pywebview/WinForms (already required by the installer) | DirectML by default; CUDA optional (`scripts/setup_gpu_studio.ps1`) | Single-file `FolioScan.exe`, installer |
+| macOS 15+ on Apple Silicon (M1 or newer) | WKWebView via pywebview/PyObjC | **CoreML** execution provider (GPU, Neural Engine, CPU; automatic CPU fallback) | `dist/release/Folio_<version>_arm64.dmg` (single arm64 app bundle with CoreML) |
+| Linux x86_64 (glibc 2.34+) | Qt WebEngine via pywebview + PySide6 (bundled in the packaged build) | CPU (ONNX Runtime CPU EP) | `Folio_<version>_amd64.deb` (local builds can also create AppImage, RPM and tarball) |
 
 The desktop launcher (`desktop.py`) still falls back to the default browser if
-no native backend can start on macOS/Linux, or when `TEXTBOOK_SCANNER_BROWSER=1`
+no native backend can start on macOS/Linux, or when `FOLIOSCAN_BROWSER=1`
 is set. Normal releases and source setups below use the native window.
 
 No book data leaves the machine on any platform. The camera/photo folder,
@@ -23,22 +23,22 @@ projects, PDFs and logs stay local.
 | --- | --- |
 | Source checkout | Repo root: `data/`, `projects/` |
 | Windows portable exe (writable folder) | Next to the exe: `data/`, `projects/` |
-| Windows installer / read-only folder | `%LOCALAPPDATA%\Textbook Scanner` |
-| macOS `.app` bundle | `~/Library/Application Support/Textbook Scanner` (never inside the signed bundle) |
-| Linux portable tarball (writable folder) | Next to `textbook-scanner`: `data/`, `projects/` |
-| Linux read-only/AppImage-like install | `$XDG_DATA_HOME/textbook-scanner` (default `~/.local/share/textbook-scanner`) |
+| Windows installer / read-only folder | `%LOCALAPPDATA%\FolioScan` |
+| macOS `.app` bundle | `~/Library/Application Support/FolioScan` (never inside the signed bundle) |
+| Linux portable tarball (writable folder) | Next to `folioscan`: `data/`, `projects/` |
+| Linux read-only/AppImage-like install | `$XDG_DATA_HOME/folioscan` (default `~/.local/share/folioscan`) |
 
-`TEXTBOOK_SCANNER_HOME` overrides the app root everywhere (useful for isolated
-tests); `TEXTBOOK_SCANNER_MODELS` shares an existing verified model folder.
+`FOLIOSCAN_HOME` overrides the app root everywhere (useful for isolated
+tests); `FOLIOSCAN_MODELS` shares an existing verified model folder.
 The CoreML compile cache lives under `<data dir>/ml-cache/coreml` (override:
-`TEXTBOOK_SCANNER_COREML_CACHE_DIR`).
+`FOLIOSCAN_COREML_CACHE_DIR`).
 
 ## macOS (Apple Silicon)
 
 Requirements:
 
 - A Mac with **macOS 15 or newer** and **Apple Silicon (M1 or newer)**.
-  Intel Macs are not supported (Textbook Scanner 1.5.1 was the last
+  Intel Macs are not supported (FolioScan 1.5.1 was the last
   Intel-compatible release; macOS builds require `arm64`).
 - Locked environment on Python 3.14 (`onnxruntime` 1.32 with CoreML,
   `opencv-python-headless` 5.1, `pikepdf` 10.18).
@@ -75,10 +75,10 @@ bash scripts/make_macos_dmg.sh
 ```
 
 `build_macos.sh` builds the Apple Silicon onedir PyInstaller app bundle
-(`TextbookScannerMac.spec` → `dist/Textbook Scanner.app`) into
-`dist/release/TextbookScanner-<version>-macOS-arm64.zip`.
+(`FolioScanMac.spec` → `dist/FolioScan.app`) into
+`dist/release/FolioScan-<version>-macOS-arm64.zip`.
 `make_macos_dmg.sh` wraps that single arm64 app bundle in a drag-to-Applications
-`dist/release/TextbookScanner_<version>_arm64.dmg` plus
+`dist/release/Folio_<version>_arm64.dmg` plus
 `SHA256SUMS-macos-arm64.txt` (no nested payloads or launcher indirection).
 Published builds are attached to the GitHub release by
 `.github/workflows/release-unix.yml` (`macos-15` arm64 payload job and
@@ -88,13 +88,13 @@ Notes:
 
 - PyInstaller applies an ad-hoc signature and the outer bundle is ad-hoc signed
   too. The build is not notarized with a paid Apple Developer ID. On first
-  launch, right-click **Textbook Scanner.app** → **Open**, or clear the
+  launch, right-click **FolioScan.app** → **Open**, or clear the
   quarantine flag:
-  `xattr -dr com.apple.quarantine "/Applications/Textbook Scanner.app"`.
+  `xattr -dr com.apple.quarantine "/Applications/FolioScan.app"`.
 - Builds must run on macOS Apple Silicon (runner `macos-15` in CI); the build
   scripts fail on non-arm64 hosts, and cross-builds from Windows/Linux are not
   supported by PyInstaller.
-- The app stores data in `~/Library/Application Support/Textbook Scanner`.
+- The app stores data in `~/Library/Application Support/FolioScan`.
 
 ### CoreML acceleration
 
@@ -123,10 +123,10 @@ Provider options (`gpu.coreml_provider_options()`):
 
 Environment switches:
 
-- `TEXTBOOK_SCANNER_COREML_COMPUTE_UNITS=ALL|CPUAndGPU|CPUAndNeuralEngine|CPUOnly`
+- `FOLIOSCAN_COREML_COMPUTE_UNITS=ALL|CPUAndGPU|CPUAndNeuralEngine|CPUOnly`
   (unset or invalid values use `CPUAndGPU`).
-- `TEXTBOOK_SCANNER_COREML_CACHE_DIR=/path` to relocate the CoreML model cache.
-- `TEXTBOOK_SCANNER_FORCE_CPU=1` to disable acceleration completely.
+- `FOLIOSCAN_COREML_CACHE_DIR=/path` to relocate the CoreML model cache.
+- `FOLIOSCAN_FORCE_CPU=1` to disable acceleration completely.
 
 ### macOS OCR parallelism
 
@@ -222,7 +222,7 @@ grid within 8.3e-7 and remapped pixels within 1/255. RapidOCR PP-OCRv6 full-page
 OCR and orientation verification were faster on CoreML than the single-thread
 CPU EP (orientation verification ~6-7 s/photo vs 40-52 s/photo). PP-DocLayoutV4
 falls back to CPU at init (~0.55 s warm/page, identical blocks). Use
-`TEXTBOOK_SCANNER_FORCE_CPU=1` for an A/B reference run.
+`FOLIOSCAN_FORCE_CPU=1` for an A/B reference run.
 
 ## Linux
 
@@ -277,7 +277,7 @@ reason and serves the same UI in the default browser; force that with:
 ```bash
 ./start.sh --browser
 # or
-TEXTBOOK_SCANNER_BROWSER=1 uv run --locked --extra linux-native python desktop.py
+FOLIOSCAN_BROWSER=1 uv run --locked --extra linux-native python desktop.py
 ```
 
 In browser mode native folder/save dialogs are unavailable (the web UI hides
@@ -298,23 +298,23 @@ same-origin UI. Source runs keep Qt's normal sandbox.
 bash scripts/build_linux.sh
 ```
 
-Builds `TextbookScannerLinux.spec` (one-folder `dist/TextbookScanner/`),
+Builds `FolioScanLinux.spec` (one-folder `dist/FolioScan/`),
 collects PySide6/Qt WebEngine through PyInstaller's Qt hooks, stages docs,
 license notices (`licenses/LGPL-3.0.txt`, `qt-linux-notice.txt`), icon and a
 `.desktop` file, then creates in `dist/release/`:
 
-- `TextbookScanner_<version>_amd64.deb` — Debian/Ubuntu package installing to
-  `/opt/textbook-scanner`, with `/usr/bin/textbook-scanner`, menu entry and icon;
+- `Folio_<version>_amd64.deb` — Debian/Ubuntu package installing to
+  `/opt/folioscan`, with `/usr/bin/folioscan`, menu entry and icon;
   declares the Qt WebEngine runtime library dependencies.
-- `TextbookScanner_<version>_amd64.AppImage` — single-file portable executable
+- `Folio_<version>_amd64.AppImage` — single-file portable executable
   built with `appimagetool` (no installation needed).
-- `TextbookScanner-<version>-1.x86_64.rpm` — Fedora/RHEL/openSUSE package built
+- `FolioScan-<version>-1.x86_64.rpm` — Fedora/RHEL/openSUSE package built
   with `rpmbuild` when available (`apt-get install rpm`).
-- `TextbookScanner-<version>-Linux-x86_64.tar.gz` — portable one-folder archive
+- `FolioScan-<version>-Linux-x86_64.tar.gz` — portable one-folder archive
   (optional per-user `scripts/install_linux.sh`).
 - `SHA256SUMS-linux-x86_64.txt` — checksums of all four assets.
 
-The GitHub release publishes `TextbookScanner_<version>_amd64.deb`; the other
+The GitHub release publishes `Folio_<version>_amd64.deb`; the other
 formats are available from local builds with `scripts/build_linux.sh`.
 The workflow runs on `ubuntu-22.04` (glibc 2.35 baseline, compatible with the
 x86_64 glibc 2.34+ requirement).
@@ -322,26 +322,26 @@ x86_64 glibc 2.34+ requirement).
 Install a package:
 
 ```bash
-sudo apt install ./TextbookScanner_<version>_amd64.deb     # Debian/Ubuntu
-sudo dnf install ./TextbookScanner-<version>-1.x86_64.rpm  # Fedora/RHEL
-chmod +x TextbookScanner_<version>_amd64.AppImage && ./TextbookScanner_<version>_amd64.AppImage
+sudo apt install ./Folio_<version>_amd64.deb     # Debian/Ubuntu
+sudo dnf install ./FolioScan-<version>-1.x86_64.rpm  # Fedora/RHEL
+chmod +x Folio_<version>_amd64.AppImage && ./Folio_<version>_amd64.AppImage
 ```
 
 Installed packages and AppImage runs are read-only, so books and settings are
-stored in `$XDG_DATA_HOME/textbook-scanner` (default
-`~/.local/share/textbook-scanner`).
+stored in `$XDG_DATA_HOME/folioscan` (default
+`~/.local/share/folioscan`).
 
-Extract and run `./textbook-scanner` directly (portable), or install per-user:
+Extract and run `./folioscan` directly (portable), or install per-user:
 
 ```bash
-bash scripts/install_linux.sh --source /path/to/extracted/TextbookScanner
+bash scripts/install_linux.sh --source /path/to/extracted/FolioScan
 # or from the repo after build_linux.sh:
 bash scripts/install_linux.sh
 ```
 
-`install_linux.sh` copies the app to `~/.local/opt/TextbookScanner`, symlinks
-`~/.local/bin/textbook-scanner`, and writes
-`~/.local/share/applications/textbook-scanner.desktop` with absolute `Exec=` and
+`install_linux.sh` copies the app to `~/.local/opt/FolioScan`, symlinks
+`~/.local/bin/folioscan`, and writes
+`~/.local/share/applications/folioscan.desktop` with absolute `Exec=` and
 `Icon=` paths. `--uninstall` removes the executable, symlink, icon and menu
 entry while leaving `data/` and `projects/` intact. `--prefix DIR` changes the
 install prefix.
@@ -356,7 +356,7 @@ Local checks (any OS):
 
 ```bash
 uv run --locked ruff check src tests desktop.py
-node --check src/textbook_scanner/static/app.js
+node --check src/folioscan/static/app.js
 uv run --locked python -m unittest discover -s tests -q
 # with corpus/regression flags as documented in docs/HANDOFF.md
 ```
@@ -371,7 +371,7 @@ CI (`.github/workflows/regression.yml`):
     full test suite, and a real check that `CoreMLExecutionProvider` is listed
     and selected by `gpu.onnx_providers()`.
 
-Windows packaging uses the one-folder PyInstaller payload (`TextbookScanner.spec`,
+Windows packaging uses the one-folder PyInstaller payload (`FolioScan.spec`,
 `scripts/build_installer.py`) so installed launches do not unpack the bundled
 models and runtime to %TEMP% every time; the shared `scripts/bundle_inputs.py`
 only collects Windows-specific webview/pythonnet modules on Windows and bundles

@@ -7,8 +7,8 @@ import unittest
 import cv2
 import numpy as np
 
-from textbook_scanner import models, settings
-from textbook_scanner.pipeline import table_ocr
+from folioscan import models, settings
+from folioscan.pipeline import table_ocr
 
 
 class TableOcrTests(unittest.TestCase):

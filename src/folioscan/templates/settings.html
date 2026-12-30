@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Settings · FolioScan{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="btn btn-ghost btn-sm back-link" href="/">← All books</a>
+    <h1>Settings</h1>
+    <p class="muted">Configure where finished searchable PDFs are saved and inspect offline models.</p>
+  </div>
+</div>
+
+<div class="stack settings-page-stack">
+  <section class="card settings-page-card">
+    <div class="card-head">
+      <div>
+        <h2>Finished PDF output folder</h2>
+        <p class="card-sub">Finished books are always saved at full clarity (quality 92, 4:4:4 text) using each project's book title (<code>&lt;Book Title&gt;.pdf</code>).</p>
+      </div>
+      <span id="settings-unsaved-pill" class="badge badge-queued hidden">Unsaved</span>
+    </div>
+    <form method="post" action="/settings" class="settings-form" id="global-settings-form">
+      <div class="field">
+        <label class="field-label" for="default-output-dir">Save finished PDFs automatically to</label>
+        <div class="folder-field">
+          <input id="default-output-dir" name="default_output_dir" value="{{ default_output_dir }}" placeholder="Leave empty to use Save PDF… manually per book">
+          <button type="button" class="btn hidden" data-folder-picker="default-output-dir">Choose folder…</button>
+        </div>
+        <span class="hint">When set, completed books copy here automatically at the end of processing. Existing files are never overwritten: identical copies are skipped and changed books get a numbered version like <code>Title (2).pdf</code>.</span>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" type="button" id="clear-output-dir-btn">Clear folder</button>
+        <button class="btn btn-primary" type="submit">Save settings</button>
+      </div>
+    </form>
+    <p class="hint settings-storage-note">Working project workspaces &amp; originals cache live in <code>{{ projects_dir }}</code>.</p>
+  </section>
+
+  <section class="card settings-page-card">
+    <div class="card-head">
+      <div>
+        <h2>System health &amp; models</h2>
+        <p class="card-sub">Bundled OCR, layout analysis, GPU acceleration, and runtime verification.</p>
+      </div>
+    </div>
+    <div class="check-list">
+      {% for check in checks %}
+        <div class="check-row">
+          <span class="check-dot {{ 'ok' if check['ok'] else 'bad' }}"></span>
+          <span class="check-name">{{ check['name'] }}</span>
+          <span class="check-detail" title="{{ check['detail'] }}">{{ check['detail'] }}</span>
+          <span class="badge {{ 'badge-done' if check['ok'] else 'badge-error' }}">{{ 'OK' if check['ok'] else 'Missing' }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card settings-page-card">
+    <div class="card-head">
+      <div>
+        <h2>About</h2>
+        <p class="card-sub">FolioScan · Offline desktop scanner · Version <span class="tabular">{{ app_version }}</span></p>
+      </div>
+    </div>
+    <p class="hint">All photo processing, dewarping, OCR, and PDF generation run locally on your computer. Original photos are never modified or deleted.</p>
+  </section>
+</div>
+{% endblock %}

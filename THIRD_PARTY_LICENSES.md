@@ -1,6 +1,6 @@
 # Third-Party Components & Licenses
 
-Textbook Scanner itself is licensed under CC BY-NC-SA 4.0 (see `LICENSE` and
+FolioScan itself is licensed under CC BY-NC-SA 4.0 (see `LICENSE` and
 `NOTICE`). The following third-party components are used at runtime or are
 bundled in release builds. They remain under their respective upstream
 licenses and notices.
@@ -17,8 +17,8 @@ license metadata and license files into `docs/licenses/python/` and writes
 ### Inter
 - Copyright © 2016 The Inter Project Authors (https://github.com/rsms/inter)
 - License: SIL Open Font License 1.1 — <https://openfontlicense.org>
-- Bundled file: `src/textbook_scanner/static/fonts/InterVariable.woff2`
-- Full license text: `src/textbook_scanner/static/fonts/LICENSE.txt`
+- Bundled file: `src/folioscan/static/fonts/InterVariable.woff2`
+- Full license text: `src/folioscan/static/fonts/LICENSE.txt`
 
 ## Models and Data
 
@@ -30,23 +30,23 @@ license metadata and license files into `docs/licenses/python/` and writes
   - `PP-OCRv6_det_small.onnx`
   - `PP-OCRv6_rec_medium.onnx`
 - Source: RapidOCR ModelScope v3.10.0 repository pinned in
-  `src/textbook_scanner/models.json`. The PP-OCR model family is published by
+  `src/folioscan/models.json`. The PP-OCR model family is published by
   PaddlePaddle/PaddleOCR under Apache License 2.0.
 
 ### PP-DocLayoutV4
 - Model: `PP-DocLayoutV4.onnx`
 - Project: PaddlePaddle — <https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx>
 - License: Apache License 2.0 — `packaging/licenses/Apache-2.0.txt`
-- Pinned by SHA-256 in `src/textbook_scanner/models.json`.
+- Pinned by SHA-256 in `src/folioscan/models.json`.
 
 ### SLANet-plus (table structure recognition)
 - Model: `slanet-plus.onnx` (~7.8 MB, byte-identical to RapidAI/RapidTable v2.0.0)
 - Source: PaddlePaddle / RapidTable — <https://huggingface.co/opticsWolf/slanet-plus-onnx>
 - License: Apache License 2.0 — `packaging/licenses/Apache-2.0.txt`
-- Pinned by SHA-256 in `src/textbook_scanner/models.json`.
+- Pinned by SHA-256 in `src/folioscan/models.json`.
 
 ### fuji-tether Camera-tab live-vision models (optional live framing aids)
-- Models (bundled in packaged release builds, pinned by SHA-256 in `src/textbook_scanner/models.json`):
+- Models (bundled in packaged release builds, pinned by SHA-256 in `src/folioscan/models.json`):
   - `palm_detection_mediapipe_2023feb.onnx` (BlazePalm palm detector, ~3.9 MB)
   - `handpose_estimation_mediapipe_2023feb.onnx` (MediaPipe 21-landmark HandPose, ~4.1 MB)
   - `docquadnet256-entropia-v4.onnx` (DocQuadNet-256 EntropIA v4 page-corner fallback, ~13.3 MB)
@@ -61,7 +61,7 @@ license metadata and license files into `docs/licenses/python/` and writes
   `packaging/licenses/MIT-SyntheticDoc.txt`
 - Bundled export: `SyntheticDoc_highres_121x177.onnx`, exported to ONNX from the
   `highres_121x177.ckpt` checkpoint for 2D backward-grid page unwarping. Pinned
-  by SHA-256 in `src/textbook_scanner/models.json` and distributed as a pinned
+  by SHA-256 in `src/folioscan/models.json` and distributed as a pinned
   model asset release. The upstream copyright and MIT notice are included with
   the bundled model.
 
@@ -71,7 +71,7 @@ license metadata and license files into `docs/licenses/python/` and writes
   `packaging/licenses/MIT-UVDoc.txt`
 - Bundled export: `UVDoc_grid.onnx` + `UVDoc_grid.onnx.data` from
   <https://huggingface.co/fredcallagan/uvdoc-grid-onnx> (pinned commit in
-  `src/textbook_scanner/models.json`). The export repository is tagged
+  `src/folioscan/models.json`). The export repository is tagged
   Apache-2.0; both upstream MIT and the export's Apache-2.0 terms are
   permissive, and the upstream MIT notice is retained.
 
@@ -124,7 +124,7 @@ and applicable license files are collected into the PyInstaller build under
 
 The LGPL components are distributed under **LGPL-3.0**, with the full
 LGPL-3.0 and GPL-3.0 texts bundled at `docs/licenses/LGPL-3.0.txt` and
-`docs/licenses/GPL-3.0.txt`. CC BY-NC-SA 4.0 applies to Textbook Scanner's own
+`docs/licenses/GPL-3.0.txt`. CC BY-NC-SA 4.0 applies to FolioScan's own
 code only; the LGPL/MPL components remain under their own licenses and are not
 restricted by it.
 
@@ -137,7 +137,7 @@ The LGPL libraries are shipped in replaceable form in the one-folder builds:
   source.
 - PySide6/Qt libraries on Linux are bundled as separate shared objects under
   the application folder, as described in `packaging/qt-linux-notice.txt`.
-- Source for Textbook Scanner and its build scripts is available in this
+- Source for FolioScan and its build scripts is available in this
   repository; the complete third-party license texts are in
   `packaging/licenses/`.
 

@@ -48,7 +48,7 @@ uv run --locked python scripts\models.py --download
 
 Write-Host ""
 Write-Host "Checking imports..."
-uv run python -c "from textbook_scanner.main import app; print('OK:', app.title)"
+uv run python -c "from folioscan.main import app; print('OK:', app.title)"
 
 Write-Host ""
 Write-Host "Setup complete. Start with: .\start.ps1"

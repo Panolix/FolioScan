@@ -8,15 +8,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pypdf import PdfReader
-from textbook_scanner import db, settings
-from textbook_scanner.jobs import JobContext
-from textbook_scanner.main import run_full_pipeline
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.qa import phrase_check
+from folioscan import db, settings
+from folioscan.jobs import JobContext
+from folioscan.main import run_full_pipeline
+from folioscan.pipeline.import_images import import_images
+from folioscan.qa import phrase_check
 
 
 @unittest.skipUnless(
-    os.environ.get("TEXTBOOK_SCANNER_CORPUS") == "1", "Opt-in synthetic OCR corpus"
+    os.environ.get("FOLIOSCAN_CORPUS") == "1", "Opt-in synthetic OCR corpus"
 )
 class CorpusTests(unittest.TestCase):
     def test_original_layout_corpus_has_searchable_ground_truth(self):

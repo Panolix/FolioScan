@@ -15,14 +15,14 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import backups, db, settings
-from textbook_scanner.jobs import ProjectBusy, manager
-from textbook_scanner.main import app
-from textbook_scanner.pipeline import ocr as ocr_pipeline
-from textbook_scanner.pipeline.build_pdf import build_pdf
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.provenance import file_hash
+from folioscan import backups, db, settings
+from folioscan.jobs import ProjectBusy, manager
+from folioscan.main import app
+from folioscan.pipeline import ocr as ocr_pipeline
+from folioscan.pipeline.build_pdf import build_pdf
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.provenance import file_hash
 
 
 class QuietCtx:
@@ -269,7 +269,7 @@ class Phase6Tests(unittest.TestCase):
         pid, book = self.make_book()
         db.set_setting("default_output_dir", str(self.root / "exports"))
         saved = ocr_pipeline._export_finished_pdf(db.get_project(pid), book / "out/book.pdf", self.ctx)
-        with patch("textbook_scanner.routes.projects.file_hash", side_effect=AssertionError):
+        with patch("folioscan.routes.projects.file_hash", side_effect=AssertionError):
             self.assertIn("Auto-export copy", self.client.get(f"/projects/{pid}").text)
         replacement = saved.with_suffix(".tmp")
         replacement.write_bytes(b"X" * saved.stat().st_size)
@@ -323,10 +323,10 @@ class Phase6Tests(unittest.TestCase):
     def test_backup_uses_one_manifest_save_and_does_not_block_other_projects(self):
         pid_a, _ = self.make_book("Backup A")
         pid_b, _ = self.make_book("Backup B")
-        from textbook_scanner import provenance
+        from folioscan import provenance
 
         with patch(
-            "textbook_scanner.backups.save_manifest",
+            "folioscan.backups.save_manifest",
             wraps=provenance.save_manifest,
         ) as manifest_mock:
             response = self.client.post(f"/projects/{pid_a}/backup")
@@ -343,7 +343,7 @@ class Phase6Tests(unittest.TestCase):
             return backups.export_project(project_id)
 
         with patch(
-            "textbook_scanner.routes.projects.export_project", side_effect=slow_export
+            "folioscan.routes.projects.export_project", side_effect=slow_export
         ):
             thread = threading.Thread(
                 target=lambda: output.setdefault(
@@ -375,7 +375,7 @@ class Phase6Tests(unittest.TestCase):
     def test_backup_lock_is_released_on_export_error(self):
         pid, _ = self.make_book("Backup Failure")
         with patch(
-            "textbook_scanner.routes.projects.export_project",
+            "folioscan.routes.projects.export_project",
             side_effect=ValueError("simulated failure"),
         ):
             response = self.client.post(

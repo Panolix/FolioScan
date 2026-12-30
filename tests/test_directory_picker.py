@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from textbook_scanner import settings
-from textbook_scanner.desktop_bridge import DesktopAPI
+from folioscan import settings
+from folioscan.desktop_bridge import DesktopAPI
 
 
 class DirectoryPickerTests(unittest.TestCase):
@@ -43,8 +43,8 @@ class DirectoryPickerTests(unittest.TestCase):
             with patch.object(settings, "PROJECTS_DIR", projects):
                 self.assertFalse(api.open_folder(str(outside)))
                 with (
-                    patch("textbook_scanner.desktop_bridge.os.startfile", create=True),
-                    patch("textbook_scanner.desktop_bridge.subprocess.Popen") as popen,
+                    patch("folioscan.desktop_bridge.os.startfile", create=True),
+                    patch("folioscan.desktop_bridge.subprocess.Popen") as popen,
                 ):
                     self.assertTrue(api.open_folder(str(out)))
                     if sys.platform != "win32":

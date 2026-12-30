@@ -9,13 +9,13 @@ import cv2
 import numpy as np
 from fastapi.testclient import TestClient
 
-from textbook_scanner import backups, db, provenance, settings
-from textbook_scanner.jobs import JobContext
-from textbook_scanner.main import app
-from textbook_scanner.pipeline import (
+from folioscan import backups, db, provenance, settings
+from folioscan.jobs import JobContext
+from folioscan.main import app
+from folioscan.pipeline import (
     glare as glare_mod,
 )
-from textbook_scanner.pipeline import (
+from folioscan.pipeline import (
     import_images,
     page_boundary,
     page_geometry,

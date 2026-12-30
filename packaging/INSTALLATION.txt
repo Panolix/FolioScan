@@ -1,4 +1,4 @@
-TEXTBOOK SCANNER - WINDOWS INSTALLATION
+FOLIOSCAN - WINDOWS INSTALLATION
 
 This installer is per-user and does not request administrator rights for the app.
 The default location is your Local AppData Programs folder. You can select another
@@ -17,7 +17,7 @@ folder starts with a new empty project list; your old books remain in the old fo
 Setup upgrades app files only. Uninstall does not remove data/ or projects/ and
 does not erase your books. Back up those folders and data/app.db independently.
 The portable ZIP needs no installer: extract it into a writable folder and run
-Textbook Scanner.exe. Do not merge its files with a different application.
+FolioScan.exe. Do not merge its files with a different application.
 
 REQUIREMENTS
 Windows 10/11 x64-compatible, .NET Framework 4.8 or later, and Microsoft WebView2.
@@ -36,7 +36,7 @@ This project does not currently use a paid Windows code-signing certificate.
 Windows SmartScreen may warn about an unknown publisher. Download the installer
 only from the project's GitHub Releases page.
 
-Textbook Scanner © 2025-2026 Panagiotis Smponias.
+FolioScan © 2025-2026 Panagiotis Smponias.
 Licensed under CC BY-NC-SA 4.0. Commercial use requires a
 separate license (see docs/COMMERCIAL.md). Attribution, share-alike and
 trademark terms are in docs/NOTICE; third-party notices are in

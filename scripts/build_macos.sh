@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build "Textbook Scanner.app" and a distributable ZIP on macOS (Apple Silicon).
+# Build "FolioScan.app" and a distributable ZIP on macOS (Apple Silicon).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,16 +21,16 @@ uv run --locked python scripts/models.py --download
 
 VERSION="$(uv run --locked python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
 
-uv run --locked pyinstaller --noconfirm --clean TextbookScannerMac.spec
+uv run --locked pyinstaller --noconfirm --clean FolioScanMac.spec
 
-APP="dist/Textbook Scanner.app"
+APP="dist/FolioScan.app"
 if [[ ! -d "$APP" ]]; then
   echo "Build failed: $APP was not created." >&2
   exit 1
 fi
 
 if command -v lipo >/dev/null 2>&1; then
-  ARCHS="$(lipo -archs "$APP/Contents/MacOS/Textbook Scanner" 2>/dev/null || true)"
+  ARCHS="$(lipo -archs "$APP/Contents/MacOS/FolioScan" 2>/dev/null || true)"
   if [[ "$ARCHS" != "arm64" ]]; then
     echo "Expected an arm64-only app executable, got: ${ARCHS:-unknown}" >&2
     exit 1
@@ -43,7 +43,7 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
 mkdir -p dist/release
-ZIP="dist/release/TextbookScanner-${VERSION}-macOS-arm64.zip"
+ZIP="dist/release/FolioScan-${VERSION}-macOS-arm64.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 (

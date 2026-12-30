@@ -94,7 +94,7 @@ def main():
         ],
         check=True,
     )
-    portable = output / f"TextbookScanner-{version}-Windows-x64.zip"
+    portable = output / f"FolioScan-{version}-Windows-x64.zip"
     with zipfile.ZipFile(
         portable, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1
     ) as archive:
@@ -111,14 +111,14 @@ def main():
         ):
             archive.write(ROOT / name, name)
         archive.write(
-            ROOT / "src/textbook_scanner/static/fonts/LICENSE.txt",
+            ROOT / "src/folioscan/static/fonts/LICENSE.txt",
             "Inter-LICENSE.txt",
         )
         for license_file in sorted((ROOT / "packaging/licenses").iterdir()):
             if license_file.is_file():
                 archive.write(license_file, f"licenses/{license_file.name}")
         archive.write(ROOT / f"docs/RELEASE_{version}.md", "RELEASE_NOTES.md")
-    installer = output / f"TextbookScanner-{version}-windows-x64-setup.exe"
+    installer = output / f"FolioScan-{version}-windows-x64-setup.exe"
     sums = output / "SHA256SUMS.txt"
     sums.write_text(
         "".join(f"{sha256(path)}  {path.name}\n" for path in (installer, portable)),

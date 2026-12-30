@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import requests
 
 from scripts import models as cli
-from textbook_scanner import models
+from folioscan import models
 
 
 class ModelDownloads(unittest.TestCase):

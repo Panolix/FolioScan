@@ -1,6 +1,6 @@
 """Deterministic identity for the Windows one-folder release payload.
 
-The payload folder holds ``Textbook Scanner.exe`` and its ``_internal`` runtime
+The payload folder holds ``FolioScan.exe`` and its ``_internal`` runtime
 (next to user-owned ``data/``, ``projects/`` and ``docs/`` once installed).
 Hashing every payload file by relative path keeps release verification as
 strict as the previous single-file checksum while allowing the installer to
@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-APP_EXE_NAME = "Textbook Scanner.exe"
+APP_EXE_NAME = "FolioScan.exe"
 INTERNAL_DIR = "_internal"
 
 
@@ -24,7 +24,7 @@ def sha256(path: Path) -> str:
 def payload_files(root: Path) -> list[tuple[str, Path]]:
     """Return sorted (relative POSIX path, absolute path) app payload files.
 
-    Only ``Textbook Scanner.exe`` and ``_internal/**`` belong to the payload.
+    Only ``FolioScan.exe`` and ``_internal/**`` belong to the payload.
     In an installed folder, user-owned ``data/``, ``projects/`` plus installer
     ``docs/``, ``INSTALLATION.txt`` and ``unins*`` files are ignored.
     """

@@ -27,7 +27,7 @@ jobs:
         shell: pwsh
     env:
       PYTHONUTF8: "1"
-      TEXTBOOK_SCANNER_CORPUS: "1"
+      FOLIOSCAN_CORPUS: "1"
 
     steps:
       - name: Check out source
@@ -73,16 +73,16 @@ jobs:
         run: uv run --locked python -m unittest discover -s tests -q
 
       - name: Build one-folder payload
-        run: uv run --locked pyinstaller --noconfirm --clean TextbookScanner.spec
+        run: uv run --locked pyinstaller --noconfirm --clean FolioScan.spec
 
       - name: Refresh verified payload manifest
-        run: uv run --locked python scripts\refresh_release_manifest.py --dir "dist\Textbook Scanner"
+        run: uv run --locked python scripts\refresh_release_manifest.py --dir "dist\FolioScan"
 
       - name: Packaged OCR smoke (frozen browser mode)
         run: |
           $output = Join-Path $env:RUNNER_TEMP "packaged-ocr-smoke-$env:GITHUB_RUN_ID"
           uv run --locked python scripts\packaged_ocr_smoke.py `
-            --exe "dist\Textbook Scanner\Textbook Scanner.exe" `
+            --exe "dist\FolioScan\FolioScan.exe" `
             --output $output
 
       - name: Install Inno Setup 7.1.1
@@ -127,7 +127,7 @@ jobs:
       - name: Build installer and portable ZIP
         run: |
           uv run --locked python scripts\build_installer.py `
-            --dir "dist\Textbook Scanner" `
+            --dir "dist\FolioScan" `
             --compiler "$env:ISCC" `
             --webview2-bootstrapper "$env:WEBVIEW2_BOOTSTRAPPER" `
             --output "dist\release"
@@ -136,14 +136,14 @@ jobs:
         run: |
           $output = Join-Path $env:RUNNER_TEMP "installer-test-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           uv run --locked python scripts\test_installer.py `
-            --installer "dist\release\TextbookScanner-$env:VERSION-windows-x64-setup.exe" `
+            --installer "dist\release\FolioScan-$env:VERSION-windows-x64-setup.exe" `
             --skip-native `
             --output $output
 
       - name: Verify release assets
         run: |
           $assets = @(
-            "dist\release\TextbookScanner-$env:VERSION-windows-x64-setup.exe"
+            "dist\release\FolioScan-$env:VERSION-windows-x64-setup.exe"
           )
           foreach ($asset in $assets) {
             if (-not (Test-Path -LiteralPath $asset)) {
@@ -156,7 +156,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = @(
-            "dist\release\TextbookScanner-$env:VERSION-windows-x64-setup.exe"
+            "dist\release\FolioScan-$env:VERSION-windows-x64-setup.exe"
           )
           $sourceNotes = "docs\releases\v$env:VERSION.md"
           if (-not (Test-Path -LiteralPath $sourceNotes)) {
@@ -174,9 +174,9 @@ jobs:
           if ($releaseExists) {
             gh release upload $env:TAG @assets --clobber
             if ($LASTEXITCODE -ne 0) { throw "Could not upload release assets" }
-            gh release edit $env:TAG --title "Textbook Scanner v$env:VERSION" --notes-file $notes
+            gh release edit $env:TAG --title "FolioScan v$env:VERSION" --notes-file $notes
             if ($LASTEXITCODE -ne 0) { throw "Could not update release notes" }
           } else {
-            gh release create $env:TAG @assets --verify-tag --title "Textbook Scanner v$env:VERSION" --notes-file $notes
+            gh release create $env:TAG @assets --verify-tag --title "FolioScan v$env:VERSION" --notes-file $notes
             if ($LASTEXITCODE -ne 0) { throw "Could not create GitHub release" }
           }

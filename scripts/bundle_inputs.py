@@ -112,17 +112,17 @@ def collect_qt_license_files(out_dir: Path) -> int:
 
 
 def bundle_inputs(root: Path):
-    src = root / "src/textbook_scanner"
+    src = root / "src/folioscan"
     models = json.loads((src / "models.json").read_text(encoding="utf-8"))
     datas = [
-        (str(src / "templates"), "textbook_scanner/templates"),
-        (str(src / "static"), "textbook_scanner/static"),
-        (str(src / "models.json"), "textbook_scanner"),
+        (str(src / "templates"), "folioscan/templates"),
+        (str(src / "static"), "folioscan/static"),
+        (str(src / "models.json"), "folioscan"),
     ]
     for icon_name in (
-        "TextbookScanner.ico",
-        "TextbookScanner.icns",
-        "TextbookScanner.png",
+        "FolioScan.ico",
+        "FolioScan.icns",
+        "FolioScan.png",
     ):
         icon_path = root / "assets" / icon_name
         if icon_path.is_file():
@@ -187,9 +187,9 @@ def bundle_inputs(root: Path):
     release_path = Path(CONF["workpath"]) / "release.json"
     release_path.parent.mkdir(parents=True, exist_ok=True)
     release_path.write_text(json.dumps(release, indent=2), encoding="utf-8")
-    datas.append((str(release_path), "textbook_scanner"))
-    datas += copy_metadata("textbook-scanner")
-    binaries, hidden = [], collect_submodules("textbook_scanner")
+    datas.append((str(release_path), "folioscan"))
+    datas += copy_metadata("folioscan")
+    binaries, hidden = [], collect_submodules("folioscan")
     packages = [
         "ocrmypdf",
         "rapidocr",

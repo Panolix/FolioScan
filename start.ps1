@@ -10,12 +10,12 @@ $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 
 if ($Arguments -contains "--browser") {
-    $env:TEXTBOOK_SCANNER_BROWSER = "1"
+    $env:FOLIOSCAN_BROWSER = "1"
     $Arguments = @($Arguments | Where-Object { $_ -ne "--browser" })
 }
 
 Write-Host ""
-Write-Host "  Textbook Scanner" -ForegroundColor Cyan
+Write-Host "  FolioScan" -ForegroundColor Cyan
 Write-Host "  Starting desktop window..." -ForegroundColor Gray
 Write-Host "  Close this window to stop the app." -ForegroundColor Gray
 Write-Host ""

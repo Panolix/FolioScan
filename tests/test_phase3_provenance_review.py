@@ -13,12 +13,12 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from textbook_scanner import db, provenance, settings
-from textbook_scanner.main import app
-from textbook_scanner.pipeline.calibration import geometry_path
-from textbook_scanner.pipeline.import_images import import_images
-from textbook_scanner.pipeline.preprocess import preprocess_project
-from textbook_scanner.pipeline.smart_dewarp import SmartDewarpResult
+from folioscan import db, provenance, settings
+from folioscan.main import app
+from folioscan.pipeline.calibration import geometry_path
+from folioscan.pipeline.import_images import import_images
+from folioscan.pipeline.preprocess import preprocess_project
+from folioscan.pipeline.smart_dewarp import SmartDewarpResult
 
 
 class QuietCtx:
@@ -103,7 +103,7 @@ class Phase3Tests(unittest.TestCase):
         return pid
 
     def work_hash(self, pid: int) -> str:
-        from textbook_scanner.provenance import file_hash
+        from folioscan.provenance import file_hash
 
         return file_hash(Path(db.list_pages(pid)[0]["work_path"]))
 
@@ -119,7 +119,7 @@ class Phase3Tests(unittest.TestCase):
         clean_hash = self.work_hash(pid)
 
         with patch(
-            "textbook_scanner.pipeline.preprocess.read_bgr",
+            "folioscan.pipeline.preprocess.read_bgr",
             side_effect=RuntimeError("injected failure"),
         ):
             with self.assertRaisesRegex(RuntimeError, "failed preprocessing"):
@@ -189,7 +189,7 @@ class Phase3Tests(unittest.TestCase):
         }
 
         with patch(
-            "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+            "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
             side_effect=lambda image, *a, **kw: SmartDewarpResult(
                 image.copy(), "accepted", "syntheticdoc_unwarp_accepted", edge_metrics
             ),
@@ -226,7 +226,7 @@ class Phase3Tests(unittest.TestCase):
         db.update_project(baseline, smart_dewarp=1)
         import_images(baseline, self.ctx)
         with patch(
-            "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+            "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
             side_effect=lambda image, *a, **kw: SmartDewarpResult(
                 image.copy(),
                 "accepted",
@@ -268,19 +268,19 @@ class Phase3Tests(unittest.TestCase):
 
         with (
             patch(
-                "textbook_scanner.pipeline.preprocess.dewarp_page",
+                "folioscan.pipeline.preprocess.dewarp_page",
                 side_effect=fake_uvdoc,
             ),
             patch(
-                "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+                "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
                 side_effect=fake_synth,
             ),
             patch(
-                "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+                "folioscan.pipeline.preprocess.smart_dewarp_page",
                 side_effect=fake_smart,
             ),
             patch(
-                "textbook_scanner.pipeline.preprocess.neural_dewarp_page",
+                "folioscan.pipeline.preprocess.neural_dewarp_page",
                 side_effect=fake_neural,
             ),
         ):
@@ -304,19 +304,19 @@ class Phase3Tests(unittest.TestCase):
         db.update_page(page["id"], status="imported", prep_revision="")
         with (
             patch(
-                "textbook_scanner.pipeline.preprocess.dewarp_page",
+                "folioscan.pipeline.preprocess.dewarp_page",
                 side_effect=fake_uvdoc,
             ),
             patch(
-                "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+                "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
                 side_effect=fake_synth,
             ),
             patch(
-                "textbook_scanner.pipeline.preprocess.smart_dewarp_page",
+                "folioscan.pipeline.preprocess.smart_dewarp_page",
                 side_effect=fake_smart,
             ),
             patch(
-                "textbook_scanner.pipeline.preprocess.neural_dewarp_page",
+                "folioscan.pipeline.preprocess.neural_dewarp_page",
                 side_effect=fake_neural,
             ),
         ):
@@ -372,7 +372,7 @@ class Phase3Tests(unittest.TestCase):
         # A previously successful approved page that fails is cleared and flagged.
         db.update_page(changed["id"], approved=1)
         with patch(
-            "textbook_scanner.pipeline.preprocess.read_bgr",
+            "folioscan.pipeline.preprocess.read_bgr",
             side_effect=RuntimeError("injected failure"),
         ):
             with self.assertRaisesRegex(RuntimeError, "failed preprocessing"):
@@ -389,7 +389,7 @@ class Phase3Tests(unittest.TestCase):
         import_images(pid, self.ctx)
         shared_metrics = {"edge_guard": {"triggered": False, "applied": False}}
         with patch(
-            "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+            "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
             side_effect=lambda image, *a, **kw: SmartDewarpResult(
                 image.copy(), "accepted", "syntheticdoc_unwarp_accepted", shared_metrics
             ),
@@ -411,7 +411,7 @@ class Phase3Tests(unittest.TestCase):
             }
         }
         with patch(
-            "textbook_scanner.pipeline.preprocess.syntheticdoc_dewarp_page",
+            "folioscan.pipeline.preprocess.syntheticdoc_dewarp_page",
             side_effect=lambda image, *a, **kw: SmartDewarpResult(
                 image.copy(), "accepted", "syntheticdoc_unwarp_accepted", new_metrics
             ),

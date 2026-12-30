@@ -32,9 +32,9 @@ class Phase8Tests(unittest.TestCase):
                 patch.dict(
                     os.environ,
                     {
-                        "TEXTBOOK_SCANNER_NO_BROWSER": "1",
-                        "TEXTBOOK_SCANNER_AUTOCLOSE": "",
-                        "TEXTBOOK_SCANNER_SHUTDOWN_FILE": str(shutdown),
+                        "FOLIOSCAN_NO_BROWSER": "1",
+                        "FOLIOSCAN_AUTOCLOSE": "",
+                        "FOLIOSCAN_SHUTDOWN_FILE": str(shutdown),
                     },
                 ),
             ):
@@ -54,12 +54,12 @@ class Phase8Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = smoke.make_fixture(Path(tmp))
             self.assertTrue(fixture.is_file())
-            self.assertIn("TEXTBOOK SCANNER", smoke.EXPECTED_PHRASES)
+            self.assertIn("FOLIOSCAN", smoke.EXPECTED_PHRASES)
         script = (ROOT / "scripts/packaged_ocr_smoke.py").read_text(encoding="utf-8")
         for needle in (
-            "TEXTBOOK_SCANNER_BROWSER",
-            "TEXTBOOK_SCANNER_HOME",
-            "TEXTBOOK_SCANNER_SHUTDOWN_FILE",
+            "FOLIOSCAN_BROWSER",
+            "FOLIOSCAN_HOME",
+            "FOLIOSCAN_SHUTDOWN_FILE",
             "Model integrity",
             "All pinned models verified",
             "expected_phrases",
@@ -79,18 +79,18 @@ class Phase8Tests(unittest.TestCase):
         self.assertGreaterEqual(unix.count("scripts/packaged_ocr_smoke.py"), 2)
         self.assertLess(
             unix.index("bash scripts/build_linux.sh"),
-            unix.index("dist/linux-stage/TextbookScanner/textbook-scanner"),
+            unix.index("dist/linux-stage/FolioScan/folioscan"),
         )
         self.assertLess(
-            unix.index("dist/linux-stage/TextbookScanner/textbook-scanner"),
+            unix.index("dist/linux-stage/FolioScan/folioscan"),
             unix.index("Publish Linux packages to release"),
         )
         self.assertLess(
             unix.index("bash scripts/build_macos.sh"),
-            unix.index("dist/Textbook Scanner.app/Contents/MacOS/Textbook Scanner"),
+            unix.index("dist/FolioScan.app/Contents/MacOS/FolioScan"),
         )
         self.assertLess(
-            unix.index("dist/Textbook Scanner.app/Contents/MacOS/Textbook Scanner"),
+            unix.index("dist/FolioScan.app/Contents/MacOS/FolioScan"),
             unix.index("Upload arm64 app artifact"),
         )
         docs = (ROOT / "docs/INSTALLER.md").read_text(encoding="utf-8")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package the Apple Silicon (arm64) Textbook Scanner.app payload into a DMG.
+# Package the Apple Silicon (arm64) FolioScan.app payload into a DMG.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +15,7 @@ if [[ "$(uname -m)" != "arm64" ]]; then
 fi
 
 VERSION="${1:-$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')}"
-ARM_ZIP="${2:-dist/release/TextbookScanner-${VERSION}-macOS-arm64.zip}"
+ARM_ZIP="${2:-dist/release/FolioScan-${VERSION}-macOS-arm64.zip}"
 
 if [[ ! -f "$ARM_ZIP" ]]; then
   echo "Missing macOS payload archive: $ARM_ZIP" >&2
@@ -49,12 +49,12 @@ trap cleanup EXIT
 mkdir -p "$WORK/unpack" "$WORK/dmg"
 
 ditto -x -k "$ARM_ZIP" "$WORK/unpack"
-APP="$WORK/unpack/Textbook Scanner.app"
+APP="$WORK/unpack/FolioScan.app"
 if [[ ! -d "$APP" ]]; then
-  echo "Archive did not contain Textbook Scanner.app: $ARM_ZIP" >&2
+  echo "Archive did not contain FolioScan.app: $ARM_ZIP" >&2
   exit 1
 fi
-APP_BIN="$APP/Contents/MacOS/Textbook Scanner"
+APP_BIN="$APP/Contents/MacOS/FolioScan"
 if [[ ! -x "$APP_BIN" ]]; then
   echo "Packaged app executable is missing: $APP_BIN" >&2
   exit 1
@@ -66,10 +66,10 @@ if [[ "$APP_ARCHS" != "arm64" ]]; then
   exit 1
 fi
 
-ditto "$APP" "$WORK/dmg/Textbook Scanner.app"
+ditto "$APP" "$WORK/dmg/FolioScan.app"
 ln -s /Applications "$WORK/dmg/Applications"
-VOLNAME="Textbook Scanner"
-APP_NAME="Textbook Scanner.app"
+VOLNAME="FolioScan"
+APP_NAME="FolioScan.app"
 RW_DMG="$WORK/rw.dmg"
 hdiutil create -volname "$VOLNAME" -srcfolder "$WORK/dmg" -fs HFS+ -ov -format UDRW "$RW_DMG" >/dev/null
 
@@ -122,7 +122,7 @@ fi
 MOUNT_DIR="$MOUNT_ROOT/icon"
 mkdir -p "$MOUNT_DIR"
 hdiutil attach "$RW_DMG" -readwrite -noverify -noautoopen -nobrowse -mountpoint "$MOUNT_DIR" >/dev/null
-cp assets/TextbookScanner.icns "$MOUNT_DIR/.VolumeIcon.icns"
+cp assets/FolioScan.icns "$MOUNT_DIR/.VolumeIcon.icns"
 SetFile -c icnC "$MOUNT_DIR/.VolumeIcon.icns"
 SetFile -a C "$MOUNT_DIR"
 sync
@@ -130,7 +130,7 @@ detach_mount "$MOUNT_DIR"
 MOUNT_DIR=""
 
 mkdir -p dist/release
-DMG="dist/release/TextbookScanner-${VERSION}-macos-arm64.dmg"
+DMG="dist/release/FolioScan-${VERSION}-macos-arm64.dmg"
 rm -f "$DMG"
 hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$DMG" >/dev/null
 

@@ -1,4 +1,4 @@
-# Textbook Scanner — historical handoff (pre-reset 1.6.3)
+# FolioScan — historical handoff (pre-reset 1.6.3)
 
 > **Historical / pre-reset snapshot.** This handoff covers the pre-reset `1.x` line up to **1.6.3** (2026-12-18). The public version line was subsequently reset to `1.0.0` (current release: **1.1.12**). For current state see [`../README.md`](../README.md), [`RELEASE_1.1.12.md`](RELEASE_1.1.12.md), [`PLATFORMS.md`](PLATFORMS.md), and [`INSTALLER.md`](INSTALLER.md). Pre-reset release notes live in `docs/releases-archive/`.
 
@@ -6,17 +6,17 @@ Updated 2026-12-18. Pre-reset release: **1.6.3** (`v1.6.3`, building on `v1.6.2`
 - Release 1.6.3 applies the deep-audit fixes, bundles `fuji-tether` **0.3.10** (wheel `fuji_tether-0.3.10-py3-none-any.whl`, SHA-256 `9ac559ae4d754e4839913cc089ed8a3669f7da3a33daf4a71255550575058d16`), refreshes dependencies, and hardens packaging/release workflows while leaving OCR/dewarp/detection thresholds and raw transports unchanged. See `docs/releases-archive/RELEASE_1.6.3.md`.
 - Release 1.6.2 makes the processing pipeline's spine detector standalone (`pipeline/spine_detect.py`, zero `fuji_tether` imports under `pipeline/`), bundles `fuji-tether` **0.3.9** (pluggable `fuji_tether/detection/` packages + document/film35 separation, Windows Python 3.13 manager lazy-import deadlock fix, compatibility-preserving `CameraManager` API), fixes Camera-tab live preview freeze / contained-image overlay alignment / prompt close with camera restore, and makes the three live-vision models required + hash-checked in all PyInstaller builds. Wheel `packaging/tether/fuji_tether-0.3.9-py3-none-any.whl` (SHA-256 `c299323f6199df64c9af8ddfb96747547e0b57e1c37f067dc0ba9e8b66363f9b`). See `docs/releases-archive/RELEASE_1.6.2.md`.
 - Release 1.6.1 removes the remaining Fujifilm SDK dependency from macOS camera tethering and bundles `fuji-tether` 0.3.8: raw ImageCaptureCore USB via `raw_usb_worker.py` (persistent shared main-thread worker for immediate Stop→Start, frozen app hook `FUJI_TETHER_RAW_USB_WORKER=1`), raw Wi-Fi only, no SDK host bundle/re-exec, legacy `usb`/`wifi_local`/`wifi_ip` selectors resolve to raw on macOS. Live-verified on X-T5 over USB-C and raw Wi-Fi with exact property restore. `docs/releases-archive/RELEASE_1.6.1.md`, wheel `packaging/tether/fuji_tether-0.3.8-py3-none-any.whl` (SHA-256 `81e97c94c40fc18c8f784f1ad37ef1f903a2d18bfa37cb19205d83e337428c8e`).
-- Release 1.6.0 drops Intel macOS support and targets **macOS 15+ Apple Silicon (arm64) only**: the Intel build script/requirements, `macos-15-intel` CI job and universal wrapper DMG are removed; macOS now ships a single arm64 app in `TextbookScanner_1.6.0_arm64.dmg` + `SHA256SUMS-macos-arm64.txt`. Bundles `fuji-tether` 0.3.7 (macOS arch/Apple Silicon capability reporting, doctor warning on Intel macOS, wheel-sync cleanup); Windows/Linux builds and detection/capture behavior are unchanged. Textbook Scanner 1.5.1 was the last Intel-compatible release. See `docs/releases-archive/RELEASE_1.6.0.md`.
+- Release 1.6.0 drops Intel macOS support and targets **macOS 15+ Apple Silicon (arm64) only**: the Intel build script/requirements, `macos-15-intel` CI job and universal wrapper DMG are removed; macOS now ships a single arm64 app in `Folio_1.6.0_arm64.dmg` + `SHA256SUMS-macos-arm64.txt`. Bundles `fuji-tether` 0.3.7 (macOS arch/Apple Silicon capability reporting, doctor warning on Intel macOS, wheel-sync cleanup); Windows/Linux builds and detection/capture behavior are unchanged. FolioScan 1.5.1 was the last Intel-compatible release. See `docs/releases-archive/RELEASE_1.6.0.md`.
 - Release 1.5.1 bundles `fuji-tether` 0.3.6, fixing raw Wi-Fi live view (Wi-Fi frames now use a 1 s read timeout instead of the 50 ms USB poll budget, transient frame-poll timeouts no longer mark the PTP session broken, recovery aborts promptly on Stop, and activity logs/dashboard label Wi-Fi sessions as Wi-Fi instead of USB-C); detection, analysis, preview baseline (L/Fine/45 fps target) and full-res capture are unchanged. See `docs/releases-archive/RELEASE_1.5.1.md`.
 - Release 1.5.0 bundles `fuji-tether` 0.3.5 and applies the follow-up deep-audit fixes across both repositories: desktop browser-fallback cleanup, pre-bound uvicorn socket (no port race), lifespan job wait before lock release, safe settings manifest ordering and status preservation, guarded camera routes, reliable re-import of new source photos while preserving archived rebuilds, EXIF-normalized single-page imports, aligned `tone_source` manual overrides, doclayout checksum verification, per-model GPU fallback, OCR small-tier/matching export numbering, Tesseract/cache/DB/job/backup/models hardening, start-script alignment and pyproject cleanup; fuji-tether 0.3.5 adds CPU/ONNX load fixes, X-T5-only gating (incl. X-T50), WPD/SDK/macOS host-bundle hardening, raw-USB callback isolation, camera restore flags, windowed stderr safety, lazy doctor checksum diagnostics, runtime-assert removal, and clickable `TetherLab.app` (macOS) / `TetherLab.exe` (Windows) root builds. See `docs/releases-archive/RELEASE_1.5.0.md`.
 - Release 1.4.9 bundles `fuji-tether` 0.3.4 and fixes installed-app System health model integrity (bundled `_MEIPASS/models` resolution for the three fuji-tether live-vision models), replaces the old open-book in-app favicon/brand/splash glyph with the current single-page scan-beam icon, and includes Camera/import audit fixes: captured pages mark the book `needs_import` so new photos are re-imported; Spread mode persists to the book's import setting and Start defaults from it; page counting uses unique decodable image stems (RAW sidecars don't add pages; `DSCF*.JPG` works) and RAW-only capture is removed from the Camera format dropdown; start/config/snap offload blocking manager work; Tesseract `configs`/`tessconfigs`/`pdf.ttf` are tracked under `packaging/tessdata` so all release builds include them; plus fuji-tether 0.3.4 audit hardening (non-Windows WPD import shim, pending-original restore across broken close, WPD transfer cleanup/COM owner cleanup, transport precedence, CLI doctor/wifi default Auto order + env Wi-Fi IP, AutoBackend capture no double-shutter retry, re-import/capture cleanup/timeout fixes). See `docs/releases-archive/RELEASE_1.4.9.md`.
 - Previous release 1.4.8 bundled `fuji-tether` 0.3.3 (from 0.3.2): Windows-native raw USB PTP via the built-in Windows WPD/MTP-extension transport (`wpd_usb.py`, stdlib `ctypes`, no SDK runtime needed; X-T5 fw 4.32: open 0.10 s, direct live 57.95 fps L/Fine 1024×680 vs SDK USB 40.6 fps = 1.43×, captures while live JPG 1.13 s / RAW 1.80 s / both 2.41 s, live resumes ~18 ms, props restored by readback), raw-only Auto on both Windows and macOS (`usb_raw → raw Wi-Fi`, no SDK fallback), generic platform-native Connection options (same Auto / HDMI capture + USB / USB / Wi-Fi labels on both OSes; Windows WPD vs macOS ImageCaptureCore behind USB, raw Wi-Fi on both), and recovery hardening from the 15-min raw-USB soak (transient WPD `ERROR_BUSY` + session retry, unconditional `TerminateOpenCapture` on stop/close, stale live-view terminate-and-retry on start). Verified with TetherLab.exe live probe and 15-min soak re-run (900 s, 45.05 fps mean, 16,113 analyses at 17.9 Hz, 0 errors, 4 captures + restart); bundled-wheel regression test added; see `docs/releases-archive/RELEASE_1.4.8.md`.
 - Previous release 1.4.7 bundled `fuji-tether` 0.3.2 (from 0.2.4): fast raw PTP Wi-Fi on Windows/macOS/Linux and raw USB PTP on macOS, raw-first Auto routing, fixed L/Fine max-fps preview baseline, per-OS acceleration defaults + pipeline-parallel analysis, capture hardlink fix, camera-safety/delete-guard/timed-out-request/stalled-preview/worker-race fixes, bundled pinned Apache-2.0 fuji-tether live-vision models (palm/handpose/corner) in app builds, a simplified raw-only Connection dropdown (Auto / HDMI + USB / USB / Wi-Fi with optional camera IP), uniform toggle cards, Manual lens / Live analysis / Auto-refocus / Auto-capture controls, and sequence-aware fresh-frame preview polling in the Camera tab. See `docs/releases-archive/RELEASE_1.4.7.md`.
-- Release 1.4.6 bundled `fuji-tether` 0.2.4 (from 0.2.2): macOS USB-C/Wi-Fi XSDK tethering with an out-of-process SDK worker (including frozen-app support via `FUJI_TETHER_SDK_WORKER` in `desktop.py`), `XSDK_Init(LIB_HANDLE)` NULL-argument fix for Python 3.14 builds, Auto connection default (`source:auto`, `sdk_transport:auto`), max-quality live-preview defaults (L · Fine · 30 fps target for USB-C/Wi-Fi), ~9–10 Hz analysis cadence, keep-awake/USB detection hardening. Verified on X-T5 USB-C (~13 fps, 2.6 s JPG / 3.4 s RAW) and frozen `Textbook Scanner.app` worker (2.4 s open, 12.7 fps, 2.0 s JPG); full suite 223 tests OK (5 skipped). See `docs/releases-archive/RELEASE_1.4.6.md`.
-- Release 1.4.5 refreshed the app icon (`assets/TextbookScanner.{png,icns,ico}`) with the new page-scan artwork; `TextbookScanner.icns` is rebuilt with all 10 macOS sizes (16–1024 px); see `docs/releases-archive/RELEASE_1.4.5.md`.
+- Release 1.4.6 bundled `fuji-tether` 0.2.4 (from 0.2.2): macOS USB-C/Wi-Fi XSDK tethering with an out-of-process SDK worker (including frozen-app support via `FUJI_TETHER_SDK_WORKER` in `desktop.py`), `XSDK_Init(LIB_HANDLE)` NULL-argument fix for Python 3.14 builds, Auto connection default (`source:auto`, `sdk_transport:auto`), max-quality live-preview defaults (L · Fine · 30 fps target for USB-C/Wi-Fi), ~9–10 Hz analysis cadence, keep-awake/USB detection hardening. Verified on X-T5 USB-C (~13 fps, 2.6 s JPG / 3.4 s RAW) and frozen `FolioScan.app` worker (2.4 s open, 12.7 fps, 2.0 s JPG); full suite 223 tests OK (5 skipped). See `docs/releases-archive/RELEASE_1.4.6.md`.
+- Release 1.4.5 refreshed the app icon (`assets/FolioScan.{png,icns,ico}`) with the new page-scan artwork; `FolioScan.icns` is rebuilt with all 10 macOS sizes (16–1024 px); see `docs/releases-archive/RELEASE_1.4.5.md`.
 - Release 1.4.4 fixes the confirmed December 2026 audit findings without changing pipeline algorithms: Linux CUDA detection, graceful uvicorn Server shutdown/lifespan cleanup, Windows log rotation lock, macOS close dialog parsing/Cancel handling, POST backup export + same-origin `Sec-Fetch-Site` guard, restore lock release, camera/job-log/page-image request hardening, job/provenance/restore integrity fixes, cached Tesseract language discovery, blur attention flag, modal-safe job reload, and Unix `pip-audit` CI. Real-photo regression on 3 newest SD-card textbook spreads (6 pages) produced **0 output differences** vs pre-fix `HEAD` (only PDF timestamps differ). Full details in `docs/releases-archive/RELEASE_1.4.4.md`; deferred/risky items and measurements are in `docs/FUTURE_AUDIT.md`.
 - Previous `1.4.0` CI runs: `Release Windows installer` (`49682407011`), `Release macOS and Linux packages` (`49682406939`), `Scanner regressions` (`49682406960`, `49682401313`) — all green.
-- Integrated `fuji-tether` Camera Capture (`/capture`) via bundled pure-Python wheel (`packaging/tether/fuji_tether-0.3.9-py3-none-any.whl` currently (0.3.9 adds the detection-plugin separation) — 0.3.8 removes all macOS SDK coupling in favor of raw ImageCaptureCore USB/raw Wi-Fi; 0.3.7 added Apple Silicon capability reporting; 0.3.6 added the deep-audit hardening and the macOS/Windows `TetherLab` desktop build updates; 0.3.2 added the raw-only UI/Auto cleanup and raw USB on macOS; 0.2.4 added frozen-app macOS SDK worker support (`FUJI_TETHER_SDK_WORKER` early entry in `desktop.py`, host bundle built from the frozen executable; also fixes the `XSDK_Init(LIB_HANDLE)` NULL argument so Python 3.14 / frozen builds no longer crash) — verified with a rebuilt `Textbook Scanner.app` worker: USB-C open, ~12.7 fps L/Fine preview, 2.0 s JPEG capture on the X-T5; 0.2.3 added the macOS XSDK runtime bridge (host launcher bundle, USB + Wi-Fi `wifi_local`/`wifi_ip` transports, Wi-Fi/USB capture verified), a main-thread SDK worker process for macOS USB-C (FTLPTP blocks off the main thread), hardened camera keep-awake (PC-priority fallback + readback, `caffeinate -d -i`), Auto connection default (`source:auto`, `sdk_transport:auto`), max-quality live-preview defaults (L · Fine · 30 fps target for USB-C/Wi-Fi), ~9–10 Hz analysis cadence, and USB detection retries/`icdd` release; 0.2.2 cleared stale ONNX corner `last_error`; 0.2.1 added the Dec 2026 audit fixes: gphoto2 capture polling that honours `timeout`, `wired`/`local` transport aliases kept in settings, palm-model decay wiring, ONNX corner `last_error`) with unified **Connection** dropdown (Auto / HDMI + USB / USB-C / Wi-Fi local scan / Wi-Fi camera IP), **Refocus before every capture** toggle, fixed `/capture/new-book` creation + explicit **Create new book** / **Add to existing book** flow, UI congruence polish, faster frame analysis, and `page_boundary.py` weak-valley `ink_gap` fallback.
+- Integrated `fuji-tether` Camera Capture (`/capture`) via bundled pure-Python wheel (`packaging/tether/fuji_tether-0.3.9-py3-none-any.whl` currently (0.3.9 adds the detection-plugin separation) — 0.3.8 removes all macOS SDK coupling in favor of raw ImageCaptureCore USB/raw Wi-Fi; 0.3.7 added Apple Silicon capability reporting; 0.3.6 added the deep-audit hardening and the macOS/Windows `TetherLab` desktop build updates; 0.3.2 added the raw-only UI/Auto cleanup and raw USB on macOS; 0.2.4 added frozen-app macOS SDK worker support (`FUJI_TETHER_SDK_WORKER` early entry in `desktop.py`, host bundle built from the frozen executable; also fixes the `XSDK_Init(LIB_HANDLE)` NULL argument so Python 3.14 / frozen builds no longer crash) — verified with a rebuilt `FolioScan.app` worker: USB-C open, ~12.7 fps L/Fine preview, 2.0 s JPEG capture on the X-T5; 0.2.3 added the macOS XSDK runtime bridge (host launcher bundle, USB + Wi-Fi `wifi_local`/`wifi_ip` transports, Wi-Fi/USB capture verified), a main-thread SDK worker process for macOS USB-C (FTLPTP blocks off the main thread), hardened camera keep-awake (PC-priority fallback + readback, `caffeinate -d -i`), Auto connection default (`source:auto`, `sdk_transport:auto`), max-quality live-preview defaults (L · Fine · 30 fps target for USB-C/Wi-Fi), ~9–10 Hz analysis cadence, and USB detection retries/`icdd` release; 0.2.2 cleared stale ONNX corner `last_error`; 0.2.1 added the Dec 2026 audit fixes: gphoto2 capture polling that honours `timeout`, `wired`/`local` transport aliases kept in settings, palm-model decay wiring, ONNX corner `last_error`) with unified **Connection** dropdown (Auto / HDMI + USB / USB-C / Wi-Fi local scan / Wi-Fi camera IP), **Refocus before every capture** toggle, fixed `/capture/new-book` creation + explicit **Create new book** / **Add to existing book** flow, UI congruence polish, faster frame analysis, and `page_boundary.py` weak-valley `ink_gap` fallback.
 
 Earlier **1.3.1** release notes (`v1.3.1` commit `3f424fc`):
 
@@ -30,23 +30,23 @@ Earlier **1.3.1** release notes (`v1.3.1` commit `3f424fc`):
 
 Release assets:
 
-- `TextbookScanner-1.3.1-windows-x64-setup.exe` — 433,195,494 bytes, SHA-256
+- `FolioScan-1.3.1-windows-x64-setup.exe` — 433,195,494 bytes, SHA-256
   `1a6f94aa2a0ab83e3b713fe65a5c6d4d136f96708a908f7016b7877f6b72718a`.
-- `TextbookScanner-1.3.1-Windows-x64.zip` — 454,219,393 bytes, SHA-256
+- `FolioScan-1.3.1-Windows-x64.zip` — 454,219,393 bytes, SHA-256
   `87f03a6b849295079a531bdd6fa4f05862bf2e169f23f84cd031663b60182b0c`.
-- `TextbookScanner_1.3.1_universal.dmg` — 833,300,845 bytes, SHA-256
+- `Folio_1.3.1_universal.dmg` — 833,300,845 bytes, SHA-256
   `43c86620786c9abb9f2b37f40054e896e41b755ccd50accc7a2cf38295f96309`.
-- `TextbookScanner_1.3.1_amd64.AppImage` — 639,465,976 bytes, SHA-256
+- `Folio_1.3.1_amd64.AppImage` — 639,465,976 bytes, SHA-256
   `e161e1ab6408001633193b644c6bd0f48198d4c0e112b20c6a08f33eef8a884b`.
-- `TextbookScanner_1.3.1_amd64.deb` — 589,757,878 bytes, SHA-256
+- `Folio_1.3.1_amd64.deb` — 589,757,878 bytes, SHA-256
   `94c962bb1b747a9c4eee1b97719ee7584e634c2c103d92943d3441d31ff1b44a`.
-- `TextbookScanner-1.3.1-1.x86_64.rpm` — 680,593,271 bytes, SHA-256
+- `FolioScan-1.3.1-1.x86_64.rpm` — 680,593,271 bytes, SHA-256
   `ee37ed7db1d738277802c88afa2120624c6c2aa65f10d6e8adcf52393008a96d`.
-- `TextbookScanner-1.3.1-Linux-x86_64.tar.gz` — 682,519,224 bytes, SHA-256
+- `FolioScan-1.3.1-Linux-x86_64.tar.gz` — 682,519,224 bytes, SHA-256
   `4b99debe7d654e4e2bbdea0e2208c13cedaddf90f2384908e0526733f9df1b12`.
 - `SHA256SUMS.txt`, `SHA256SUMS-macos-universal.txt` and
   `SHA256SUMS-linux-x86_64.txt` — attached to the release.
-- Release URL: <https://github.com/Panolix/Textbook-Scanner/releases/tag/v1.3.1>.
+- Release URL: <https://github.com/Panolix/FolioScan/releases/tag/v1.3.1>.
 The Windows workflow refreshes `packaging/release-manifest.json` in CI with the
 freshly built single-file payload hash before building the installer; use the
 attached `SHA256SUMS*.txt` files as the authoritative asset checksums.
@@ -85,8 +85,8 @@ Earlier history, reviews, audits and research are consolidated in
 - Tests added: shadowed desk + full-bleed dark spread and multi-aspect/multi-
   background spread boundary tests, flagged clearing for approved low-text
   pages, monotonic preprocessing/OCR progress, and auto-export non-overwrite.
-  Verified with 207 tests (`TEXTBOOK_SCANNER_REGRESSION=1
-  TEXTBOOK_SCANNER_CORPUS=1`), `ruff check`, `node --check app.js`, and a
+  Verified with 207 tests (`FOLIOSCAN_REGRESSION=1
+  FOLIOSCAN_CORPUS=1`), `ruff check`, `node --check app.js`, and a
   20-page end-to-end source run over the problem photos. Release notes:
   `docs/releases-archive/RELEASE_1.3.1.md`; the `v1.3.1` tag triggers the Windows installer
   workflow and the macOS/Linux package workflow.
@@ -131,16 +131,16 @@ to the same GitHub release (verified run `49324386983` for `v1.3.0`).
 
 - `gpu.py`: ONNX provider order is now CUDA → DirectML → **CoreML** → CPU.
   CoreML (official macOS `onnxruntime` wheel) uses `MLProgram`, `MLComputeUnits`
-  (`ALL` default, env `TEXTBOOK_SCANNER_COREML_COMPUTE_UNITS`), flexible shapes,
+  (`ALL` default, env `FOLIOSCAN_COREML_COMPUTE_UNITS`), flexible shapes,
   `FastPrediction`, float32 accumulation and a persistent cache under
-  `<data>/ml-cache/coreml` (`TEXTBOOK_SCANNER_COREML_CACHE_DIR`). CoreML session
+  `<data>/ml-cache/coreml` (`FOLIOSCAN_COREML_CACHE_DIR`). CoreML session
   init failure falls back to CPU with diagnostics; RapidOCR/orientation/smart
   dewarp/UVDoc/layout all route through the same helpers and shared lock.
   `acceleration_summary()` reports `CoreML / Metal / ANE (<chip>, <units>)`.
 - `settings.py`: frozen app root is platform-aware (macOS always
-  `~/Library/Application Support/Textbook Scanner`; Windows writable-exe-dir or
-  `%LOCALAPPDATA%\Textbook Scanner`; Linux writable-exe-dir or
-  `$XDG_DATA_HOME/textbook-scanner`). Tesseract candidates and system tessdata
+  `~/Library/Application Support/FolioScan`; Windows writable-exe-dir or
+  `%LOCALAPPDATA%\FolioScan`; Linux writable-exe-dir or
+  `$XDG_DATA_HOME/folioscan`). Tesseract candidates and system tessdata
   discovery cover Homebrew/MacPorts/Linux locations; `_ensure_tessdata()` copies
   extras (pdf.ttf/configs/tessconfigs/langs) from discovered system dirs.
 - `desktop.py`: native window on all platforms (Windows WebView2; macOS WKWebView
@@ -148,16 +148,16 @@ to the same GitHub release (verified run `49324386983` for `v1.3.0`).
   icon selection (`.ico`/`.icns`/`.png`); native message/confirm helpers for
   Windows/macOS (osascript) and Linux (zenity/kdialog), with safe close fallback;
   browser fallback only when native backend cannot start on macOS/Linux or
-  `TEXTBOOK_SCANNER_BROWSER=1` (frozen Linux sets `PYWEBVIEW_GUI=qt` and
+  `FOLIOSCAN_BROWSER=1` (frozen Linux sets `PYWEBVIEW_GUI=qt` and
   `QTWEBENGINE_DISABLE_SANDBOX=1` for the local-only UI).
-- Packaging: `TextbookScannerMac.spec` (PyInstaller onedir + `BUNDLE` →
-  `Textbook Scanner.app`, `.icns`, `LSMinimumSystemVersion=15.0`, reads version
-  from `pyproject.toml`), `TextbookScannerLinux.spec` (onedir binary
-  `textbook-scanner`). `scripts/bundle_inputs.py` is platform-aware (pythonnet/clr
+- Packaging: `FolioScanMac.spec` (PyInstaller onedir + `BUNDLE` →
+  `FolioScan.app`, `.icns`, `LSMinimumSystemVersion=15.0`, reads version
+  from `pyproject.toml`), `FolioScanLinux.spec` (onedir binary
+  `folioscan`). `scripts/bundle_inputs.py` is platform-aware (pythonnet/clr
   only on Windows; cocoa hidden import on macOS; gtk/qt + PySide6 Qt WebEngine
   hidden imports on Linux when the `linux-native` extra is installed) and bundles
-  all three icon formats. `assets/TextbookScanner.png` (256 px) and
-  `assets/TextbookScanner.icns` (16–1024 px) generated from the existing `.ico`.
+  all three icon formats. `assets/FolioScan.png` (256 px) and
+  `assets/FolioScan.icns` (16–1024 px) generated from the existing `.ico`.
 - Linux native window: `pyproject.toml` optional extra
   `linux-native = ["pywebview[pyside6]>=6.2.1; sys_platform == 'linux'"]` (PySide6
   6.12.1 + QtPy in `uv.lock`; LGPL-3.0, notices in `packaging/qt-linux-notice.txt`
@@ -242,7 +242,7 @@ to the same GitHub release (verified run `49324386983` for `v1.3.0`).
   automatic CPU fallback diagnostics in System health.
 - Release 1.2.0 geometry/dewarp/manual-crop release: robust curved page/spread boundary reconstruction with projective + Coons mesh rectification, curved fold detection and gradient edge snapping; cubic/multi-pass guarded smart dewarp; edge-preserving guarded UVDoc fallback with per-page neural override; four-corner camera-photo re-crop override with validated persistence, backups and review UI polish. Side-by-side comparison against 1.1.4 on real test books confirmed complete curved page margins, no facing-page strips, full titles/inner text and straighter left-page text; tests now 176 passing.
 - Release 1.1.4 UI/cancellation fixes: reprocess/rebuild/OCR tools moved to top of Step 2 with explicit stage/full-rebuild actions, preview modal background scroll lock, and cancelled preprocessing status/UI refresh fixes.
-- Release 1.1.3 licensing/installer/docs standardization: CC BY-NC-SA 4.0 license/notice files bundled in exe/installer/ZIP, publisher/copyright/license-page/start-menu uninstall shortcut, `TextbookScanner-<version>-windows-x64-setup.exe` naming and historical doc consolidation.
+- Release 1.1.3 licensing/installer/docs standardization: CC BY-NC-SA 4.0 license/notice files bundled in exe/installer/ZIP, publisher/copyright/license-page/start-menu uninstall shortcut, `FolioScan-<version>-windows-x64-setup.exe` naming and historical doc consolidation.
 - Release 1.1.2 audit fixes: serialized UVDoc inference, CUDA runtime fingerprint,
   `book.txt` page preview fast path, image path containment, flag deduplication,
   compare/log validation, review reorder DOM sync and resilient JSON error
@@ -251,7 +251,7 @@ to the same GitHub release (verified run `49324386983` for `v1.3.0`).
 ## Key files
 
 `desktop.py`: native pywebview window/startup.
-`src/textbook_scanner/main.py`: FastAPI app, middleware, pipeline jobs.
+`src/folioscan/main.py`: FastAPI app, middleware, pipeline jobs.
 `routes/projects.py`: home/settings/projects/backup/delete/output routes.
 `routes/pages.py`: page metadata/edit/image/dewarp routes.
 `routes/jobs.py`: job control/logs/engine/compare routes.
@@ -260,10 +260,10 @@ to the same GitHub release (verified run `49324386983` for `v1.3.0`).
 cancellation; `provenance.py`: stage identities, manifest/hash cache;
 `backups.py`: validated backup/restore; `maintenance.py`: safe GC;
 `settings.py`, `versions.py`, `gpu.py`, `models.py`, `doctor.py`.
-Cross-platform: `TextbookScannerMac.spec`, `TextbookScannerLinux.spec`,
+Cross-platform: `FolioScanMac.spec`, `FolioScanLinux.spec`,
 `scripts/setup_macos.sh`, `scripts/setup_linux.sh`, `scripts/build_macos.sh`,
 `scripts/build_linux.sh`, `scripts/install_linux.sh`, `start.sh`,
-`assets/TextbookScanner.{png,icns}`, `docs/PLATFORMS.md`,
+`assets/FolioScan.{png,icns}`, `docs/PLATFORMS.md`,
 `packaging/qt-linux-notice.txt`, `packaging/licenses/LGPL-3.0.txt`,
 `tests/test_cross_platform.py`, `tests/test_boundary_fixes.py`.
 `pipeline/`: import/preprocess/prepare/build_pdf/ocr/compare/orientation/
@@ -276,10 +276,10 @@ assets/license docs; `scripts/test_installer.py` / `packaged_regression.py`.
 
 ## Verification
 
-- Full source suite with `TEXTBOOK_SCANNER_REGRESSION=1` and
-  `TEXTBOOK_SCANNER_CORPUS=1`: **201 tests ran and passed** (176 at v1.2.0 + 19
+- Full source suite with `FOLIOSCAN_REGRESSION=1` and
+  `FOLIOSCAN_CORPUS=1`: **201 tests ran and passed** (176 at v1.2.0 + 19
   cross-platform + 5 boundary-fix + 1 defaults tests); `ruff check src tests
-  desktop.py` and `node --check src/textbook_scanner/static/app.js` pass.
+  desktop.py` and `node --check src/folioscan/static/app.js` pass.
   `uv lock --check` and `uv run --locked --extra linux-native` (no-op on
   Windows) pass. Opt-in dark-cradle camera fixture regression
   (`tests/test_spread_regression.py`) passes (aspect ~1.399).
@@ -311,7 +311,7 @@ assets/license docs; `scripts/test_installer.py` / `packaged_regression.py`.
   cut-off margins or spine-block confusion.
 - Cross-platform desktop smokes on Windows: native WebView2 window start/autoclose
   and forced browser-mode start/autoclose both exited 0 with isolated
-  `TEXTBOOK_SCANNER_HOME`. `scripts/bundle_inputs.py` verified directly with a
+  `FOLIOSCAN_HOME`. `scripts/bundle_inputs.py` verified directly with a
   temporary PyInstaller workpath on Windows (icons + Windows hidden imports).
   macOS/Linux builds & CoreML runtime are left to CI/real hardware.
 - Release 1.2.0 local single-file payload and installer (historical): package
@@ -341,8 +341,8 @@ assets/license docs; `scripts/test_installer.py` / `packaged_regression.py`.
 - Restore validates before registration and always creates a fresh project.
 - Legacy source imports lack camera archives/import snapshots. They remain
   usable, but need a one-time original re-import for full reconstruction.
-- Keep `AppId` `Panolix.TextbookScanner` and `AppUserModelID`
-  `Panolix.TextbookScanner` stable for clean upgrades; only display publisher is
+- Keep `AppId` `Panolix.FolioScan` and `AppUserModelID`
+  `Panolix.FolioScan` stable for clean upgrades; only display publisher is
   `Panagiotis Smponias`. Uninstaller leaves `data/` and `projects/` untouched.
 - License/legal files (`LICENSE`, `NOTICE`, `COMMERCIAL.md`, `CLA.md`,
   `THIRD_PARTY_LICENSES.md`, Inter font `LICENSE.txt`) must stay bundled in exe
@@ -353,25 +353,25 @@ assets/license docs; `scripts/test_installer.py` / `packaged_regression.py`.
 
 - Windows setup: `packaging/windows.iss`, built by `scripts/build_installer.py`
   using Inno Setup 6.7.3 and a Microsoft-signed WebView2 bootstrapper.
-- Historical local release sequence (current Windows builds use the one-folder `TextbookScanner.spec`, see [`INSTALLER.md`](INSTALLER.md)):
+- Historical local release sequence (current Windows builds use the one-folder `FolioScan.spec`, see [`INSTALLER.md`](INSTALLER.md)):
   `uv sync --locked` → `scripts\models.py --download` → tests →
-  `pyinstaller --noconfirm --clean TextbookScanner.spec` →
-  `scripts\refresh_release_manifest.py --dir 'dist\Textbook Scanner'` →
-  `scripts\packaged_regression.py --exe 'dist\Textbook Scanner\Textbook Scanner.exe'` →
+  `pyinstaller --noconfirm --clean FolioScan.spec` →
+  `scripts\refresh_release_manifest.py --dir 'dist\FolioScan'` →
+  `scripts\packaged_regression.py --exe 'dist\FolioScan\FolioScan.exe'` →
   `scripts\build_installer.py ...` → `scripts\test_installer.py --installer ...`.
-- Asset naming: `TextbookScanner-<version>-windows-x64-setup.exe` +
-  `TextbookScanner-<version>-Windows-x64.zip` (portable extra) +
-  `SHA256SUMS.txt`; release title `Textbook Scanner v<version>`.
+- Asset naming: `FolioScan-<version>-windows-x64-setup.exe` +
+  `FolioScan-<version>-Windows-x64.zip` (portable extra) +
+  `SHA256SUMS.txt`; release title `FolioScan v<version>`.
 - macOS (Apple Silicon / arm64 only): `bash scripts/setup_macos.sh` →
   `bash scripts/build_macos.sh` (arm64 ZIP payload) →
-  `bash scripts/make_macos_dmg.sh` → `dist/release/TextbookScanner_<version>_arm64.dmg`
+  `bash scripts/make_macos_dmg.sh` → `dist/release/Folio_<version>_arm64.dmg`
   + `SHA256SUMS-macos-arm64.txt`. Intel Macs are not supported (1.5.1 was the
   last Intel-compatible release).
 - Linux: `bash scripts/setup_linux.sh` → `bash scripts/build_linux.sh` →
-  `dist/release/TextbookScanner_<version>_amd64.deb`,
-  `TextbookScanner_<version>_amd64.AppImage`,
-  `TextbookScanner-<version>-1.x86_64.rpm`,
-  `TextbookScanner-<version>-Linux-x86_64.tar.gz` +
+  `dist/release/Folio_<version>_amd64.deb`,
+  `Folio_<version>_amd64.AppImage`,
+  `FolioScan-<version>-1.x86_64.rpm`,
+  `FolioScan-<version>-Linux-x86_64.tar.gz` +
   `SHA256SUMS-linux-x86_64.txt`; optional `bash scripts/install_linux.sh`.
 - Linux native-window extra: `linux-native` (PySide6 6.12.1 + QtPy 2.4.3 in
   `uv.lock`; LGPL-3.0; only installed on Linux). Linux wheel floor for PySide6:

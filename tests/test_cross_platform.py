@@ -773,7 +773,7 @@ class WindowsConsoleSuppressionTests(unittest.TestCase):
         options = Mock(languages=["eng"])
         fake_run = Mock(return_value=Mock(returncode=1))
         with (
-            patch.object(ocr_layout.sys, "platform", "win32"),
+            patch.object(settings.sys, "platform", "win32"),
             patch.object(ocr_layout.settings, "find_tesseract", return_value=Path("tesseract.exe")),
             patch.object(ocr_layout.settings, "tesseract_languages", return_value=["eng"]),
             patch.object(ocr_layout.settings, "ensure_tessdata"),

@@ -12,7 +12,7 @@ FolioScan *(formerly Textbook Scanner)* turns photos of textbook pages into clea
 
 **[Download the latest release](https://github.com/Panolix/FolioScan/releases/latest)**
 
-**Current release: v1.5.2** — [release notes](docs/RELEASE_1.5.2.md)
+**Current release: v1.5.3** — [release notes](docs/RELEASE_1.5.3.md)
 
 ## Screenshots
 
@@ -27,7 +27,7 @@ FolioScan *(formerly Textbook Scanner)* turns photos of textbook pages into clea
 
 - **Book workflow.** Setup (title with live PDF filename validation, author, spread splitting, page size, DPI, cleanup options and an optional white-sheet light reference), process and review, then export a searchable PDF with clickable bookmarks, a plain-text sidecar (`book.txt`) and optional structured Markdown.
 - **Review tools.** Live progress and activity log, flagged-page filter, approve/rotate/compare shortcuts, draggable margin crop, four-corner re-crop, spread-split overrides and a side-by-side **Compare OCR** view.
-- **Built-in camera capture.** The **Camera** tab uses the bundled `fuji-tether` engine (v1.1.9) for **Create new book** / **Add to existing book** workflows, connection modes (Auto, HDMI capture + USB, USB, Wi-Fi with optional camera IP), live page-quad and spine overlays, readiness checks (Page, Focus with reblur acutance check, Light, Steady, Hands, Glare), Manual lens, auto-refocus, live analysis and auto-capture toggles (with bundled palm/handpose/corner live-vision models in packaged builds). Overlays and live checks appear only while a page is confidently detected in frame, so setting up or moving the camera stays clear. Single pages and two-page spreads are recognised automatically, so there is no Spread mode switch to set.
+- **Built-in camera capture.** The **Camera** tab uses the bundled `fuji-tether` engine (v1.1.10) for **Create new book** / **Add to existing book** workflows, connection modes (Auto, HDMI capture + USB, USB, Wi-Fi with optional camera IP), live page-quad and spine overlays, readiness checks (Page, Focus with reblur acutance check, Light, Steady, Hands, Glare), Manual lens, auto-refocus, live analysis and auto-capture toggles (with bundled palm/handpose/corner live-vision models in packaged builds). Overlays and live checks appear only while a page is confidently detected in frame, so setting up or moving the camera stays clear. Single pages and two-page spreads are recognised automatically, so there is no Spread mode switch to set.
 - **Geometry and cleanup.** Curved-boundary cropping, spine/gutter splitting, Coons mesh rectification, curl flattening with guarded SyntheticDoc neural page unwarping (legacy smart/UVDoc fallback), verified warp telemetry, flat-panel text recovery, illumination leveling, glare reduction and orientation consensus.
 - **Offline OCR.** Bundled RapidOCR (PP-OCRv6) with provider-aware routing (DirectML on Windows, CoreML on Apple Silicon with small/tiny recognition routed to CPU, optional CUDA where `onnxruntime-gpu` is installed, and CPU fallback), RAM-aware macOS worker caps, quiet console-free Windows worker execution, plus optional Tesseract 5 (`deu`, `eng`, `deu+eng`).
 - **Safe by default.** Original photos are never modified or deleted; cached pages survive restarts; failed pages block PDF replacement; the newest five PDFs stay in `history/pdf/`; ZIP backup/restore is checksum-verified; existing `Textbook Scanner` user-data folders are detected automatically.
@@ -108,7 +108,7 @@ Useful environment variables: `FOLIOSCAN_HOME` (isolated app state), `FOLIOSCAN_
 
 ## Documentation
 
-- [Platforms and limits](docs/PLATFORMS.md) · [Windows installer](docs/INSTALLER.md) · [Release notes for 1.5.2](docs/RELEASE_1.5.2.md) · [Release history](https://github.com/Panolix/FolioScan/releases)
+- [Platforms and limits](docs/PLATFORMS.md) · [Windows installer](docs/INSTALLER.md) · [Release notes for 1.5.3](docs/RELEASE_1.5.3.md) · [Release history](https://github.com/Panolix/FolioScan/releases)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 
 ## Contributing

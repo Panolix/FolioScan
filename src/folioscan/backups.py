@@ -46,7 +46,11 @@ def _allowed_restored_file(name: str, referenced: set[str]) -> bool:
         )
     if name.startswith("calibration/"):
         return "/" not in name[len("calibration/") :] and not base.startswith(".")
-    if name.endswith(".geometry.json") or name.endswith(".dewarp.json"):
+    if (
+        name.endswith(".geometry.json")
+        or name.endswith(".dewarp.json")
+        or name.endswith(".glare.json")
+    ):
         return True
     return base.endswith("_before_dewarp.jpg")
 

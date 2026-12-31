@@ -447,6 +447,7 @@ def save_manifest(project_id: int) -> Path:
                 work = _absolute_project_path(root, page["work_path"])
                 sidecars.add(work.with_name(work.stem + "_before_dewarp.jpg"))
                 sidecars.add(work.with_suffix(".dewarp.json"))
+                sidecars.add(work.with_suffix(".glare.json"))
 
         files = set()
         for row in [project, *pages]:

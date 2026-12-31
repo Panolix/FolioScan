@@ -47,6 +47,7 @@ def referenced_paths(project, pages) -> tuple[Path, set[Path]]:
         if work is not None:
             references.add(work.with_name(work.stem + "_before_dewarp.jpg"))
             references.add(work.with_suffix(".dewarp.json"))
+            references.add(work.with_suffix(".glare.json"))
     for item in parse_json(project.get("original_catalog"), []):
         if isinstance(item, dict) and item.get("path"):
             add(item["path"])

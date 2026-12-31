@@ -7,8 +7,8 @@ every supported OS**:
 | Platform | Native window | Inference acceleration | Packaged output |
 | --- | --- | --- | --- |
 | Windows 10/11 x64 | WebView2 via pywebview/WinForms (already required by the installer) | DirectML by default; CUDA optional (`scripts/setup_gpu_studio.ps1`) | Single-file `FolioScan.exe`, installer |
-| macOS 15+ on Apple Silicon (M1 or newer) | WKWebView via pywebview/PyObjC | **CoreML** execution provider (GPU, Neural Engine, CPU; automatic CPU fallback) | `dist/release/Folio_<version>_arm64.dmg` (single arm64 app bundle with CoreML) |
-| Linux x86_64 (glibc 2.34+) | Qt WebEngine via pywebview + PySide6 (bundled in the packaged build) | CPU (ONNX Runtime CPU EP) | `Folio_<version>_amd64.deb` (local builds can also create AppImage, RPM and tarball) |
+| macOS 15+ on Apple Silicon (M1 or newer) | WKWebView via pywebview/PyObjC | **CoreML** execution provider (GPU, Neural Engine, CPU; automatic CPU fallback) | `dist/release/FolioScan-<version>-macos-arm64.dmg` (single arm64 app bundle with CoreML) |
+| Linux x86_64 (glibc 2.34+) | Qt WebEngine via pywebview + PySide6 (bundled in the packaged build) | CPU (ONNX Runtime CPU EP) | `FolioScan-<version>-linux-amd64.deb` (local builds can also create AppImage, RPM and tarball) |
 
 The desktop launcher (`desktop.py`) still falls back to the default browser if
 no native backend can start on macOS/Linux, or when `FOLIOSCAN_BROWSER=1`
@@ -78,7 +78,7 @@ bash scripts/make_macos_dmg.sh
 (`FolioScanMac.spec` → `dist/FolioScan.app`) into
 `dist/release/FolioScan-<version>-macOS-arm64.zip`.
 `make_macos_dmg.sh` wraps that single arm64 app bundle in a drag-to-Applications
-`dist/release/Folio_<version>_arm64.dmg` plus
+`dist/release/FolioScan-<version>-macos-arm64.dmg` plus
 `SHA256SUMS-macos-arm64.txt` (no nested payloads or launcher indirection).
 Published builds are attached to the GitHub release by
 `.github/workflows/release-unix.yml` (`macos-15` arm64 payload job and
@@ -303,7 +303,7 @@ collects PySide6/Qt WebEngine through PyInstaller's Qt hooks, stages docs,
 license notices (`licenses/LGPL-3.0.txt`, `qt-linux-notice.txt`), icon and a
 `.desktop` file, then creates in `dist/release/`:
 
-- `Folio_<version>_amd64.deb` — Debian/Ubuntu package installing to
+- `FolioScan-<version>-linux-amd64.deb` — Debian/Ubuntu package installing to
   `/opt/folioscan`, with `/usr/bin/folioscan`, menu entry and icon;
   declares the Qt WebEngine runtime library dependencies.
 - `Folio_<version>_amd64.AppImage` — single-file portable executable
@@ -314,7 +314,7 @@ license notices (`licenses/LGPL-3.0.txt`, `qt-linux-notice.txt`), icon and a
   (optional per-user `scripts/install_linux.sh`).
 - `SHA256SUMS-linux-x86_64.txt` — checksums of all four assets.
 
-The GitHub release publishes `Folio_<version>_amd64.deb`; the other
+The GitHub release publishes `FolioScan-<version>-linux-amd64.deb`; the other
 formats are available from local builds with `scripts/build_linux.sh`.
 The workflow runs on `ubuntu-22.04` (glibc 2.35 baseline, compatible with the
 x86_64 glibc 2.34+ requirement).
@@ -322,7 +322,7 @@ x86_64 glibc 2.34+ requirement).
 Install a package:
 
 ```bash
-sudo apt install ./Folio_<version>_amd64.deb     # Debian/Ubuntu
+sudo apt install ./FolioScan-<version>-linux-amd64.deb     # Debian/Ubuntu
 sudo dnf install ./FolioScan-<version>-1.x86_64.rpm  # Fedora/RHEL
 chmod +x Folio_<version>_amd64.AppImage && ./Folio_<version>_amd64.AppImage
 ```

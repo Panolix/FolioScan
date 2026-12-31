@@ -1340,7 +1340,9 @@ def _generate_images(
                 max_workers=max(1, min(orient_workers, total)),
                 thread_name_prefix="orient",
             )
-        with orient_pool as pool:
+        max_in_flight = max(1, min(orient_workers, total))
+        try:
+            pool = orient_pool
 
             def _run_orient_batch(
                 indices: list[int], expected_angle: int | None, done_offset: int
@@ -1348,23 +1350,39 @@ def _generate_images(
                 if not indices:
                     return done_offset
                 done_count = done_offset
-                orient_futures = {
-                    pool.submit(
+                queue = iter(indices)
+                orient_futures: dict = {}
+
+                def _submit_next() -> bool:
+                    try:
+                        next_idx = next(queue)
+                    except StopIteration:
+                        return False
+                    fut = pool.submit(
                         _probe_orientation,
                         (
-                            idx,
-                            str(images[idx][0]),
+                            next_idx,
+                            str(images[next_idx][0]),
                             expected_angle,
                             orient_language,
-                            images[idx][3],
+                            images[next_idx][3],
                         ),
-                    ): idx
-                    for idx in indices
-                }
+                    )
+                    orient_futures[fut] = next_idx
+                    return True
+
+                # Keep only max_in_flight tasks queued so cancellation stops
+                # promptly instead of waiting for every remaining photo.
+                for _ in range(min(max_in_flight, len(indices))):
+                    checkpoint(ctx)
+                    if not _submit_next():
+                        break
                 try:
-                    for future in as_completed(orient_futures):
+                    while orient_futures:
+                        done_batch = next(as_completed(list(orient_futures)))
+                        orient_futures.pop(done_batch, None)
                         checkpoint(ctx)
-                        idx, res = future.result()
+                        idx, res = done_batch.result()
                         pre_decisions[idx] = res
                         done_count += 1
                         if (
@@ -1376,6 +1394,7 @@ def _generate_images(
                                 15 + int(30 * done_count / total),
                                 f"Checking orientation ({done_count}/{total})",
                             )
+                        _submit_next()
                 except BaseException:
                     for future in orient_futures:
                         future.cancel()
@@ -1403,6 +1422,8 @@ def _generate_images(
                 _run_orient_batch(remaining, fast_angle, done_orient)
             else:
                 _run_orient_batch(list(range(total)), None, 0)
+        finally:
+            orient_pool.shutdown(wait=True, cancel_futures=True)
 
         ctx.log(f"Orientation check completed for {total} photo(s)")
 

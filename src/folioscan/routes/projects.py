@@ -214,10 +214,13 @@ def create_project_route(
 @router.post("/projects/restore")
 def restore_book(backup: UploadFile = File(...)):
     try:
-        # Restoring only inserts a new project with a fresh slug; it shares no
-        # mutable state with in-flight edits, so do not hold the job manager
-        # lock during multi-GB extraction.
-        pid = restore_project(backup.file)
+        # Restoring only inserts a new project with a fresh slug; hold only the
+        # lightweight restore counter so vault switching and app close wait
+        # without blocking unrelated project edits during multi-GB extraction.
+        with manager.restore_guard():
+            pid = restore_project(backup.file)
+    except ProjectBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     finally:
@@ -483,7 +486,7 @@ def save_settings(
     first_printed_page: str | None = Form(None),
     auto_wb: str = Form(""),
     level_lighting: str = Form(""),
-    lighting_strength: int = Form(75),
+    lighting_strength: int | None = Form(None),
     glare_reduction: str = Form(""),
     enhance_text_contrast: str = Form(""),
     export_markdown: str = Form(""),
@@ -565,7 +568,11 @@ def save_settings(
                 else "deu",
                 auto_wb=1 if auto_wb == "on" else 0,
                 level_lighting=1 if level_lighting == "on" else 0,
-                lighting_strength=max(25, min(100, int(lighting_strength))),
+                lighting_strength=(
+                    project["lighting_strength"]
+                    if lighting_strength is None
+                    else max(25, min(100, int(lighting_strength)))
+                ),
                 glare_reduction=1 if glare_reduction == "on" else 0,
                 enhance_text_contrast=1 if enhance_text_contrast == "on" else 0,
                 export_markdown=1 if export_markdown == "on" else 0,

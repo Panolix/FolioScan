@@ -666,11 +666,23 @@ def ocrmypdf_version() -> str | None:
         return None
 
 
-def disk_free_gb(path: Path = APP_ROOT) -> float:
-    try:
-        return round(shutil.disk_usage(path).free / (1024**3), 1)
-    except Exception:
-        return 0.0
+def disk_free_gb(path: Path | None = None) -> float:
+    candidates = (
+        (path,)
+        if path is not None
+        else (PROJECTS_DIR, VAULT_DIR, APP_ROOT)
+    )
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        target = Path(candidate)
+        if not target.exists():
+            continue
+        try:
+            return round(shutil.disk_usage(target).free / (1024**3), 1)
+        except Exception:
+            continue
+    return 0.0
 
 
 def page_long_edge_mm(

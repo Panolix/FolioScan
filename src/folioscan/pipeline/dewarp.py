@@ -43,17 +43,27 @@ def _session(cancel_check=None) -> ort.InferenceSession:
     return _SESSION
 
 
+_INTERPOLATE_STRIP_ROWS = 256
+
+
 def _interpolate_grid(grid: np.ndarray, width: int, height: int) -> np.ndarray:
     # Model grid nodes span the first and last pixel centers, matching UVDoc's
-    # align_corners=True interpolation. A neutral grid must remain neutral.
-    rows = np.linspace(0, grid.shape[0] - 1, height, dtype=np.float32)
-    cols = np.linspace(0, grid.shape[1] - 1, width, dtype=np.float32)
-    top = np.minimum(rows.astype(int), grid.shape[0] - 2)
-    left = np.minimum(cols.astype(int), grid.shape[1] - 2)
-    y = (rows - top).astype(np.float32)[:, None, None]
+    # align_corners=True interpolation. Process in row strips so peak transient
+    # float32 memory drops by ~200-300 MB/page with bit-identical output.
+    gh, gw = grid.shape[:2]
+    out = np.empty((height, width, grid.shape[2]), dtype=grid.dtype)
+    rows_all = np.linspace(0, gh - 1, height, dtype=np.float32)
+    cols = np.linspace(0, gw - 1, width, dtype=np.float32)
+    left = np.minimum(cols.astype(int), gw - 2)
     x = (cols - left).astype(np.float32)[None, :, None]
-    vertical = grid[top] * (1 - y) + grid[top + 1] * y
-    return vertical[:, left] * (1 - x) + vertical[:, left + 1] * x
+    for y0 in range(0, height, _INTERPOLATE_STRIP_ROWS):
+        y1 = min(height, y0 + _INTERPOLATE_STRIP_ROWS)
+        rows = rows_all[y0:y1]
+        top = np.minimum(rows.astype(int), gh - 2)
+        y = (rows - top).astype(np.float32)[:, None, None]
+        vertical = grid[top] * (1 - y) + grid[top + 1] * y
+        out[y0:y1] = vertical[:, left] * (1 - x) + vertical[:, left + 1] * x
+    return out
 
 
 def model_grid(image: np.ndarray, *, cancel_check=None) -> np.ndarray:

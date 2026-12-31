@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from .. import db, settings
+from .. import db, gpu, settings
 from ..jobs import JobCancelled, JobContext
 from ..maintenance import cleanup_intermediates
 from ..provenance import (
@@ -41,7 +41,7 @@ from .calibration import (
 from .dewarp import dewarp_page
 from .glare import detect_glare_plan, deveil_linear_rgb, normalize_ink_black_guarded
 from .import_images import make_thumb_from_image
-from .orientation import apply_rotation, detect_rotation
+from .orientation import apply_rotation, detect_rotation, release_orientation_engine
 from .page_boundary import warp_boundary_image
 from .page_geometry import (
     find_page_boundary,
@@ -1173,8 +1173,12 @@ def _preprocess_one_page(
                                 corrected = auto_white_balance(corrected)
                             if "glare_reduced" in flags:
                                 retone_plan = detect_glare_plan(corrected)
+                                glare_bbox_norm = (
+                                    retone_plan.get("glare_bbox_norm")
+                                    if retone_plan is not None
+                                    else None
+                                )
                                 if retone_plan is not None:
-                                    glare_bbox_norm = retone_plan.get("glare_bbox_norm")
                                     corrected = deveil_linear_rgb(
                                         corrected, retone_plan
                                     )
@@ -1491,7 +1495,8 @@ def preprocess_project(project_id: int, ctx: JobContext) -> None:
         todo.append(page)
 
     use_cache = bool(getattr(ctx, "cache", False))
-    workers = max(1, min(4 if project["dewarp"] else 6, os.cpu_count() or 1, len(todo)))
+    neural_active = bool(project["dewarp"] or project["smart_dewarp"])
+    workers = max(1, min(4 if neural_active else 6, os.cpu_count() or 1, len(todo)))
 
     def apply_result(outcome: str, page_id: int, update: dict | None, logs: list[str]):
         nonlocal errors, done
@@ -1507,27 +1512,10 @@ def preprocess_project(project_id: int, ctx: JobContext) -> None:
             db.update_page(page_id, **update)
         done += 1
 
-    if workers <= 1:
-        for page in todo:
-            outcome, page_id, update, logs = _preprocess_one_page(
-                page,
-                project,
-                calibration_hash,
-                reference,
-                external_reference,
-                wb_gains,
-                work_dir,
-                thumb_dir,
-                use_cache,
-                ctx,
-            )
-            apply_result(outcome, page_id, update, logs)
-            ctx.progress(5 + int(90 * done / total), f"Processed {done}/{total} pages")
-    else:
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="prep") as pool:
-            futures = {
-                pool.submit(
-                    _preprocess_one_page,
+    try:
+        if workers <= 1:
+            for page in todo:
+                outcome, page_id, update, logs = _preprocess_one_page(
                     page,
                     project,
                     calibration_hash,
@@ -1538,24 +1526,48 @@ def preprocess_project(project_id: int, ctx: JobContext) -> None:
                     thumb_dir,
                     use_cache,
                     ctx,
-                ): int(page["page_no"])
-                for page in todo
-            }
-            try:
-                for future in as_completed(futures):
-                    checkpoint(ctx)
-                    outcome, page_id, update, logs = future.result()
-                    apply_result(outcome, page_id, update, logs)
-                    # Report completed count, not the finishing photo's page
-                    # number: parallel workers finish out of order and the
-                    # page number in this counter appeared to jump backwards.
-                    ctx.progress(
-                        5 + int(90 * done / total), f"Processed {done}/{total} pages"
-                    )
-            except BaseException:
-                for future in futures:
-                    future.cancel()
-                raise
+                )
+                apply_result(outcome, page_id, update, logs)
+                ctx.progress(5 + int(90 * done / total), f"Processed {done}/{total} pages")
+        else:
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="prep") as pool:
+                futures = {
+                    pool.submit(
+                        _preprocess_one_page,
+                        page,
+                        project,
+                        calibration_hash,
+                        reference,
+                        external_reference,
+                        wb_gains,
+                        work_dir,
+                        thumb_dir,
+                        use_cache,
+                        ctx,
+                    ): int(page["page_no"])
+                    for page in todo
+                }
+                try:
+                    for future in as_completed(futures):
+                        checkpoint(ctx)
+                        outcome, page_id, update, logs = future.result()
+                        apply_result(outcome, page_id, update, logs)
+                        # Report completed count, not the finishing photo's page
+                        # number: parallel workers finish out of order and the
+                        # page number in this counter appeared to jump backwards.
+                        ctx.progress(
+                            5 + int(90 * done / total), f"Processed {done}/{total} pages"
+                        )
+                except BaseException:
+                    for future in futures:
+                        future.cancel()
+                    raise
+    finally:
+        # Release the shared orientation/smart-dewarp RapidOCR engine once
+        # preprocessing finishes, except on DirectML where tearing down an ONNX
+        # session can corrupt the shared D3D12 device.
+        if "DmlExecutionProvider" not in gpu.onnx_providers():
+            release_orientation_engine()
 
     status = "preprocessed_with_errors" if errors else "preprocessed"
     db.update_project(project_id, status=status)

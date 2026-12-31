@@ -1712,7 +1712,23 @@ def neural_dewarp_page(
                 {"strength": strength, "rejected": "unsafe_full_resolution_geometry"}
             )
             continue
-        violation = graphic_integrity_violation(layout_chains, native_displacement, 1.0)
+        if image.shape[:2] == sample.shape[:2]:
+            guard_displacement = native_displacement
+        else:
+            ih, iw = image.shape[:2]
+            sx = (iw - 1) / max(sw - 1, 1)
+            sy = (ih - 1) / max(sh - 1, 1)
+            guard_displacement = (
+                cv2.resize(
+                    native_displacement[0], (sw, sh), interpolation=cv2.INTER_LINEAR
+                )
+                / sx,
+                cv2.resize(
+                    native_displacement[1], (sw, sh), interpolation=cv2.INTER_LINEAR
+                )
+                / sy,
+            )
+        violation = graphic_integrity_violation(layout_chains, guard_displacement, 1.0)
         if violation is not None:
             native_trials.append(
                 {

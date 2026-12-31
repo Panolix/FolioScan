@@ -12,7 +12,7 @@ FolioScan *(formerly Textbook Scanner)* turns photos of textbook pages into clea
 
 **[Download the latest release](https://github.com/Panolix/FolioScan/releases/latest)**
 
-**Current release: v1.5.4** — [release notes](docs/RELEASE_1.5.4.md)
+**Current release: v1.5.5** — [release notes](docs/RELEASE_1.5.5.md)
 
 ## Screenshots
 
@@ -108,7 +108,7 @@ Useful environment variables: `FOLIOSCAN_HOME` (isolated app state), `FOLIOSCAN_
 
 ## Documentation
 
-- [Platforms and limits](docs/PLATFORMS.md) · [Windows installer](docs/INSTALLER.md) · [Release notes for 1.5.4](docs/RELEASE_1.5.4.md) · [Release history](https://github.com/Panolix/FolioScan/releases)
+- [Platforms and limits](docs/PLATFORMS.md) · [Windows installer](docs/INSTALLER.md) · [Release notes for 1.5.5](docs/RELEASE_1.5.5.md) · [Release history](https://github.com/Panolix/FolioScan/releases)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 
 ## Contributing

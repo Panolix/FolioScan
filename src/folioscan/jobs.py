@@ -114,6 +114,7 @@ class JobManager:
         self._lock = threading.RLock()
         self._active_workers = 0
         self._backup_busy: set[int] = set()
+        self._restore_count = 0
         self._cancel_events: dict[str, threading.Event] = {}
         self._vault_switching = False
 
@@ -169,12 +170,26 @@ class JobManager:
                 "UPDATE jobs SET cancel_requested = 1 WHERE status IN ('queued', 'running')"
             )
 
+    @contextmanager
+    def restore_guard(self):
+        """Track an active backup restore so vault switch and close wait for it."""
+        with self._lock:
+            if self._vault_switching:
+                raise ProjectBusy("Wait for the vault switch to finish")
+            self._restore_count += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._restore_count = max(0, self._restore_count - 1)
+
     def busy(self) -> bool:
-        """True while a job worker, backup or vault switch is active."""
+        """True while a job worker, backup, restore or vault switch is active."""
         with self._lock:
             if (
                 self._active_workers > 0
                 or self._backup_busy
+                or self._restore_count > 0
                 or self._vault_switching
             ):
                 return True
@@ -185,7 +200,11 @@ class JobManager:
 
     def has_active_workers(self) -> bool:
         with self._lock:
-            return self._active_workers > 0 or bool(self._backup_busy)
+            return (
+                self._active_workers > 0
+                or bool(self._backup_busy)
+                or self._restore_count > 0
+            )
 
     @contextmanager
     def vault_switch(self):
@@ -193,9 +212,9 @@ class JobManager:
         with self._lock:
             if self._vault_switching:
                 raise ProjectBusy("A vault switch is already in progress")
-            if self._active_workers > 0 or self._backup_busy:
+            if self._active_workers > 0 or self._backup_busy or self._restore_count > 0:
                 raise ProjectBusy(
-                    "Wait for the running book job or backup to finish "
+                    "Wait for the running book job, backup or restore to finish "
                     "before switching vaults"
                 )
             self._vault_switching = True

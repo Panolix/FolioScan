@@ -688,15 +688,22 @@ def _run_desktop(requested_port: int | None) -> None:
     loaded = threading.Event()
 
     def closing():
-        active = None
+        active = False
         try:
-            with db.connect() as connection:
-                active = connection.execute(
-                    "SELECT 1 FROM jobs WHERE status IN ('queued', 'running') LIMIT 1"
-                ).fetchone()
-        except sqlite3.OperationalError:
-            # Closed during splash/startup before lifespan initialised the DB.
-            active = None
+            active = manager.busy()
+        except Exception:  # noqa: BLE001 - fail open only during uninitialised startup
+            active = False
+        if not active:
+            try:
+                with db.connect() as connection:
+                    active = bool(
+                        connection.execute(
+                            "SELECT 1 FROM jobs WHERE status IN ('queued', 'running') LIMIT 1"
+                        ).fetchone()
+                    )
+            except sqlite3.OperationalError:
+                # Closed during splash/startup before lifespan initialised the DB.
+                active = False
         if active:
             if not _confirm_close():
                 return False

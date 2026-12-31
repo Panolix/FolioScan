@@ -13,7 +13,6 @@ pipeline, fit_to_page and clarity pass.
 
 from __future__ import annotations
 
-import hashlib
 import os
 from pathlib import Path
 
@@ -22,7 +21,7 @@ import numpy as np
 import onnxruntime as ort
 from PIL import Image
 
-from .. import gpu, settings
+from .. import gpu, models, settings
 from .dewarp import _interpolate_grid
 from .layout_guard import detect_straight_chains, rotated_boxed_text_layout
 from .smart_dewarp import (
@@ -54,8 +53,8 @@ EDGE_TEXT_CROSS_MIN_PX = 1.0
 EDGE_CLIPPED_TEXT_MIN_LINES = 4
 
 _SESSION: ort.InferenceSession | None = None
+_SESSION_KEY: tuple[str, tuple[str, ...]] | None = None
 _SESSION_LOCK = gpu.execution_lock()
-_VERIFIED_MODEL: Path | None = None
 
 
 def model_path() -> Path | None:
@@ -93,37 +92,30 @@ def model_available() -> bool:
 
 
 def _verify_model(path: Path) -> None:
-    global _VERIFIED_MODEL
-    if _VERIFIED_MODEL == path:
-        return
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    if digest.hexdigest() != MODEL_SHA256:
+    if not models.verify(path, MODEL_SHA256):
         raise RuntimeError(f"SyntheticDoc model checksum mismatch: {path.name}")
-    _VERIFIED_MODEL = path
 
 
 def _session(cancel_check=None) -> ort.InferenceSession:
-    global _SESSION
-    if _SESSION is None:
-        with _SESSION_LOCK:
-            if _SESSION is None:
-                path = model_path()
-                if path is None:
-                    raise FileNotFoundError(
-                        "SyntheticDoc model not found (expected "
-                        f"{Path(settings.DATA_DIR) / 'syntheticdoc' / MODEL_NAME})"
-                    )
-                _verify_model(path)
-                opts = ort.SessionOptions()
-                opts.graph_optimization_level = (
-                    ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-                )
-                opts.log_severity_level = 3
-                _SESSION = gpu.create_inference_session(path, sess_options=opts)
-    return _SESSION
+    global _SESSION, _SESSION_KEY
+    del cancel_check
+    with _SESSION_LOCK:
+        path = model_path()
+        if path is None:
+            raise FileNotFoundError(
+                "SyntheticDoc model not found (expected "
+                f"{Path(settings.DATA_DIR) / 'syntheticdoc' / MODEL_NAME})"
+            )
+        key = (str(path), tuple(gpu.onnx_providers()))
+        if _SESSION is not None and _SESSION_KEY == key:
+            return _SESSION
+        _verify_model(path)
+        opts = ort.SessionOptions()
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        opts.log_severity_level = 3
+        _SESSION = gpu.create_inference_session(path, sess_options=opts)
+        _SESSION_KEY = key
+        return _SESSION
 
 
 def pad_image(image: np.ndarray, margin: float = DEFAULT_MARGIN) -> np.ndarray:

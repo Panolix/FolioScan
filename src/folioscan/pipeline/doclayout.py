@@ -653,7 +653,16 @@ def _order_blocks_column_coherent(
                 return None
         return left, right
 
+    def _hoist_doc_titles(items: list[LayoutBlock]) -> list[LayoutBlock]:
+        titles = [b for b in items if b.label == "doc_title"]
+        if not titles:
+            return items
+        return [*titles, *(b for b in items if b.label != "doc_title")]
+
+    used_spread_split = False
+
     def _order_zone(items: list[LayoutBlock], depth: int = 0) -> list[LayoutBlock]:
+        nonlocal used_spread_split
         if len(items) <= 1 or depth > 16:
             return list(items)
         if depth == 0:
@@ -667,10 +676,11 @@ def _order_blocks_column_coherent(
                 return out
         spread = _spread_halves(items)
         if spread is not None:
+            used_spread_split = True
             left, right = spread
             return [
-                *_order_zone(left, depth + 1),
-                *_order_zone(right, depth + 1),
+                *_hoist_doc_titles(_order_zone(left, depth + 1)),
+                *_hoist_doc_titles(_order_zone(right, depth + 1)),
             ]
         grid_order = _visual_grid_order(items, width, height)
         if grid_order is not None:
@@ -881,11 +891,10 @@ def _order_blocks_column_coherent(
 
     ordered_body = _order_zone(body)
     # Lead with the page title even when a centred title separates into its own
-    # x-cluster or overlaps a neighbouring column.
-    titles = [b for b in ordered_body if b.label == "doc_title"]
-    if titles:
-        non_titles = [b for b in ordered_body if b.label != "doc_title"]
-        ordered_body = [*titles, *non_titles]
+    # x-cluster or overlaps a neighbouring column. On landscape two-page
+    # spreads, each half already hoisted its own title above.
+    if not used_spread_split:
+        ordered_body = _hoist_doc_titles(ordered_body)
     return [*top_margins, *ordered_body, *bottom_margins]
 
 

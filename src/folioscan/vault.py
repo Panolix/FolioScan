@@ -242,11 +242,17 @@ def ensure_idle() -> None:
         )
 
 
+def _is_orphaned_deleting_dir(name: str) -> bool:
+    return name.startswith(".deleting-")
+
+
 def _tree_manifest(root: Path) -> dict[str, tuple[int, str]]:
     manifest: dict[str, tuple[int, str]] = {}
     if not root.exists():
         return manifest
     for current, dirs, files in os.walk(root):
+        if Path(current) == root:
+            dirs[:] = [d for d in dirs if not _is_orphaned_deleting_dir(d)]
         dirs.sort()
         for name in sorted(files):
             path = Path(current) / name
@@ -272,7 +278,12 @@ def _copy_tree(src: Path, dst: Path) -> None:
     before = _tree_manifest(src)
     temp = dst.with_name(f"{dst.name}.copying-{uuid.uuid4().hex[:8]}")
     try:
-        shutil.copytree(src, temp)
+        def _ignore_deleting(directory: str, names: list[str]) -> set[str]:
+            if Path(directory) == src:
+                return {n for n in names if _is_orphaned_deleting_dir(n)}
+            return set()
+
+        shutil.copytree(src, temp, ignore=_ignore_deleting)
         if _tree_manifest(temp) != before:
             raise VaultError(f"Copy verification failed for {src.name}")
         os.replace(temp, dst)

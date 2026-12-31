@@ -744,28 +744,71 @@ _REBASE_PROJECT_FIELDS = (
 _REBASE_PAGE_FIELDS = ("source_path", "work_path", "thumb_path", "original_path")
 
 
+def _split_cross_os_parts(raw: str) -> tuple[bool, bool, tuple[str, ...]] | None:
+    """Parse an absolute Windows or POSIX path without host-OS assumptions.
+
+    Returns ``(is_windows, case_insensitive, normalized_parts)`` or ``None`` if
+    ``raw`` is not an absolute path on either Windows or POSIX.
+    """
+    from pathlib import PurePosixPath, PureWindowsPath
+
+    text = raw.strip()
+    if not text:
+        return None
+    # Windows drive letter (C:\ or C:/) or UNC (\\server\share)
+    if re.match(r"^[A-Za-z]:[\\/]", text) or text.startswith("\\\\"):
+        win = PureWindowsPath(text)
+        if not win.is_absolute():
+            return None
+        return True, True, tuple(win.parts)
+    if text.startswith("/"):
+        pos = PurePosixPath(text)
+        if not pos.is_absolute():
+            return None
+        return False, os.name == "nt", tuple(pos.parts)
+    # On Windows, Path("/Users/...") stringifies to "\Users\..." (single leading
+    # backslash). Treat it as the POSIX path it originated from so cross-OS
+    # vault mappings match reliably.
+    if os.name == "nt" and text.startswith("\\") and not text.startswith("\\\\"):
+        pos = PurePosixPath(text.replace("\\", "/"))
+        if pos.is_absolute():
+            return False, True, tuple(pos.parts)
+    return None
+
+
 def _rebase_value(value: Any, mappings: list[tuple[Path, Path]]) -> Any:
     """Rewrite an absolute path that lies under one of the old roots."""
     if not isinstance(value, str) or not value:
         return value
-    try:
-        path = Path(value)
-    except (OSError, ValueError):
+    raw_info = _split_cross_os_parts(value)
+    if raw_info is None:
         return value
-    if not path.is_absolute():
-        return value
-    raw_abs = os.path.abspath(str(path))
-    norm_abs = os.path.normcase(raw_abs)
+    raw_is_win, _, raw_parts = raw_info
     for old, new in mappings:
-        old_abs = os.path.abspath(str(old))
-        norm_old = os.path.normcase(old_abs)
-        if norm_abs == norm_old:
-            rel = Path()
-        elif norm_abs.startswith(norm_old + ("" if norm_old.endswith(os.sep) else os.sep)):
-            rel = Path(os.path.relpath(raw_abs, old_abs))
-        else:
+        old_info = _split_cross_os_parts(str(old))
+        if old_info is None:
+            # Fall back to host abspath for relative mapping roots.
+            old_abs = os.path.abspath(str(old))
+            old_info = _split_cross_os_parts(old_abs)
+            if old_info is None:
+                continue
+        old_is_win, old_ci, old_parts = old_info
+        if raw_is_win != old_is_win:
             continue
-        return str(Path(new)) if not str(rel) or str(rel) == "." else str(Path(new) / rel)
+        if len(raw_parts) < len(old_parts):
+            continue
+
+        def _norm_part(part: str, ci: bool = old_ci or raw_is_win) -> str:
+            return part.lower() if ci else part
+
+        if tuple(_norm_part(p) for p in raw_parts[: len(old_parts)]) != tuple(
+            _norm_part(p) for p in old_parts
+        ):
+            continue
+        rel_parts = raw_parts[len(old_parts) :]
+        if not rel_parts:
+            return str(Path(new))
+        return str(Path(new).joinpath(*rel_parts))
     return value
 
 

@@ -72,24 +72,32 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="FolioScan", lifespan=lifespan)
-app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
-)
-
-
-@app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("Referrer-Policy", "same-origin")
-    return response
 
 
 @app.get("/healthz")
 def healthz():
     return {"ok": True}
+
+
+# Starlette applies middleware in LIFO order (last registered runs first).
+# Register inner checks first so TrustedHostMiddleware wraps everything and
+# security_headers covers gated 303/409 and cross-origin 403 responses too.
+@app.middleware("http")
+async def vault_setup_gate(request: Request, call_next):
+    if settings.needs_vault_setup():
+        path = request.url.path
+        if not (
+            path == "/vault/setup"
+            or path == "/healthz"
+            or path.startswith("/static/")
+        ):
+            if request.method in ("GET", "HEAD"):
+                return RedirectResponse("/vault/setup", status_code=303)
+            return JSONResponse(
+                {"detail": "Choose a FolioScan vault before continuing"},
+                status_code=409,
+            )
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -121,21 +129,18 @@ async def same_origin_edits(request: Request, call_next):
 
 
 @app.middleware("http")
-async def vault_setup_gate(request: Request, call_next):
-    if settings.needs_vault_setup():
-        path = request.url.path
-        if not (
-            path == "/vault/setup"
-            or path == "/healthz"
-            or path.startswith("/static/")
-        ):
-            if request.method in ("GET", "HEAD"):
-                return RedirectResponse("/vault/setup", status_code=303)
-            return JSONResponse(
-                {"detail": "Choose a FolioScan vault before continuing"},
-                status_code=409,
-            )
-    return await call_next(request)
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    return response
+
+
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
+)
 
 
 app.mount("/static", StaticFiles(directory=settings.STATIC_DIR), name="static")

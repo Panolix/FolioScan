@@ -220,6 +220,11 @@
   let frameSeq = 0;
   let frameBusy = false;
   let frameAbort = null;
+  let statusTimer = null;
+  let statusBusy = false;
+  let statusAbort = null;
+  let statusStopped = false;
+  let lastConfirmedConfig = null;
   let lastOverlay = null;
   let lastAnalysis = null;
   let lastChecksKey = "";
@@ -493,14 +498,58 @@
     }
   }
 
+  function scheduleStatus(delay) {
+    if (statusStopped) {
+      statusTimer = null;
+      return;
+    }
+    if (statusTimer) clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
+      statusTimer = null;
+      pollStatus();
+    }, delay);
+  }
+
+  function stopStatusLoop() {
+    statusStopped = true;
+    if (statusTimer) {
+      clearTimeout(statusTimer);
+      statusTimer = null;
+    }
+    if (statusAbort) {
+      try { statusAbort.abort(); } catch (_) {}
+      statusAbort = null;
+    }
+  }
+
+  function syncConfigControls(cfg) {
+    if (!cfg) return;
+    if (cfg.capture_format) formatSel.value = cfg.capture_format;
+    if (typeof cfg.enabled === "boolean") enabledChk.checked = cfg.enabled;
+    if (typeof cfg.auto_refocus === "boolean") refocusChk.checked = cfg.auto_refocus;
+    if (typeof cfg.auto_capture === "boolean") autoChk.checked = cfg.auto_capture;
+    if (typeof cfg.manual_focus === "boolean") manualChk.checked = cfg.manual_focus;
+    syncManualFocus(false);
+  }
+
   async function pollStatus() {
+    if (statusStopped || statusBusy) return;
+    statusBusy = true;
+    const controller = new AbortController();
+    statusAbort = controller;
+    const abortTimer = setTimeout(() => {
+      try { controller.abort(); } catch (_) {}
+    }, 2000);
     try {
       const sequence = ++statusSequence;
       const pid = projectId();
-      const res = await fetch("/api/capture/status" + (pid ? "?project_id=" + pid : ""));
+      const res = await fetch("/api/capture/status" + (pid ? "?project_id=" + pid : ""), {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (!res.ok) return;
       const data = await res.json();
-      if (sequence !== statusSequence) return;
+      if (sequence !== statusSequence || statusStopped) return;
       streaming = Boolean(data.streaming);
       if (streaming) pageUsingCamera = true;
       btnStart.classList.toggle("hidden", streaming);
@@ -550,6 +599,12 @@
         }
       }
     } catch (_) {}
+    finally {
+      clearTimeout(abortTimer);
+      if (statusAbort === controller) statusAbort = null;
+      statusBusy = false;
+      scheduleStatus(400);
+    }
   }
 
   async function parseJsonOrThrow(res, fallbackMsg) {
@@ -585,32 +640,40 @@
   });
 
   btnStart.addEventListener("click", async () => {
+    if (btnStart.disabled) return;
+    btnStart.disabled = true;
     setMsg("Starting camera preview…");
     try {
       const conn = parseConnection();
+      const cfg = {
+        project_id: projectId(),
+        capture_format: formatSel.value,
+        enabled: enabledChk.checked,
+        auto_refocus: refocusChk.checked,
+        auto_capture: autoChk.checked,
+        manual_focus: manualChk.checked,
+      };
       const res = await fetch("/api/capture/start", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
-          project_id: projectId(),
+          ...cfg,
           source: conn.source,
           sdk_transport: conn.sdk_transport,
           wifi_ip: wifiIpInput ? wifiIpInput.value.trim() : "",
-          capture_format: formatSel.value,
-          enabled: enabledChk.checked,
-          auto_refocus: refocusChk.checked,
-          auto_capture: autoChk.checked,
-          manual_focus: manualChk.checked,
         }),
       });
       await parseJsonOrThrow(res, "Failed to start preview");
+      lastConfirmedConfig = {...cfg};
       streaming = true;
       frameSeq = 0;
       setMsg("Preview active.");
-      pollStatus();
+      if (!statusBusy) pollStatus();
       if (!frameTimer && !frameBusy) scheduleFrame(0);
     } catch (err) {
       setMsg(err.message, true);
+    } finally {
+      btnStart.disabled = false;
     }
   });
 
@@ -636,8 +699,7 @@
     setMsg("Focusing…");
     try {
       const res = await fetch("/api/capture/focus", {method: "POST"});
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Focus failed");
+      await parseJsonOrThrow(res, "Focus failed");
       setMsg("Focus complete.");
     } catch (err) {
       setMsg(err.message, true);
@@ -705,8 +767,7 @@
           await fetch("/api/capture/stop", {method: "POST"});
         }
         const res = await fetch("/projects/" + pid + "/jobs/process", {method: "POST"});
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Could not start processing");
+        await parseJsonOrThrow(res, "Could not start processing");
         window.location.href = "/projects/" + pid;
       } catch (err) {
         setMsg(err.message, true);
@@ -716,29 +777,48 @@
   }
 
   async function pushConfig() {
-    if (!streaming) return;
-    await fetch("/api/capture/config", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
-        project_id: projectId(),
-        capture_format: formatSel.value,
-        enabled: enabledChk.checked,
-        auto_refocus: refocusChk.checked,
-        auto_capture: autoChk.checked,
-        manual_focus: manualChk.checked,
-      }),
-    });
+    const nextCfg = {
+      project_id: projectId(),
+      capture_format: formatSel.value,
+      enabled: enabledChk.checked,
+      auto_refocus: refocusChk.checked,
+      auto_capture: autoChk.checked,
+      manual_focus: manualChk.checked,
+    };
+    if (!streaming) {
+      lastConfirmedConfig = {...nextCfg};
+      return;
+    }
+    try {
+      const res = await fetch("/api/capture/config", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(nextCfg),
+      });
+      await parseJsonOrThrow(res, "Could not update capture settings");
+      lastConfirmedConfig = {...nextCfg};
+    } catch (err) {
+      syncConfigControls(lastConfirmedConfig);
+      setMsg(err.message, true);
+    }
   }
-  function syncManualFocus() {
+  function syncManualFocus(announce = true) {
     const manual = manualChk.checked;
     refocusChk.disabled = manual;
     btnFocus.disabled = manual || !streaming;
     btnFocus.textContent = manual ? "Manual focus" : "Focus";
-    if (manual) setMsg("Manual lens: autofocus pulses disabled; focus with the lens ring.");
+    if (manual && announce) setMsg("Manual lens: autofocus pulses disabled; focus with the lens ring.");
   }
   manualChk.addEventListener("change", () => { syncManualFocus(); pushConfig(); });
   syncManualFocus();
+  lastConfirmedConfig = {
+    project_id: projectId(),
+    capture_format: formatSel.value,
+    enabled: enabledChk.checked,
+    auto_refocus: refocusChk.checked,
+    auto_capture: autoChk.checked,
+    manual_focus: manualChk.checked,
+  };
   formatSel.addEventListener("change", pushConfig);
   enabledChk.addEventListener("change", pushConfig);
   refocusChk.addEventListener("change", pushConfig);
@@ -746,11 +826,10 @@
 
   renderChecks(null);
   updateDetectionHint(null);
-  const statusTimer = setInterval(pollStatus, 400);
-  pollStatus();
   let pageUsingCamera = false;
+  pollStatus();
   const stopPageTimers = (ev) => {
-    clearInterval(statusTimer);
+    stopStatusLoop();
     stopFrameLoop();
     // Leaving the Capture tab must not leave the camera streaming or
     // auto-capture writing files unseen on the server.

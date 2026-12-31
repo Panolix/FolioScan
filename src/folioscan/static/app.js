@@ -29,6 +29,21 @@
   let viewToken = 0, filter = 'all', changing = false, busy = false, pageJobActive = false, settingsDirty = false;
   let activeJob = null, pollTimer = null, pageJobTimer = null, rotateTimer = null, pendingRotateTarget = null, retries = 0, pendingReload = false;
   const warnings = /low_|error|failed|mismatch|review|unavailable|pending|blur|glare_detected|glare_clipped/;
+  function showWorkspaceTab(name) {
+    document.querySelectorAll('[data-workspace-tab]').forEach(tab => {
+      const active = tab.dataset.workspaceTab === name;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('[data-workspace-panel]').forEach(panel => {
+      const active = panel.dataset.workspacePanel === name;
+      if (active) {
+        if (panel.id === 'step-setup') panel.open = true;
+        panel.classList.remove('hidden');
+      }
+      panel.hidden = !active;
+    });
+  }
   const flagLabels = {
     glare_detected: 'Check glare',
     glare_clipped: 'Retake glare',
@@ -946,6 +961,7 @@
     const stepProcess = document.getElementById('step-process');
     if (stepSetup && kind === 'process') stepSetup.open = false;
     stepProcess?.classList.remove('hidden');
+    showWorkspaceTab('review');
     document.querySelector('.job-footer-row')?.classList.remove('hidden');
     stepProcess?.scrollIntoView({behavior: 'smooth', block: 'start'});
     if (message) message.textContent = pendingSettings ? 'Saving settings…' : 'Starting…';
@@ -1047,13 +1063,9 @@
       smoothCloseDialog(document.getElementById('new-book-dialog'));
       return;
     }
-    const jumpStep = event.target.closest('[data-jump-step]');
-    if (jumpStep) {
-      const el = document.getElementById(jumpStep.dataset.jumpStep);
-      if (el) {
-        if (el.tagName === 'DETAILS') el.open = true;
-        el.scrollIntoView({behavior: 'smooth', block: 'start'});
-      }
+    const workspaceTab = event.target.closest('[data-workspace-tab]');
+    if (workspaceTab) {
+      showWorkspaceTab(workspaceTab.dataset.workspaceTab);
       return;
     }
     const inspTab = event.target.closest('[data-inspector-tab]');

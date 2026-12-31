@@ -14,7 +14,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
 
-from .. import db, settings
+from .. import db, settings, vault
 from ..backups import export_project, restore_project
 from ..doctor import doctor_status
 from ..jobs import ProjectBusy, manager
@@ -118,6 +118,7 @@ def app_settings_page(request: Request):
         {
             "default_output_dir": db.get_setting("default_output_dir", ""),
             "projects_dir": str(settings.PROJECTS_DIR.resolve()),
+            "vault": vault.library_info(),
             "checks": doctor_status(),
         },
     )

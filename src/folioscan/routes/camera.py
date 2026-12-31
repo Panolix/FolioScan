@@ -218,7 +218,7 @@ def capture_new_book(
                 status_code=400, detail=f"Could not create camera photo folder: {exc}"
             ) from exc
     else:
-        capture_root = settings.DATA_DIR / "captures"
+        capture_root = settings.captures_dir()
         capture_root.mkdir(parents=True, exist_ok=True)
         src_path = capture_root / slug
         idx = 2

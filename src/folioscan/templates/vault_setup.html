@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Choose your vault · FolioScan{% endblock %}
+{% block content %}
+<div class="settings-page">
+<div class="page-head">
+  <div>
+    <h1>{% if mode == 'missing' %}Find your vault{% elif mode == 'db-error' %}Library database problem{% elif mode == 'invalid' %}Choose a vault folder{% else %}Choose your vault{% endif %}</h1>
+    <p class="muted">FolioScan keeps all of its data in one folder you choose and control.</p>
+  </div>
+</div>
+
+<div class="stack settings-page-stack">
+  <section class="card settings-page-card">
+    {% if mode == 'missing' %}
+      <p class="hint vault-problem"><strong>Vault folder not found:</strong> <code>{{ missing_path }}</code></p>
+      <p class="hint">Reconnect the drive or restore the folder, then pick it again below. Choosing an empty folder creates a new vault there; the old folder is left untouched.</p>
+    {% elif mode == 'db-error' %}
+      <p class="hint vault-problem"><strong>FolioScan could not open the library database</strong>{% if current_vault %} in <code>{{ current_vault }}</code>{% endif %}: {{ db_error }}</p>
+      <p class="hint">Restore <code>app.db</code> from a backup or copy, then reload this page — or choose another existing vault folder below. Creating a new vault on this page leaves the current folder untouched.</p>
+    {% elif mode == 'invalid' %}
+      <p class="hint vault-problem"><strong>That folder isn't a FolioScan vault:</strong> <code>{{ invalid_path }}</code></p>
+      <p class="hint">Choose an existing FolioScan vault folder, or an empty folder to create a new vault.</p>
+    {% endif %}
+
+    <p>Inside your vault FolioScan stores everything it needs to revisit and edit a book later:</p>
+    <ul class="vault-points">
+      <li>Every book workspace with its archived camera originals and full-resolution page scans</li>
+      <li>Page edits, crop/rotation overrides, verified OCR text and processed outputs</li>
+      <li>Live camera captures and the library database (titles, settings, job history)</li>
+    </ul>
+    <p class="hint">The vault is a normal folder. Updating or reinstalling FolioScan never touches it, and you can move or back up the whole folder later.</p>
+
+    {% if book_count > 0 %}
+      <p class="hint"><strong>{{ book_count }} existing book{{ 's' if book_count != 1 else '' }}</strong> found in <code>{{ library_dir }}</code> — imported originals, edits and OCR state will move into the vault with the database.</p>
+    {% endif %}
+
+    <form method="post" action="/vault/setup" class="settings-form" id="vault-setup-form">
+      <div class="field">
+        <label class="field-label" for="vault-path">Vault folder</label>
+        <div class="folder-field">
+          <input id="vault-path" name="vault_path" value="{{ input_path }}" placeholder="e.g. C:\Users\you\Documents\FolioVault" required autofocus>
+          <button type="button" class="btn hidden" data-folder-picker="vault-path">Choose folder…</button>
+        </div>
+        <span class="hint">Suggested new vault: <code>{{ suggested_path }}</code>. Choose an empty folder to create your vault, or an existing FolioScan vault to open it.</span>
+      </div>
+      {% if mode == 'db-error' %}
+      <input type="hidden" name="migrate" value="0">
+      {% elif book_count > 0 %}
+      <label class="check vault-migrate">
+        <input type="checkbox" name="migrate" value="1" checked>
+        <span>When creating a new vault, move my {{ book_count }} existing book{{ 's' if book_count != 1 else '' }} into it</span>
+      </label>
+      {% else %}
+      <input type="hidden" name="migrate" value="1">
+      {% endif %}
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">Create or open vault</button>
+      </div>
+    </form>
+  </section>
+</div>
+</div>
+{% endblock %}

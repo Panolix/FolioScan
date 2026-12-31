@@ -118,6 +118,8 @@ class DesktopAPI:
         try:
             target = Path(directory).resolve()
             allowed_roots = [settings.PROJECTS_DIR.resolve()]
+            if settings.vault_active() and settings.VAULT_DIR is not None:
+                allowed_roots.append(Path(settings.VAULT_DIR).resolve())
             configured_dir = db.get_setting("default_output_dir", "").strip()
             if configured_dir:
                 allowed_roots.append(Path(configured_dir).resolve())

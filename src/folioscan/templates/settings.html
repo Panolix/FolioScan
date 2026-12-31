@@ -11,6 +11,40 @@
 </div>
 
 <div class="stack settings-page-stack">
+  <section class="card settings-page-card" id="vault-settings">
+    <div class="card-head">
+      <div>
+        <h2>Vault</h2>
+        <p class="card-sub">Your vault is the folder that keeps every book together with its imported originals, working files, edits, OCR state and FolioScan's library database. Updates and reinstalls never touch it.</p>
+      </div>
+      <span class="badge {{ 'badge-done' if vault.configured else 'badge-queued' }}" title="{{ 'A vault folder is active' if vault.configured else 'Using the app-managed folder; create a vault to keep books safe across updates' }}">{{ 'Vault' if vault.configured else 'App folder' }}</span>
+    </div>
+    <p class="hint vault-location">Current location: <code>{{ vault.display_path }}</code>{% if vault.legacy %} · {{ vault.books }} book{{ 's' if vault.books != 1 else '' }} stored inside the app folder{% else %} · {{ vault.books }} book{{ 's' if vault.books != 1 else '' }}{% endif %}</p>
+    <p class="hint">Choose an empty folder to create a new vault, or an existing FolioScan vault to open it. Creating a new vault moves your current books into it when checked below; opening an existing vault leaves the previous location untouched.</p>
+    <form method="post" action="/settings/vault" class="settings-form vault-form" id="vault-settings-form">
+      <div class="field">
+        <label class="field-label" for="vault-path">Vault folder</label>
+        <div class="folder-field">
+          <input id="vault-path" name="vault_path" value="{{ vault.input_path }}" placeholder="e.g. C:\Users\you\Documents\FolioVault" required>
+          <button type="button" class="btn hidden" data-folder-picker="vault-path">Choose folder…</button>
+        </div>
+        <span class="hint">Keep the vault somewhere safe such as Documents, a separate drive or a synced folder. All books, camera captures and the database travel with it.</span>
+      </div>
+      {% if vault.books > 0 %}
+      <label class="check vault-migrate">
+        <input type="checkbox" name="migrate" value="1" checked>
+        <span>When creating a new vault, move my {{ vault.books }} current book{{ 's' if vault.books != 1 else '' }} into it</span>
+      </label>
+      {% else %}
+      <input type="hidden" name="migrate" value="1">
+      {% endif %}
+      <div class="form-actions">
+        <button type="button" class="btn hidden" data-open-folder="{{ vault.display_path }}">Open folder</button>
+        <button class="btn btn-primary" type="submit">Switch vault</button>
+      </div>
+    </form>
+  </section>
+
   <section class="card settings-page-card">
     <div class="card-head">
       <div>

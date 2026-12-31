@@ -12,7 +12,7 @@ FolioScan *(formerly Textbook Scanner)* turns photos of textbook pages into clea
 
 **[Download the latest release](https://github.com/Panolix/FolioScan/releases/latest)**
 
-**Current release: v1.5.3** — [release notes](docs/RELEASE_1.5.3.md)
+**Current release: v1.5.4** — [release notes](docs/RELEASE_1.5.4.md)
 
 ## Screenshots
 
@@ -45,7 +45,7 @@ Prebuilt installers are available on [GitHub Releases](https://github.com/Panoli
 
 ### Windows
 
-The installer preserves `data/` and `projects/` across upgrades and installs Microsoft Edge WebView2 if it is missing. It is unsigned, so Windows
+The installer preserves `data/` and `projects/` across upgrades and installs Microsoft Edge WebView2 if it is missing. On first launch, FolioScan asks you to choose a vault folder (for example `Documents/FolioVault`) and moves any existing books and app data into it; later updates never touch the vault. It is unsigned, so Windows
 SmartScreen may show an "Unknown publisher" prompt; choose **More info → Run anyway** if you downloaded the installer from this repository. See [docs/INSTALLER.md](docs/INSTALLER.md) for installer details.
 
 ### macOS
@@ -64,7 +64,7 @@ Install the Debian package with:
 sudo apt install ./FolioScan-<version>-linux-amd64.deb
 ```
 
-App data (`projects/` and `data/`) lives in the OS user-data directory (`%LOCALAPPDATA%\FolioScan`, `~/Library/Application Support/FolioScan`, `$XDG_DATA_HOME/folioscan`) for installed/macOS bundles. When upgrading from an earlier **Textbook Scanner** install, existing legacy folders (`Textbook Scanner` / `textbook-scanner`) are detected automatically when the new folder does not exist yet. See [docs/PLATFORMS.md](docs/PLATFORMS.md) for platform details.
+A vault folder holds every book (archived originals, work files, edits, OCR state and outputs), camera captures and the library database (`app.db`). You can move or back up the whole folder; FolioScan remembers its location in the OS config directory (`%LOCALAPPDATA%\FolioScan\config.json`, `~/Library/Application Support/FolioScan/config.json`, `$XDG_CONFIG_HOME/folioscan/config.json`) and re-points stored paths automatically. Without a vault (or in older installs before migration), the fallback app data (`projects/` and `data/`) lives in the OS user-data directory (`%LOCALAPPDATA%\FolioScan`, `~/Library/Application Support/FolioScan`, `$XDG_DATA_HOME/folioscan`). When upgrading from an earlier **Textbook Scanner** install, existing legacy folders (`Textbook Scanner` / `textbook-scanner`) are detected automatically when the new folder does not exist yet. See [docs/PLATFORMS.md](docs/PLATFORMS.md) for platform details.
 
 ## Quick start
 
@@ -108,7 +108,7 @@ Useful environment variables: `FOLIOSCAN_HOME` (isolated app state), `FOLIOSCAN_
 
 ## Documentation
 
-- [Platforms and limits](docs/PLATFORMS.md) · [Windows installer](docs/INSTALLER.md) · [Release notes for 1.5.3](docs/RELEASE_1.5.3.md) · [Release history](https://github.com/Panolix/FolioScan/releases)
+- [Platforms and limits](docs/PLATFORMS.md) · [Windows installer](docs/INSTALLER.md) · [Release notes for 1.5.4](docs/RELEASE_1.5.4.md) · [Release history](https://github.com/Panolix/FolioScan/releases)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 
 ## Contributing

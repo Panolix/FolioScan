@@ -115,10 +115,13 @@ class JobManager:
         self._active_workers = 0
         self._backup_busy: set[int] = set()
         self._cancel_events: dict[str, threading.Event] = {}
+        self._vault_switching = False
 
     @contextmanager
     def edit(self, project_id: int):
         with self._lock:
+            if self._vault_switching:
+                raise ProjectBusy("Wait for the vault switch to finish")
             if db.has_active_job(project_id):
                 raise ProjectBusy("Wait for the current job before changing this book")
             if project_id in self._backup_busy:
@@ -131,6 +134,8 @@ class JobManager:
     def project_exclusive(self, project_id: int):
         """Reserve one project for a long read-only operation such as backup."""
         with self._lock:
+            if self._vault_switching:
+                raise ProjectBusy("Wait for the vault switch to finish")
             if db.has_active_job(project_id):
                 raise ProjectBusy(
                     "Wait for the current job before backing up this book"
@@ -163,6 +168,42 @@ class JobManager:
             conn.execute(
                 "UPDATE jobs SET cancel_requested = 1 WHERE status IN ('queued', 'running')"
             )
+
+    def busy(self) -> bool:
+        """True while a job worker, backup or vault switch is active."""
+        with self._lock:
+            if (
+                self._active_workers > 0
+                or self._backup_busy
+                or self._vault_switching
+            ):
+                return True
+        try:
+            return db.has_any_active_job()
+        except Exception:  # noqa: BLE001 - DB may be unavailable during vault setup
+            return False
+
+    def has_active_workers(self) -> bool:
+        with self._lock:
+            return self._active_workers > 0 or bool(self._backup_busy)
+
+    @contextmanager
+    def vault_switch(self):
+        """Block new/edited jobs for the duration of a vault switch."""
+        with self._lock:
+            if self._vault_switching:
+                raise ProjectBusy("A vault switch is already in progress")
+            if self._active_workers > 0 or self._backup_busy:
+                raise ProjectBusy(
+                    "Wait for the running book job or backup to finish "
+                    "before switching vaults"
+                )
+            self._vault_switching = True
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._vault_switching = False
 
     def wait_idle(self, timeout: float = 5.0, poll_interval: float = 0.1) -> bool:
         """Wait briefly for queued/running jobs to observe cancellation and exit cleanly."""
@@ -197,6 +238,8 @@ class JobManager:
         func: Callable[[int, JobContext], None],
     ) -> str:
         with self._lock:
+            if self._vault_switching:
+                raise ProjectBusy("Wait for the vault switch to finish")
             with db.connect() as conn:
                 active = conn.execute(
                     "SELECT id, kind, cancel_requested FROM jobs "

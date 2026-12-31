@@ -6,6 +6,8 @@
 {% set is_running = job_state in ['queued', 'running'] %}
 {% set setup_open = (not pages or project['status'] in ['new', 'needs_import', 'calibration_changed']) and not is_running %}
 {% set has_workspace = pages or job or pdf_exists or comparison %}
+{% set output_ready = pdf_exists and not stale_output and project['status'] == 'done' %}
+{% set active_tab = 'output' if output_ready else ('setup' if setup_open else ('review' if has_workspace else 'setup')) %}
 
 <div class="page-head project-head">
   <div>
@@ -24,11 +26,11 @@
     </p>
   </div>
   <div class="project-head-right">
-    <nav class="topbar-pill workspace-pill" aria-label="Book workspace sections">
-      <button type="button" class="pillar-tab {{ 'is-active' if setup_open else '' }}" data-jump-step="step-setup">Setup</button>
-      <button type="button" class="pillar-tab {{ 'is-active' if has_workspace and not setup_open else '' }}" data-jump-step="step-process">Review</button>
+    <nav class="topbar-pill workspace-pill" role="tablist" aria-label="Book workspace sections">
+      <button type="button" role="tab" aria-selected="{{ 'true' if active_tab == 'setup' else 'false' }}" class="pillar-tab {{ 'is-active' if active_tab == 'setup' else '' }}" data-workspace-tab="setup">Setup</button>
+      <button type="button" role="tab" aria-selected="{{ 'true' if active_tab == 'review' else 'false' }}" class="pillar-tab {{ 'is-active' if active_tab == 'review' else '' }}" data-workspace-tab="review">Review</button>
       {% if pdf_exists %}
-        <button type="button" class="pillar-tab" data-jump-step="step-output">Output</button>
+        <button type="button" role="tab" aria-selected="{{ 'true' if active_tab == 'output' else 'false' }}" class="pillar-tab {{ 'is-active' if active_tab == 'output' else '' }}" data-workspace-tab="output">Output</button>
       {% endif %}
     </nav>
     <span id="head-status-badge" class="badge badge-{{ head_state }}">
@@ -41,7 +43,7 @@
 <div class="project-workspace">
   {# ---------- Returning Hero Result (cleanly labeled without confusing Step 3 -> 1 -> 2 order) ---------- #}
   {% if pdf_exists %}
-    <section id="step-output" class="card output-hero {{ 'is-stale' if stale_output else 'is-ready' }}">
+    <section data-workspace-panel="output" id="step-output" class="card output-hero {{ 'is-stale' if stale_output else 'is-ready' }}"{% if active_tab != 'output' %} hidden{% endif %}>
       <div class="output-hero-main">
         <div>
           <div class="output-hero-kicker">
@@ -110,7 +112,7 @@
   {% endif %}
 
   {# ---------- Step 1: Single unified place for ALL book options ---------- #}
-  <details id="step-setup" class="card settings-panel" {% if setup_open %}open{% endif %}>
+  <details data-workspace-panel="setup" id="step-setup" class="card settings-panel" {% if setup_open %}open{% endif %}{% if active_tab != 'setup' %} hidden{% endif %}>
     <summary class="panel-summary">
       <span>1. Setup &amp; options</span>
       <span class="summary-meta">
@@ -339,7 +341,7 @@
   </details>
 
   {# ---------- Step 2: Process toolbar, progress bar, and full-width page review ---------- #}
-  <section id="step-process" class="card{% if not has_workspace %} hidden{% endif %}">
+  <section data-workspace-panel="review" id="step-process" class="card{% if not has_workspace %} hidden{% endif %}"{% if active_tab != 'review' %} hidden{% endif %}>
     <div class="card-head process-head">
       <div>
         <h2>2. Process &amp; Review pages</h2>

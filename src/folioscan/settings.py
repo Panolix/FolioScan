@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -50,6 +51,31 @@ def _platform_user_data_dir(
     return preferred
 
 
+def _platform_config_dir(
+    platform: str | None = None,
+    env: Mapping[str, str] | None = None,
+    home: Path | None = None,
+) -> Path:
+    """Machine-local config folder holding the pointer to the user's vault.
+
+    It deliberately lives outside the installed app folder (``APP_ROOT``) so
+    reinstalling or updating FolioScan never loses the vault location.
+    """
+    platform = platform or sys.platform
+    env = os.environ if env is None else env
+    home = home or Path.home()
+    override = (env.get("FOLIOSCAN_CONFIG_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser()
+    if platform == "win32":
+        base = Path(env.get("LOCALAPPDATA") or (home / "AppData" / "Local"))
+        return base / "FolioScan"
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "FolioScan"
+    base = Path(env.get("XDG_CONFIG_HOME") or (home / ".config"))
+    return base / "folioscan"
+
+
 def _frozen_app_root() -> Path:
     # A signed macOS .app bundle is read-only; user data never lives inside it.
     if sys.platform == "darwin":
@@ -88,9 +114,169 @@ else:
     )
 
 DATA_DIR = APP_ROOT / "data"
-PROJECTS_DIR = APP_ROOT / "projects"
-DB_PATH = DATA_DIR / "app.db"
 LOG_DIR = DATA_DIR / "logs"
+
+VAULT_MARKER_NAME = "folioscan-vault.json"
+CONFIG_DIR = _platform_config_dir()
+VAULT_CONFIG_PATH = CONFIG_DIR / "config.json"
+
+# Env switches mark explicit/automated runs (tests, packaged smoke, browser
+# mode). They keep the legacy app-folder layout and never block on vault setup.
+_EXPLICIT_DATA_ENV = (
+    "FOLIOSCAN_HOME",
+    "FOLIOSCAN_VAULT",
+    "FOLIOSCAN_AUTOCLOSE",
+    "FOLIOSCAN_BROWSER",
+    "FOLIOSCAN_SHUTDOWN_FILE",
+)
+
+
+def _explicit_data_location() -> bool:
+    return any((os.environ.get(name) or "").strip() for name in _EXPLICIT_DATA_ENV)
+
+
+def _read_vault_pointer() -> Path | None:
+    try:
+        data = json.loads(VAULT_CONFIG_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    raw = data.get("vault_path") if isinstance(data, dict) else None
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        path = Path(raw).expanduser()
+    except (OSError, RuntimeError):
+        return None
+    return path if path.is_absolute() else None
+
+
+def _initial_vault() -> tuple[Path | None, str]:
+    env_vault = (os.environ.get("FOLIOSCAN_VAULT") or "").strip()
+    if env_vault:
+        try:
+            return Path(env_vault).expanduser(), "env"
+        except (OSError, RuntimeError):
+            return None, "legacy"
+    # Isolated/automation runs must never pick up the developer's/user's
+    # real vault pointer from the machine config folder.
+    if any(
+        (os.environ.get(name) or "").strip()
+        for name in ("FOLIOSCAN_HOME", "FOLIOSCAN_AUTOCLOSE", "FOLIOSCAN_SHUTDOWN_FILE")
+    ):
+        return None, "legacy"
+    pointer = _read_vault_pointer()
+    if pointer is not None:
+        return pointer, "config"
+    return None, "legacy"
+
+
+def _paths_for_vault(vault_dir: Path | None) -> tuple[Path, Path]:
+    if vault_dir is None:
+        return APP_ROOT / "projects", DATA_DIR / "app.db"
+    root = Path(vault_dir)
+    return root / "projects", root / "app.db"
+
+
+VAULT_DIR, VAULT_SOURCE = _initial_vault()
+PROJECTS_DIR, DB_PATH = _paths_for_vault(VAULT_DIR)
+# Set when startup/migration could not open the library database so the vault
+# recovery screen can explain the problem instead of crashing the server.
+VAULT_DB_ERROR = ""
+
+
+def vault_active() -> bool:
+    """True when PROJECTS_DIR/DB_PATH currently point inside a selected vault."""
+    if VAULT_DIR is None:
+        return False
+    try:
+        return (
+            Path(PROJECTS_DIR).resolve() == (Path(VAULT_DIR) / "projects").resolve()
+            and Path(DB_PATH).resolve() == (Path(VAULT_DIR) / "app.db").resolve()
+        )
+    except OSError:
+        return False
+
+
+def captures_dir() -> Path:
+    """Camera capture staging folder: inside the vault once one is active."""
+    if vault_active():
+        return Path(VAULT_DIR) / "captures"
+    return Path(DATA_DIR) / "captures"
+
+
+def snapshot_paths() -> dict[str, object]:
+    return {
+        "VAULT_DIR": VAULT_DIR,
+        "VAULT_SOURCE": VAULT_SOURCE,
+        "VAULT_DB_ERROR": VAULT_DB_ERROR,
+        "PROJECTS_DIR": PROJECTS_DIR,
+        "DB_PATH": DB_PATH,
+    }
+
+
+def restore_paths(state: Mapping[str, object]) -> None:
+    global VAULT_DIR, VAULT_SOURCE, VAULT_DB_ERROR, PROJECTS_DIR, DB_PATH
+    VAULT_DIR = state.get("VAULT_DIR")  # type: ignore[assignment]
+    VAULT_SOURCE = str(state.get("VAULT_SOURCE") or "legacy")
+    VAULT_DB_ERROR = str(state.get("VAULT_DB_ERROR") or "")
+    PROJECTS_DIR = Path(state["PROJECTS_DIR"])  # type: ignore[arg-type]
+    DB_PATH = Path(state["DB_PATH"])  # type: ignore[arg-type]
+
+
+def apply_vault(vault_dir: Path | None, *, source: str = "config") -> None:
+    """Point the running server at ``vault_dir`` (or the legacy app folders)."""
+    global VAULT_DIR, VAULT_SOURCE, VAULT_DB_ERROR, PROJECTS_DIR, DB_PATH
+    VAULT_DIR = Path(vault_dir) if vault_dir is not None else None
+    VAULT_SOURCE = source if VAULT_DIR is not None else "legacy"
+    VAULT_DB_ERROR = ""
+    PROJECTS_DIR, DB_PATH = _paths_for_vault(VAULT_DIR)
+
+
+def vault_setup_reason() -> str:
+    """Return why the vault screen must be shown, or '' when the app is ready."""
+    if VAULT_SOURCE == "config":
+        if VAULT_DIR is None or not Path(VAULT_DIR).is_dir():
+            return "missing"
+        root = Path(VAULT_DIR)
+        if not (root / VAULT_MARKER_NAME).is_file() and not (root / "projects").is_dir():
+            return "invalid"
+        if VAULT_DB_ERROR:
+            return "db-error"
+        return ""
+    if _explicit_data_location():
+        return ""
+    if VAULT_DB_ERROR:
+        return "db-error"
+    if getattr(sys, "frozen", False):
+        return "first-run"
+    return ""
+
+
+def needs_vault_setup() -> bool:
+    return bool(vault_setup_reason())
+
+
+def vault_unavailable() -> bool:
+    return vault_setup_reason() in ("missing", "invalid", "db-error")
+
+
+def write_vault_pointer(vault_dir: Path) -> None:
+    """Atomically remember which vault folder this machine should open."""
+    path = Path(VAULT_CONFIG_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    payload = (
+        json.dumps({"vault_path": str(Path(vault_dir).resolve())}, ensure_ascii=False, indent=2)
+        + "\n"
+    )
+    try:
+        temp.write_text(payload, encoding="utf-8")
+        os.replace(temp, path)
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 # One-file builds embed the OCR models under _MEIPASS/data. A one-folder build
 # keeps them next to the exe instead.
@@ -194,9 +380,8 @@ else:
 
 
 def ensure_dirs() -> None:
-    for path in (
+    paths: list[Path] = [
         DATA_DIR,
-        PROJECTS_DIR,
         TESSDATA_DIR,
         RAPIDOCR_DIR,
         UVDOC_DIR,
@@ -205,7 +390,12 @@ def ensure_dirs() -> None:
         TABLE_DIR,
         FUJI_TETHER_DIR,
         LOG_DIR,
-    ):
+    ]
+    # A configured vault that is missing/invalid must not be silently recreated
+    # empty; the vault recovery screen asks the user what to do instead.
+    if not (VAULT_SOURCE == "config" and vault_setup_reason() in ("missing", "invalid")):
+        paths.append(PROJECTS_DIR)
+    for path in paths:
         try:
             path.mkdir(parents=True, exist_ok=True)
         except OSError:

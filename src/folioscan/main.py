@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
 import time
 from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -27,6 +28,7 @@ from .routes import camera as camera_routes
 from .routes import jobs as job_routes
 from .routes import pages as page_routes
 from .routes import projects as project_routes
+from .routes import vault as vault_routes
 from .routes.shared import page_shape, published_ocr_checks  # noqa: F401
 from .versions import model_identity, runtime_versions
 
@@ -43,18 +45,30 @@ async def lifespan(app: FastAPI):
         else AppLock(settings.DATA_DIR)
     )
     with lock:
-        db.init_db()
-        db.fail_running_jobs()
+        if not settings.vault_unavailable():
+            try:
+                db.init_db()
+                db.rebase_paths()
+                db.fail_running_jobs()
+            except (sqlite3.Error, OSError) as exc:
+                # Keep the server alive so the vault recovery screen can show
+                # the problem and let the user open/create another vault.
+                settings.VAULT_DB_ERROR = str(exc)[:300] or type(exc).__name__
         try:
             yield
         finally:
             camera_routes.shutdown_camera()
-            manager.cancel_all()
-            # Keep AppLock held until worker threads observe cancellation and
-            # exit so another instance cannot start mid-write (a job row stays
-            # queued/running until its manifest write has also finished).
-            while not manager.wait_workers(timeout=1.0):
-                pass
+            # A vault can be configured while the server is running after a
+            # fresh/missing first launch, so re-check the current state here.
+            if settings.vault_unavailable():
+                manager.wait_workers(timeout=1.0)
+            else:
+                manager.cancel_all()
+                # Keep AppLock held until worker threads observe cancellation and
+                # exit so another instance cannot start mid-write (a job row stays
+                # queued/running until its manifest write has also finished).
+                while not manager.wait_workers(timeout=1.0):
+                    pass
 
 
 app = FastAPI(title="FolioScan", lifespan=lifespan)
@@ -106,11 +120,30 @@ async def same_origin_edits(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def vault_setup_gate(request: Request, call_next):
+    if settings.needs_vault_setup():
+        path = request.url.path
+        if not (
+            path == "/vault/setup"
+            or path == "/healthz"
+            or path.startswith("/static/")
+        ):
+            if request.method in ("GET", "HEAD"):
+                return RedirectResponse("/vault/setup", status_code=303)
+            return JSONResponse(
+                {"detail": "Choose a FolioScan vault before continuing"},
+                status_code=409,
+            )
+    return await call_next(request)
+
+
 app.mount("/static", StaticFiles(directory=settings.STATIC_DIR), name="static")
 app.include_router(project_routes.router)
 app.include_router(job_routes.router)
 app.include_router(page_routes.router)
 app.include_router(camera_routes.router)
+app.include_router(vault_routes.router)
 
 
 def run_full_pipeline(project_id: int, ctx: JobContext) -> None:

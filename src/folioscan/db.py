@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import shutil
 import sqlite3
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from . import settings
@@ -91,13 +94,17 @@ class _Connection(sqlite3.Connection):
 
 def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(settings.DB_PATH, timeout=30, factory=_Connection)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA synchronous = NORMAL")
-    conn.execute("PRAGMA temp_store = MEMORY")
-    conn.execute("PRAGMA cache_size = -65536")
-    conn.execute("PRAGMA mmap_size = 268435456")
-    conn.execute("PRAGMA busy_timeout = 30000")
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA temp_store = MEMORY")
+        conn.execute("PRAGMA cache_size = -65536")
+        conn.execute("PRAGMA mmap_size = 268435456")
+        conn.execute("PRAGMA busy_timeout = 30000")
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
@@ -711,6 +718,215 @@ def has_active_job(project_id: int) -> bool:
             ).fetchone()
             is not None
         )
+
+
+def has_any_active_job() -> bool:
+    if not Path(settings.DB_PATH).is_file():
+        return False
+    with connect() as conn:
+        return (
+            conn.execute(
+                "SELECT 1 FROM jobs WHERE status IN ('queued', 'running') LIMIT 1"
+            ).fetchone()
+            is not None
+        )
+
+
+_REBASE_PROJECT_FIELDS = (
+    "root_dir",
+    "flatfield_path",
+    "output_pdf",
+    "output_txt",
+    "output_md",
+    "source_dir",
+    "import_source_dir",
+)
+_REBASE_PAGE_FIELDS = ("source_path", "work_path", "thumb_path", "original_path")
+
+
+def _rebase_value(value: Any, mappings: list[tuple[Path, Path]]) -> Any:
+    """Rewrite an absolute path that lies under one of the old roots."""
+    if not isinstance(value, str) or not value:
+        return value
+    try:
+        path = Path(value)
+    except (OSError, ValueError):
+        return value
+    if not path.is_absolute():
+        return value
+    raw_abs = os.path.abspath(str(path))
+    norm_abs = os.path.normcase(raw_abs)
+    for old, new in mappings:
+        old_abs = os.path.abspath(str(old))
+        norm_old = os.path.normcase(old_abs)
+        if norm_abs == norm_old:
+            rel = Path()
+        elif norm_abs.startswith(norm_old + ("" if norm_old.endswith(os.sep) else os.sep)):
+            rel = Path(os.path.relpath(raw_abs, old_abs))
+        else:
+            continue
+        return str(Path(new)) if not str(rel) or str(rel) == "." else str(Path(new) / rel)
+    return value
+
+
+def _rebase_catalog(raw: Any, mappings: list[tuple[Path, Path]], new_root: Path) -> Any:
+    if not isinstance(raw, str) or not raw.strip():
+        return raw
+    try:
+        catalog = json.loads(raw)
+    except ValueError:
+        return raw
+    if not isinstance(catalog, list):
+        return raw
+    changed = False
+    for item in catalog:
+        if not isinstance(item, dict):
+            continue
+        path_value = item.get("path")
+        if not isinstance(path_value, str) or not path_value:
+            continue
+        mapped = _rebase_value(path_value, mappings)
+        if mapped == path_value:
+            continue
+        mapped_path = Path(str(mapped))
+        try:
+            item["path"] = mapped_path.relative_to(new_root).as_posix()
+        except ValueError:
+            item["path"] = str(mapped)
+        changed = True
+    return json.dumps(catalog) if changed else raw
+
+
+def _dedupe_mappings(
+    mappings: list[tuple[Path, Path]],
+) -> list[tuple[Path, Path]]:
+    """Keep the first (most specific) mapping for any repeated source path."""
+    deduped: list[tuple[Path, Path]] = []
+    seen: set[str] = set()
+    for old, new in mappings:
+        key = os.path.normcase(os.path.abspath(str(old)))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append((old, new))
+    return deduped
+
+
+def _project_rebase_mappings(
+    project: sqlite3.Row,
+    new_root: Path,
+    extra_mappings: list[tuple[Path, Path]],
+) -> list[tuple[Path, Path]]:
+    mappings: list[tuple[Path, Path]] = []
+    old_raw = project["root_dir"] if "root_dir" in project.keys() else ""
+    if isinstance(old_raw, str) and old_raw.strip():
+        old_root = Path(old_raw)
+        mappings.append((old_root, new_root))
+        # Camera captures live at <vault>/captures for vaults and at
+        # <app>/data/captures for the legacy app-folder layout.
+        old_vault = old_root.parent.parent
+        new_captures = settings.captures_dir()
+        mappings.append((old_vault / "captures", new_captures))
+        mappings.append((old_vault / "data" / "captures", new_captures))
+    mappings.extend(extra_mappings)
+    return _dedupe_mappings(mappings)
+
+
+def rebase_paths(extra_mappings: list[tuple[Path, Path]] | None = None) -> int:
+    """Repoint stored absolute paths after a vault was moved, copied or migrated.
+
+    Project manifests already store relative paths; SQLite rows store absolute
+    paths. Running this on startup and after a vault switch makes both the
+    in-place and moved-folder cases work without touching user data.
+    """
+    extras = [(Path(old), Path(new)) for old, new in (extra_mappings or [])]
+    changed_rows = 0
+    with connect() as conn:
+        projects = conn.execute("SELECT * FROM projects").fetchall()
+        project_mappings: dict[int, list[tuple[Path, Path]]] = {}
+        vault_mappings: list[tuple[Path, Path]] = []
+        new_vault_root = Path(settings.PROJECTS_DIR).parent
+        for project in projects:
+            pid = int(project["id"])
+            new_root = Path(settings.PROJECTS_DIR) / str(project["slug"])
+            mappings = _project_rebase_mappings(project, new_root, extras)
+            project_mappings[pid] = mappings
+            old_raw = project["root_dir"] if "root_dir" in project.keys() else ""
+            if isinstance(old_raw, str) and old_raw.strip():
+                vault_mappings.append((Path(old_raw).parent.parent, new_vault_root))
+            updates: dict[str, Any] = {}
+            for key in _REBASE_PROJECT_FIELDS:
+                if key not in project.keys():
+                    continue
+                new_value = (
+                    str(new_root)
+                    if key == "root_dir"
+                    else _rebase_value(project[key], mappings)
+                )
+                if new_value != project[key]:
+                    updates[key] = new_value
+            if "original_catalog" in project.keys():
+                new_catalog = _rebase_catalog(
+                    project["original_catalog"], mappings, new_root
+                )
+                if new_catalog != project["original_catalog"]:
+                    updates["original_catalog"] = new_catalog
+            if updates:
+                assignments = ", ".join(f"{key} = ?" for key in updates)
+                conn.execute(
+                    f"UPDATE projects SET {assignments} WHERE id = ?",
+                    (*updates.values(), pid),
+                )
+                changed_rows += 1
+
+        if vault_mappings:
+            vault_map = _dedupe_mappings(vault_mappings)
+            output_row = conn.execute(
+                "SELECT value FROM app_settings WHERE key = 'default_output_dir'"
+            ).fetchone()
+            if output_row is not None and output_row["value"]:
+                mapped_output = _rebase_value(output_row["value"], vault_map)
+                if mapped_output != output_row["value"]:
+                    conn.execute(
+                        "UPDATE app_settings SET value = ? WHERE key = 'default_output_dir'",
+                        (mapped_output,),
+                    )
+                    changed_rows += 1
+
+        pages = conn.execute(
+            "SELECT id, project_id, source_path, work_path, thumb_path, original_path FROM pages"
+        ).fetchall()
+        for page in pages:
+            mappings = project_mappings.get(int(page["project_id"]))
+            if not mappings:
+                continue
+            updates = {}
+            for key in _REBASE_PAGE_FIELDS:
+                if key not in page.keys():
+                    continue
+                new_value = _rebase_value(page[key], mappings)
+                if new_value != page[key]:
+                    updates[key] = new_value
+            if updates:
+                assignments = ", ".join(f"{key} = ?" for key in updates)
+                conn.execute(
+                    f"UPDATE pages SET {assignments} WHERE id = ?",
+                    (*updates.values(), page["id"]),
+                )
+                changed_rows += 1
+
+        jobs = conn.execute("SELECT id, project_id, log_path FROM jobs").fetchall()
+        for job in jobs:
+            mappings = project_mappings.get(int(job["project_id"]))
+            if not mappings:
+                continue
+            new_log = _rebase_value(job["log_path"], mappings)
+            if new_log != job["log_path"]:
+                conn.execute(
+                    "UPDATE jobs SET log_path = ? WHERE id = ?", (new_log, job["id"])
+                )
+                changed_rows += 1
+    return changed_rows
 
 
 def delete_project(project_id: int) -> None:

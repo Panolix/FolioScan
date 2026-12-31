@@ -103,6 +103,7 @@ def main():
     env.update(
         FOLIOSCAN_PORT=str(port),
         FOLIOSCAN_AUTOCLOSE="900",
+        FOLIOSCAN_CONFIG_DIR=str(root / "config"),
         PYTHONUTF8="1",
     )
     process = subprocess.Popen([str(exe)], cwd=root, env=env)

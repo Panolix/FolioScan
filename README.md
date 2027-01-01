@@ -17,11 +17,22 @@ FolioScan *(formerly Textbook Scanner)* turns photos of textbook pages into clea
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/books.png" width="880" alt="FolioScan Books library showing Ready, Needs review and Imported demo books">
+  <img src="docs/screenshots/books.png" width="880" alt="FolioScan Books library showing three demo books: two imported and one ready">
 </p>
+
+**Books library** — every card shows its cover page, format and processing status (Ready or Imported). Shown with three fictional demo books.
+
 <p align="center">
-  <img src="docs/screenshots/project-review.png" width="880" alt="FolioScan project review screen with processed page thumbnails and glare/low-text flags">
+  <img src="docs/screenshots/project-review.png" width="880" alt="FolioScan project review screen with five processed page thumbnails and Ready status">
 </p>
+
+**Process &amp; review** — a finished book with all five pages processed and included, the activity log and reprocess / rebuild / OCR tools one click away. Click a page thumbnail to inspect, rotate or re-crop it.
+
+<p align="center">
+  <img src="docs/screenshots/project-output.png" width="880" alt="FolioScan output screen with Latest PDF ready card and Save PDF, Open PDF and Open work folder buttons">
+</p>
+
+**Output &amp; export** — the searchable PDF with OCR text layer is ready to save, open or hand off from the Output tab.
 
 ## Features
 

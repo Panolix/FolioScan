@@ -7,6 +7,8 @@
 
   let openWrap = null;
   let counter = 0;
+  const valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  const idxDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex");
 
   function closeOpen(restoreFocus = false) {
     if (!openWrap) return;
@@ -56,8 +58,10 @@
         e.stopPropagation();
         if (opt.disabled) return;
         const prev = select.selectedIndex;
-        select.selectedIndex = idx;
-        select.value = opt.value;
+        if (idxDesc?.set) idxDesc.set.call(select, idx);
+        else select.selectedIndex = idx;
+        if (valueDesc?.set) valueDesc.set.call(select, opt.value);
+        else select.value = opt.value;
         syncTrigger(select, wrap);
         closeOpen(true);
         if (prev !== idx) {
@@ -164,6 +168,8 @@
         openMenu(select, wrap);
       }
     });
+    let typeahead = "";
+    let typeaheadTimer = null;
     menu.addEventListener("keydown", (e) => {
       const items = Array.from(menu.querySelectorAll(".csd-option:not(:disabled)"));
       const cur = items.indexOf(document.activeElement);
@@ -184,15 +190,49 @@
         closeOpen(true);
       } else if (e.key === "Tab") {
         closeOpen(false);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const ch = e.key.toLowerCase();
+        if (ch === " " && !typeahead) return;
+        typeahead += ch;
+        clearTimeout(typeaheadTimer);
+        typeaheadTimer = setTimeout(() => { typeahead = ""; }, 500);
+        const match = items.find((btn) => (btn.firstElementChild?.textContent || btn.textContent).trim().toLowerCase().startsWith(typeahead));
+        if (match) {
+          e.preventDefault();
+          match.focus();
+        }
       }
     });
 
+    if (valueDesc?.set && valueDesc?.get) {
+      Object.defineProperty(select, "value", {
+        configurable: true,
+        get() { return valueDesc.get.call(this); },
+        set(v) {
+          valueDesc.set.call(this, v);
+          syncTrigger(this, wrap);
+          if (openWrap === wrap) buildMenu(this, wrap);
+        },
+      });
+    }
+    if (idxDesc?.set && idxDesc?.get) {
+      Object.defineProperty(select, "selectedIndex", {
+        configurable: true,
+        get() { return idxDesc.get.call(this); },
+        set(v) {
+          idxDesc.set.call(this, v);
+          syncTrigger(this, wrap);
+          if (openWrap === wrap) buildMenu(this, wrap);
+        },
+      });
+    }
+
     select.addEventListener("change", () => syncTrigger(select, wrap));
-    // Observe dynamic option/disabled updates from app JS
+    // Observe dynamic option/disabled/hidden updates from app JS
     new MutationObserver(() => {
       syncTrigger(select, wrap);
       if (openWrap === wrap) buildMenu(select, wrap);
-    }).observe(select, { childList: true, attributes: true, attributeFilter: ["disabled"], subtree: true, characterData: true });
+    }).observe(select, { childList: true, attributes: true, attributeFilter: ["disabled", "hidden"], subtree: true, characterData: true });
   }
 
   function scan(root = document) {

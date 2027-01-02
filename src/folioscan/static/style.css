@@ -281,7 +281,7 @@ strong { font-weight: 600; }
 .icon-btn:active { transform: scale(0.98); }
 .icon-btn.is-active { background: var(--accent-soft); color: var(--accent-hover); }
 .icon-btn.is-active:hover { background: rgba(56, 174, 230, .22); color: var(--accent-hover); }
-.icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px var(--accent); }
+.icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(56, 174, 230, 0.30); }
 
 main.container { padding: 26px 0 56px; }
 
@@ -656,7 +656,7 @@ main.container { padding: 26px 0 56px; }
   background: var(--surface-3);
   border: 1px solid var(--border-strong);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
-  animation: menu-in 160ms var(--ease-calm);
+  animation: none;
   transform-origin: top right;
 }
 .row-menu-popover.is-up {
@@ -686,7 +686,8 @@ main.container { padding: 26px 0 56px; }
   transition: none;
 }
 .row-menu-item:hover { background: var(--btn-hover); text-decoration: none; }
-.row-menu-item:active { transform: scale(0.98); }
+.row-menu-item:focus-visible { outline: none; background: var(--btn-hover); color: var(--text); }
+.row-menu-item:active { transform: none; }
 .row-menu-item.is-danger { color: var(--bad); }
 .row-menu-item.is-danger:hover { background: rgba(248, 113, 113, .14); }
 .row-menu-divider { height: 1px; margin: 4px 2px; background: var(--border); }
@@ -2176,7 +2177,7 @@ textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow:
 .csd-trigger:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px var(--accent);
+  box-shadow: 0 0 0 2px rgba(56, 174, 230, 0.28);
 }
 .csd-trigger:disabled { opacity: 0.45; cursor: not-allowed; }
 .csd-label {
@@ -2248,10 +2249,17 @@ textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow:
   background: var(--btn-hover);
   color: var(--text);
 }
+.csd-option:active:not(:disabled) { transform: none; }
 .csd-option.is-selected {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 500;
+}
+.csd-option.is-selected:hover:not(:disabled),
+.csd-option.is-selected:focus-visible {
+  background: rgba(56, 174, 230, 0.23);
+  color: var(--accent);
+  outline: none;
 }
 .csd-option:disabled { opacity: 0.45; cursor: not-allowed; }
 .csd-check { flex: none; font-size: 12px; }

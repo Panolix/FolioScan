@@ -1098,8 +1098,27 @@
     if (job) startJob(job.dataset.jobKind, job.dataset.projectId, job.dataset.force === 'true');
   });
   document.addEventListener('keydown', event => {
+    const openRowMenu = document.querySelector('details.row-menu[open]');
+    if (event.key === 'Escape' && openRowMenu) {
+      event.preventDefault();
+      openRowMenu.open = false;
+      openRowMenu.querySelector('summary')?.focus();
+      return;
+    }
     if (event.key === 'Escape' && modal?.open) { event.preventDefault(); closePreview(); return; }
     if (/INPUT|SELECT|TEXTAREA/.test(event.target.tagName)) return;
+    if (!modal?.open && openRowMenu && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      const items = [...openRowMenu.querySelectorAll('.row-menu-item:not(:disabled)')];
+      if (items.length) {
+        event.preventDefault();
+        const cur = items.indexOf(document.activeElement);
+        const next = event.key === 'ArrowDown'
+          ? (cur === -1 ? 0 : (cur + 1) % items.length)
+          : (cur === -1 ? items.length - 1 : (cur - 1 + items.length) % items.length);
+        items[next].focus();
+        return;
+      }
+    }
     if (modal?.open) {
       if (event.key.toLowerCase() === 'c' && !event.repeat) { event.preventDefault(); beginCompare(); return; }
       const shortcuts = {ArrowLeft: () => navigate('previous'), ArrowRight: () => navigate('next'), a: () => editPage('approve'), r: () => editPage('rotate'), f: () => navigate('flagged')};
